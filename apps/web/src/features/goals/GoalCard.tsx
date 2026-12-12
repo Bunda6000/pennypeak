@@ -1,9 +1,10 @@
 import type { GoalResponse } from '@pennypeak/shared';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { localDay } from '../../format';
 import { useT } from '../../i18n/translate';
 import { formatMoney } from '../../money';
 import { CoinStack } from '../../components/CoinStack';
+import { CoinShower, SHOWER_MS } from '../../components/CoinShower';
 import { parseMinor } from '../spending/amount';
 import { goalAdvice, formatMonthYear, statusKey, STATUS_TONE } from './goalText';
 
@@ -19,6 +20,19 @@ export function GoalCard({ goal, busy, onContribute, onArchive }: Props) {
   const { t } = useT();
   const money = (mkd: number) => formatMoney(mkd);
   const [amount, setAmount] = useState('');
+  // The shower plays once, when a saved amount takes the goal from not reached to reached.
+  const done = goal.status === 'done';
+  const [wasDone, setWasDone] = useState(done);
+  const [showering, setShowering] = useState(false);
+  if (done !== wasDone) {
+    setWasDone(done);
+    setShowering(done);
+  }
+  useEffect(() => {
+    if (!showering) return;
+    const timer = setTimeout(() => setShowering(false), SHOWER_MS);
+    return () => clearTimeout(timer);
+  }, [showering]);
   const percent = goal.progress === null ? null : Math.round(goal.progress * 100);
 
   async function submit(event: FormEvent, sign: 1 | -1) {
@@ -30,8 +44,9 @@ export function GoalCard({ goal, busy, onContribute, onArchive }: Props) {
 
   return (
     <li
-      className={`rounded-2xl border border-gray-200 bg-white shadow-sm p-4 ${goal.archived ? 'bg-gray-50' : ''}`}
+      className={`relative overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm p-4 ${goal.archived ? 'bg-gray-50' : ''}`}
     >
+      {showering && <CoinShower />}
       <div className="flex items-end gap-4">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
