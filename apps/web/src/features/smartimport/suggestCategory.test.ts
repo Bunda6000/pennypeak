@@ -59,7 +59,7 @@ describe('suggestCategory', () => {
   });
 
   it('says which word it went by', () => {
-    expect(suggestCategory('Аптека Зегин', '', groups)?.because).toBe('аптека');
+    expect(suggestCategory('Аптека Центар', '', groups)?.because).toBe('аптека');
   });
 
   it('knows German and French shops', () => {

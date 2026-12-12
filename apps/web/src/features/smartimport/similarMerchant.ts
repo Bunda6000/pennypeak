@@ -2,7 +2,7 @@
  * The same word, or nearly: both at least five letters, at most two letters apart in length, and
  * the same up to their last letter or two ("tinex" and "tineks", "market" and "marketi").
  */
-function sameWord(a: string, b: string): boolean {
+export function sameWord(a: string, b: string): boolean {
   if (a === b) return true;
   if (a.length < 5 || b.length < 5 || Math.abs(a.length - b.length) > 2) return false;
   let prefix = 0;

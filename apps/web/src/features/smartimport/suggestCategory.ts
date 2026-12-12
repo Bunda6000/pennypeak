@@ -1,4 +1,5 @@
 import type { CategoryGroupResponse } from '@pennypeak/shared';
+import { knownMerchant } from './knownMerchants';
 
 /**
  * Words that point to a category, as [group, category] of the default categories. Macedonian
@@ -391,6 +392,13 @@ export function suggestCategory(
   text: string,
   groups: CategoryGroupResponse[],
 ): CategorySuggestion | null {
+  const known = merchant ? knownMerchant(merchant) : null;
+  if (known) {
+    const category = groups
+      .find((g) => g.name === known.group)
+      ?.categories.find((c) => c.name === known.category && !c.archived);
+    if (category) return { categoryId: category.id, because: known.name };
+  }
   const lines = text
     .split(/\r?\n/)
     .map((line) => line.trim())

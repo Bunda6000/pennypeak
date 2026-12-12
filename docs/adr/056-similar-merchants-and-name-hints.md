@@ -26,3 +26,7 @@ Similar means every word of the shorter key appears in the longer key, at least 
 ## Colours
 
 The category field of each bank line is coloured by who filled it: amber when nothing is chosen yet, blue when the app filled it in (a saved rule, a similar name, a word in the name, or money in as income), green when the person chose it. A small legend above the list names the three colours. The colours are drawn with the field's `data-tone` and have a rule for the glass look in `looks.css`.
+
+## Built-in list of shops
+
+`knownMerchants.ts` holds about 150 shop and service names of North Macedonia (and a few online ones) with the default category each belongs to: Tinex/Tineks, Vero, Ramstore, Stokomak, Makpetrol, Okta, Zegin, A1, EVN and so on. Names are compared in plain Latin letters, so "ТИНЕКС" and "Tineks" are the same, and a word may differ at its ending ("ramstor"/"ramstore"). The list is used inside `suggestCategory`, so the bill scanner gets it too, and it only fills in the blue suggestion: a category the person renamed or removed is skipped, and nothing is saved as a rule until they confirm. Generic words ("apteka", "restoran") stay in the keyword lists, so there is one place for each kind of hint. Next step, if the list is not enough: ask an AI model, only for the names still left, as a suggestion.
