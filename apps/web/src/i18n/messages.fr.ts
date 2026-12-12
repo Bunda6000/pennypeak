@@ -514,6 +514,8 @@ export const fr: Partial<Record<MessageKey, string>> = {
   'bank.ai': 'Suggéré par l’IA',
   'bank.aiFailed': 'L’IA est injoignable. Réessayez plus tard.',
   'bank.aiNone': 'L’IA n’a pas de suggestion sûre.',
+  'bank.savePartial': 'Enregistrer les {n} classés, garder le reste',
+  'bank.partialDone': '{saved} entrées enregistrées. {left} attendent encore une catégorie.',
   'bank.legendEmpty': 'Attend votre réponse',
   'bank.legendSuggested': 'Suggéré par l’appli',
   'bank.legendSet': 'Votre choix',

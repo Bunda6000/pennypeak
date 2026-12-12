@@ -77,12 +77,15 @@ export function BankImportPage() {
     };
   }, [authedGet]);
   const [result, setResult] = useState<CommitImportResponse | null>(null);
+  // After saving only the sorted lines: how many entries went in and how many shops are left.
+  const [partial, setPartial] = useState<{ saved: number; left: number } | null>(null);
   const today = localDay();
 
   async function onFile(file: File | undefined) {
     if (!file) return;
     setError(null);
     setResult(null);
+    setPartial(null);
     try {
       const table = await readStatementRows(file);
       const map = detectColumns(table);
@@ -221,9 +224,9 @@ export function BankImportPage() {
 
   const toMinor = (amount: number) => Math.max(1, Math.abs(amount));
 
-  async function save() {
+  async function save(onlySorted = false) {
     if (data.status !== 'ready') return;
-    if (open.length > 0) {
+    if (open.length > 0 && !onlySorted) {
       // Say what is missing and take the person to the first unanswered line.
       setTried(true);
       const field = document.getElementById(`g-${open[0]!.id}`);
@@ -238,7 +241,7 @@ export function BankImportPage() {
     const rules: object[] = [];
     for (const group of groups) {
       const answer = answerOf(group);
-      if (answer === SKIP) continue;
+      if (answer === SKIP || answer === '') continue;
       if (answer === INCOME) {
         for (const r of group.rows) {
           incomes.push({
@@ -282,10 +285,26 @@ export function BankImportPage() {
         total.rulesSaved += part.rulesSaved;
         first = false;
       }
+      if (onlySorted) {
+        // Keep only the lines that still need an answer; the saved and skipped ones are done.
+        const handled = new Set(groups.filter((g) => answerOf(g) !== '').flatMap((g) => g.rows));
+        const left = groups.filter((g) => answerOf(g) === '').length;
+        setRows((before) => (before ?? []).filter((r) => !handled.has(r)));
+        setAnswers((before) =>
+          Object.fromEntries(
+            Object.entries(before).filter(([id]) => open.some((g) => g.id === id)),
+          ),
+        );
+        setNeedsSign(false);
+        setTried(false);
+        setPartial({ saved: total.expensesAdded + total.incomesAdded, left });
+        return;
+      }
       // The file's contents are dropped from memory now.
       setRows(null);
       setRaw(null);
       setAnswers({});
+      setPartial(null);
       setResult(total);
     } catch {
       setError(t('bank.errSave'));
@@ -474,6 +493,14 @@ export function BankImportPage() {
                   )}
                 </div>
               )}
+              {partial && (
+                <p
+                  role="status"
+                  className="mt-3 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900"
+                >
+                  {t('bank.partialDone', { saved: partial.saved, left: partial.left })}
+                </p>
+              )}
               <ul className="mt-3 divide-y divide-gray-100">
                 {groups.map((group) => {
                   const total = group.rows.reduce((s, r) => s + Math.abs(r.amount), 0);
@@ -532,7 +559,7 @@ export function BankImportPage() {
                   {t('bank.missing', { n: open.length })}
                 </p>
               )}
-              <div className="mt-4 flex gap-2">
+              <div className="mt-4 flex flex-wrap gap-2">
                 <button
                   type="button"
                   disabled={saving}
@@ -541,6 +568,16 @@ export function BankImportPage() {
                 >
                   {saving ? t('scan.saving') : t('bank.save')}
                 </button>
+                {open.length > 0 && open.length < groups.length && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void save(true)}
+                    className="min-h-11 rounded-xl border border-gray-300 bg-white px-4 text-sm"
+                  >
+                    {t('bank.savePartial', { n: groups.length - open.length })}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {

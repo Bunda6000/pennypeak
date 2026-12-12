@@ -513,6 +513,8 @@ export const de: Partial<Record<MessageKey, string>> = {
   'bank.ai': 'Von der KI vorgeschlagen',
   'bank.aiFailed': 'Die KI war nicht erreichbar. Versuchen Sie es später erneut.',
   'bank.aiNone': 'Die KI hatte keinen sicheren Vorschlag.',
+  'bank.savePartial': 'Die {n} sortierten speichern, den Rest behalten',
+  'bank.partialDone': '{saved} Einträge gespeichert. {left} brauchen noch eine Kategorie.',
   'bank.legendEmpty': 'Braucht Ihre Antwort',
   'bank.legendSuggested': 'Vorschlag der App',
   'bank.legendSet': 'Ihre Wahl',
