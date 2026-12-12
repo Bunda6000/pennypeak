@@ -77,3 +77,28 @@ export interface CommitImportResponse {
   skipped: number;
   rulesSaved: number;
 }
+
+/** Asking an AI model about shop names the app could not place (ADR-057). Names only. */
+export const MAX_CLASSIFY_NAMES = 300;
+export const MAX_CLASSIFY_NAME_LENGTH = 80;
+
+export const classifyNamesSchema = z.object({
+  names: z
+    .array(z.string().trim().min(1).max(MAX_CLASSIFY_NAME_LENGTH))
+    .min(1)
+    .max(MAX_CLASSIFY_NAMES),
+});
+export type ClassifyNamesData = z.infer<typeof classifyNamesSchema>;
+
+export interface AiStatusResponse {
+  /** False until the owner sets the provider key on the API; then the screens may offer it. */
+  available: boolean;
+}
+
+export interface ClassifyNamesResponse {
+  available: boolean;
+  /** True when the provider could not be reached or answered badly; nothing was suggested. */
+  failed: boolean;
+  /** One entry per name the model placed; names it could not place are left out. */
+  suggestions: { name: string; categoryId: string }[];
+}

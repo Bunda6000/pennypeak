@@ -507,6 +507,13 @@ export const fr: Partial<Record<MessageKey, string>> = {
   'bank.nothing': 'Aucune opération sur cette période.',
   'bank.questions': 'Dites-moi ce que c’est ({n} restantes)',
   'bank.allAnswered': 'Tout est classé. Vérifiez et enregistrez.',
+  'bank.aiOptIn':
+    'Laisser l’IA suggérer des catégories pour les commerces inconnus de l’appli. Seuls les noms des commerces sont envoyés, jamais les montants ni les dates.',
+  'bank.aiRun': 'Demander à l’IA pour {n} commerces inconnus',
+  'bank.aiRunning': 'Demande en cours…',
+  'bank.ai': 'Suggéré par l’IA',
+  'bank.aiFailed': 'L’IA est injoignable. Réessayez plus tard.',
+  'bank.aiNone': 'L’IA n’a pas de suggestion sûre.',
   'bank.legendEmpty': 'Attend votre réponse',
   'bank.legendSuggested': 'Suggéré par l’appli',
   'bank.legendSet': 'Votre choix',

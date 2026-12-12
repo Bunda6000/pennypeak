@@ -506,6 +506,13 @@ export const de: Partial<Record<MessageKey, string>> = {
   'bank.nothing': 'Keine Transaktionen in diesem Zeitraum.',
   'bank.questions': 'Sag mir, was das ist ({n} offen)',
   'bank.allAnswered': 'Alles ist sortiert. Prüfen und speichern.',
+  'bank.aiOptIn':
+    'KI Kategorien für Geschäfte vorschlagen lassen, die die App nicht kennt. Es werden nur die Namen der Geschäfte gesendet, nie Beträge oder Daten.',
+  'bank.aiRun': 'KI zu {n} unbekannten Geschäften fragen',
+  'bank.aiRunning': 'Frage …',
+  'bank.ai': 'Von der KI vorgeschlagen',
+  'bank.aiFailed': 'Die KI war nicht erreichbar. Versuchen Sie es später erneut.',
+  'bank.aiNone': 'Die KI hatte keinen sicheren Vorschlag.',
   'bank.legendEmpty': 'Braucht Ihre Antwort',
   'bank.legendSuggested': 'Vorschlag der App',
   'bank.legendSet': 'Ihre Wahl',

@@ -1,5 +1,9 @@
-import type { CommitImportResponse } from '@pennypeak/shared';
-import { useMemo, useState } from 'react';
+import type {
+  AiStatusResponse,
+  ClassifyNamesResponse,
+  CommitImportResponse,
+} from '@pennypeak/shared';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { formatDay, localDay } from '../../format';
 import { formatMoney } from '../../money';
@@ -27,11 +31,20 @@ interface Group {
   rows: BankRow[];
 }
 
+const AI_CHOICE_KEY = 'pp.aiSuggest';
+function readAiChoice(): boolean {
+  try {
+    return localStorage.getItem(AI_CHOICE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 const INCOME = 'income';
 const SKIP = 'skip';
 
 export function BankImportPage() {
-  const { authedSend } = useAuth();
+  const { authedGet, authedSend } = useAuth();
   const { t } = useT();
   const data = useSmartData();
   const [rows, setRows] = useState<BankRow[] | null>(null);
@@ -48,6 +61,21 @@ export function BankImportPage() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [tried, setTried] = useState(false);
+  // The AI step (ADR-057): shown only when the API has a provider key, and only after opt-in.
+  const [aiAvailable, setAiAvailable] = useState(false);
+  const [aiOn, setAiOn] = useState(() => readAiChoice());
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiNote, setAiNote] = useState<'failed' | 'none' | null>(null);
+  const [aiPicks, setAiPicks] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let active = true;
+    authedGet<AiStatusResponse>('/smart-import/ai-status')
+      .then((status) => active && setAiAvailable(status.available))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [authedGet]);
   const [result, setResult] = useState<CommitImportResponse | null>(null);
   const today = localDay();
 
@@ -138,6 +166,8 @@ export function BankImportPage() {
     if (near?.categoryId) return { value: near.categoryId, why: 'similar' };
     const guess = suggestCategory(group.label, '', data.groups);
     if (guess) return { value: guess.categoryId, why: 'guess', word: guess.because };
+    const picked = aiPicks[group.id];
+    if (picked) return { value: picked, why: 'ai' };
     return { value: '', why: '' };
   };
   const answerOf = (group: Group) => answers[group.id] ?? prefill(group).value;
@@ -150,9 +180,43 @@ export function BankImportPage() {
     const p = prefill(group);
     if (p.why === 'rule') return ` · ${t('scan.remembered')}`;
     if (p.why === 'similar') return ` · ${t('bank.similar')}`;
+    if (p.why === 'ai') return ` · ${t('bank.ai')}`;
     if (p.why === 'guess') return ` · ${t('bank.guess', { word: p.word ?? '' })}`;
     return '';
   };
+  function chooseAi(on: boolean) {
+    setAiOn(on);
+    try {
+      localStorage.setItem(AI_CHOICE_KEY, on ? '1' : '0');
+    } catch {
+      // The choice then lasts only until the page is left.
+    }
+  }
+
+  async function askAi(unknown: Group[]) {
+    setAiBusy(true);
+    setAiNote(null);
+    try {
+      const names = [...new Set(unknown.map((g) => g.label.trim()).filter(Boolean))].slice(0, 300);
+      const reply = await authedSend<ClassifyNamesResponse>('POST', '/smart-import/classify', {
+        names,
+      });
+      if (reply.failed) return setAiNote('failed');
+      const byName = new Map(reply.suggestions.map((x) => [x.name, x.categoryId]));
+      const picks: Record<string, string> = {};
+      for (const g of unknown) {
+        const id = byName.get(g.label.trim());
+        if (id) picks[g.id] = id;
+      }
+      setAiPicks((before) => ({ ...before, ...picks }));
+      setAiNote(Object.keys(picks).length === 0 ? 'none' : null);
+    } catch {
+      setAiNote('failed');
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
   const open = groups.filter((g) => answerOf(g) === '');
 
   const toMinor = (amount: number) => Math.max(1, Math.abs(amount));
@@ -382,6 +446,34 @@ export function BankImportPage() {
                   </li>
                 ))}
               </ul>
+              {aiAvailable && (
+                <div className="mt-3 rounded-xl border border-gray-200 p-3 text-sm">
+                  <label className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 size-4"
+                      checked={aiOn}
+                      onChange={(e) => chooseAi(e.target.checked)}
+                    />
+                    <span>{t('bank.aiOptIn')}</span>
+                  </label>
+                  {aiOn && open.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={aiBusy}
+                      onClick={() => void askAi(open)}
+                      className="mt-2 min-h-11 rounded-xl border border-gray-300 bg-white px-4 text-sm disabled:opacity-50"
+                    >
+                      {aiBusy ? t('bank.aiRunning') : t('bank.aiRun', { n: open.length })}
+                    </button>
+                  )}
+                  {aiNote && (
+                    <p role="status" className="mt-2 text-amber-700">
+                      {t(aiNote === 'failed' ? 'bank.aiFailed' : 'bank.aiNone')}
+                    </p>
+                  )}
+                </div>
+              )}
               <ul className="mt-3 divide-y divide-gray-100">
                 {groups.map((group) => {
                   const total = group.rows.reduce((s, r) => s + Math.abs(r.amount), 0);

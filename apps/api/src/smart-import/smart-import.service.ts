@@ -1,5 +1,7 @@
-import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
+  type AiStatusResponse,
+  type ClassifyNamesResponse,
   type CommitImportData,
   type CommitImportResponse,
   ErrorCode,
@@ -8,6 +10,7 @@ import {
 import { ApiException } from '../common/api.exception.js';
 import { Clock } from '../common/clock.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { MERCHANT_CLASSIFIER, type MerchantClassifier } from './merchant-classifier.js';
 
 const day = (value: Date) => value.toISOString().slice(0, 10);
 
@@ -39,7 +42,43 @@ export class SmartImportService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly clock: Clock,
+    @Inject(MERCHANT_CLASSIFIER) private readonly classifier: MerchantClassifier,
   ) {}
+
+  aiStatus(): AiStatusResponse {
+    return { available: this.classifier.available };
+  }
+
+  /**
+   * Asks the AI model which of the person's own categories each shop name belongs to. Only the
+   * names go out; what comes back is a suggestion the person still has to confirm.
+   */
+  async classify(userId: string, names: string[]): Promise<ClassifyNamesResponse> {
+    if (!this.classifier.available) return { available: false, failed: false, suggestions: [] };
+    const categories = await this.prisma.category.findMany({
+      where: { userId, archivedAt: null, group: { archivedAt: null } },
+      select: { id: true, name: true, group: { select: { name: true } } },
+      orderBy: [{ group: { sortOrder: 'asc' } }, { sortOrder: 'asc' }],
+    });
+    if (categories.length === 0) return { available: true, failed: false, suggestions: [] };
+    const unique = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
+    try {
+      const placed = await this.classifier.classify(
+        unique,
+        categories.map((c) => ({ group: c.group.name, name: c.name })),
+      );
+      const suggestions = [...placed].flatMap(([name, index]) => {
+        const category = categories[index];
+        return category ? [{ name, categoryId: category.id }] : [];
+      });
+      return { available: true, failed: false, suggestions };
+    } catch (error) {
+      this.logger.warn(
+        `AI suggestions failed: ${error instanceof Error ? error.message : 'unknown'}`,
+      );
+      return { available: true, failed: true, suggestions: [] };
+    }
+  }
 
   async rules(userId: string): Promise<MerchantRulesResponse> {
     const [rules, categories] = await Promise.all([

@@ -1,5 +1,9 @@
 import { Body, Controller, Get, Post } from '@nestjs/common';
 import {
+  type AiStatusResponse,
+  type ClassifyNamesData,
+  type ClassifyNamesResponse,
+  classifyNamesSchema,
   type CommitImportData,
   type CommitImportResponse,
   commitImportSchema,
@@ -17,6 +21,19 @@ export class SmartImportController {
   @Get('rules')
   rules(@CurrentUser() user: AuthenticatedUser): Promise<MerchantRulesResponse> {
     return this.smartImport.rules(user.id);
+  }
+
+  @Get('ai-status')
+  aiStatus(): AiStatusResponse {
+    return this.smartImport.aiStatus();
+  }
+
+  @Post('classify')
+  classify(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe<ClassifyNamesData>(classifyNamesSchema)) body: ClassifyNamesData,
+  ): Promise<ClassifyNamesResponse> {
+    return this.smartImport.classify(user.id, body.names);
   }
 
   @Post('commit')

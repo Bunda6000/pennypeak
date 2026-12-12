@@ -1,0 +1,115 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  AnthropicMerchantClassifier,
+  classifierFromEnv,
+  parseAnswer,
+} from './anthropic-merchant-classifier.js';
+import { DisabledMerchantClassifier, type MerchantClassifier } from './merchant-classifier.js';
+import { SmartImportService } from './smart-import.service.js';
+
+describe('parseAnswer', () => {
+  it('reads a JSON object, also inside other text', () => {
+    expect(parseAnswer('Here: {"0": 2, "1": 0}', 3, 4)).toEqual(
+      new Map([
+        [0, 2],
+        [1, 0],
+      ]),
+    );
+  });
+
+  it('ignores numbers outside the lists and anything that is not a number', () => {
+    expect(parseAnswer('{"0": 9, "5": 1, "1": "x", "2": 1.5, "x": 1, "2": 1}', 3, 4)).toEqual(
+      new Map([[2, 1]]),
+    );
+  });
+
+  it('returns nothing for text without an object', () => {
+    expect(parseAnswer('sorry', 3, 4).size).toBe(0);
+    expect(parseAnswer('{broken', 3, 4).size).toBe(0);
+  });
+});
+
+describe('AnthropicMerchantClassifier', () => {
+  const categories = [
+    { group: 'Food', name: 'Groceries' },
+    { group: 'Transport', name: 'Fuel' },
+  ];
+
+  it('sends only names and category names, and maps the answer back to the names', async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ content: [{ type: 'text', text: '{"0": 1, "1": 0}' }] })),
+    );
+    const classifier = new AnthropicMerchantClassifier('key', 'm', fetchImpl as never);
+    const result = await classifier.classify(['BP NOVO LISICE', 'KAM 31'], categories);
+    expect(result).toEqual(
+      new Map([
+        ['BP NOVO LISICE', 1],
+        ['KAM 31', 0],
+      ]),
+    );
+    const init = (fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1];
+    const sent = JSON.parse(init.body as string);
+    expect(sent.messages[0].content).toContain('0: BP NOVO LISICE');
+    expect(sent.messages[0].content).toContain('1: Transport / Fuel');
+    expect((init.headers as Record<string, string>)['x-api-key']).toBe('key');
+  });
+
+  it('fails loudly when the provider answers with an error', async () => {
+    const fetchImpl = vi.fn(async () => new Response('no', { status: 500 }));
+    const classifier = new AnthropicMerchantClassifier('key', 'm', fetchImpl as never);
+    await expect(classifier.classify(['x'], categories)).rejects.toThrow();
+  });
+
+  it('is off without a key and on with one', () => {
+    expect(classifierFromEnv({})).toBeNull();
+    expect(classifierFromEnv({ ANTHROPIC_API_KEY: '  ' })).toBeNull();
+    expect(classifierFromEnv({ ANTHROPIC_API_KEY: 'k' })?.available).toBe(true);
+  });
+});
+
+describe('SmartImportService.classify', () => {
+  const rows = [
+    { id: 'c-food', name: 'Groceries', group: { name: 'Food' } },
+    { id: 'c-fuel', name: 'Fuel', group: { name: 'Transport' } },
+  ];
+  const prisma = { category: { findMany: vi.fn(async () => rows) } };
+  const make = (classifier: MerchantClassifier) =>
+    new SmartImportService(prisma as never, {} as never, classifier);
+
+  it('says it is not available when no provider is set up', async () => {
+    const service = make(new DisabledMerchantClassifier());
+    expect(service.aiStatus()).toEqual({ available: false });
+    expect(await service.classify('u', ['BP'])).toEqual({
+      available: false,
+      failed: false,
+      suggestions: [],
+    });
+  });
+
+  it("turns category numbers into the person's own category ids", async () => {
+    const classifier: MerchantClassifier = {
+      available: true,
+      classify: async () => new Map([['BP', 1]]),
+    };
+    expect(await make(classifier).classify('u', ['BP', 'BP', 'Unknown'])).toEqual({
+      available: true,
+      failed: false,
+      suggestions: [{ name: 'BP', categoryId: 'c-fuel' }],
+    });
+  });
+
+  it('reports a failed provider without suggesting anything', async () => {
+    const classifier: MerchantClassifier = {
+      available: true,
+      classify: async () => {
+        throw new Error('down');
+      },
+    };
+    expect(await make(classifier).classify('u', ['BP'])).toEqual({
+      available: true,
+      failed: true,
+      suggestions: [],
+    });
+  });
+});
