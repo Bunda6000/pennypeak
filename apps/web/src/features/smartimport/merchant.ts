@@ -54,7 +54,7 @@ export function merchantKey(text: string): string {
 
 /** Lines that are cash withdrawals at a machine; they count as spending but are told apart. */
 export function looksLikeCashWithdrawal(text: string): boolean {
-  return /\b(atm|cash\s*(out|withdrawal)?)\b|банкомат|готовина|isplata\s+gotovina|gotovina/i.test(
+  return /\b(atm|nlbtu|cash\s*(out|withdrawal)?)\b|банкомат|готовина|isplata\s+gotovina|gotovina/i.test(
     text,
   );
 }

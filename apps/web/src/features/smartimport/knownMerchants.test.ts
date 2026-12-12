@@ -21,6 +21,9 @@ describe('knownMerchant', () => {
     ['A1 MAKEDONIJA', 'Phone & internet'],
     ['ZEGIN APTEKA 4', 'Pharmacy'],
     ['NETFLIX.COM', 'Streaming'],
+    ['SKOPJE PATRIJA PLUS', 'Restaurants'],
+    ['SKOPJE BS 009 AERODROM', 'Fuel'],
+    ['NOVO LISICE NLBTU V. SMILEVSKI 55', 'Cash withdrawal'],
   ])('%s is %s', (name, category) => {
     expect(knownMerchant(name)?.category).toBe(category);
   });

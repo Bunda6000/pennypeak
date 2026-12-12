@@ -17,6 +17,7 @@ describe('merchantKey', () => {
   });
   it('recognises cash withdrawals', () => {
     expect(looksLikeCashWithdrawal('ATM NLB SKOPJE')).toBe(true);
+    expect(looksLikeCashWithdrawal('NOVO LISICE NLBTU V. SMILEVSKI 55')).toBe(true);
     expect(looksLikeCashWithdrawal('Банкомат Комерцијална')).toBe(true);
     expect(looksLikeCashWithdrawal('Tinex')).toBe(false);
   });

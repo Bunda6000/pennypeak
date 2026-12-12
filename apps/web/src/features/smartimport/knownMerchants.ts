@@ -66,6 +66,7 @@ interface Known {
  * blue suggestion that the person can change, and a category they renamed or removed is skipped.
  */
 const KNOWN: Known[] = [
+  { group: 'Banks', category: 'Cash withdrawal', names: ['nlbtu', 'atm', 'bankomat'] },
   {
     group: 'Food',
     category: 'Groceries',
@@ -91,6 +92,7 @@ const KNOWN: Known[] = [
     group: 'Food',
     category: 'Restaurants',
     names: [
+      'patrija',
       'mcdonalds',
       'mekdonalds',
       'kfc',
@@ -106,7 +108,17 @@ const KNOWN: Known[] = [
   {
     group: 'Transport',
     category: 'Fuel',
-    names: ['makpetrol', 'okta', 'lukoil', 'eko', 'shell', 'omv', 'mol', 'hellenic petroleum'],
+    names: [
+      'makpetrol',
+      'bs',
+      'okta',
+      'lukoil',
+      'eko',
+      'shell',
+      'omv',
+      'mol',
+      'hellenic petroleum',
+    ],
   },
   {
     group: 'Health',
