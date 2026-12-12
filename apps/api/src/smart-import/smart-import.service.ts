@@ -112,8 +112,11 @@ export class SmartImportService {
       select: { id: true, name: true, group: { select: { name: true } } },
       orderBy: [{ group: { sortOrder: 'asc' } }, { sortOrder: 'asc' }],
     });
-    if (categories.length === 0) return { available: true, failed: false, suggestions: [] };
     const unique = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
+    if (categories.length === 0) {
+      this.logger.log(`AI classify skipped: no categories (${unique.length} names)`);
+      return { available: true, failed: false, suggestions: [] };
+    }
     try {
       const placed = await this.classifier.classify(
         unique,
@@ -123,6 +126,9 @@ export class SmartImportService {
         const category = categories[index];
         return category ? [{ name, categoryId: category.id }] : [];
       });
+      this.logger.log(
+        `AI classify: ${unique.length} names, ${categories.length} categories, ${suggestions.length} placed`,
+      );
       return { available: true, failed: false, suggestions };
     } catch (error) {
       this.logger.warn(
