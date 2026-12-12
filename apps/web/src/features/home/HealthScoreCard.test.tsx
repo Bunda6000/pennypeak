@@ -56,6 +56,8 @@ describe('HealthScoreCard', () => {
     });
     renderCard();
     expect(await screen.findByText('Add your income to see your score.')).toBeTruthy();
+    // The coin is there from the start, with a dash until there is something to score.
+    expect(screen.getByTestId('health-medallion').textContent).toBe('\u2013');
   });
 
   it('stays out of the way when it cannot load', async () => {

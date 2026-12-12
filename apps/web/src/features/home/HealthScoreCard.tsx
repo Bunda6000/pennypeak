@@ -45,8 +45,13 @@ export function HealthScoreCard() {
         aria-label={t('hs.title')}
         className="mt-4 rounded-2xl border border-gray-200 bg-white shadow-sm p-4 text-sm"
       >
-        <h2 className="font-display text-base font-semibold">{t('hs.title')}</h2>
-        <p className="mt-1 text-gray-600">{t('hs.addIncome')}</p>
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-base font-semibold">{t('hs.title')}</h2>
+            <p className="mt-1 text-gray-600">{t('hs.addIncome')}</p>
+          </div>
+          <HealthMedallion score={null} label={t('hs.addIncome')} />
+        </div>
       </section>
     );
   }
