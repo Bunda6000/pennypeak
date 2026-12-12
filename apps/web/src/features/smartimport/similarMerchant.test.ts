@@ -28,3 +28,10 @@ describe('mostSimilar', () => {
     expect(mostSimilar('ramstore', rules, (r) => r)).toBeNull();
   });
 });
+
+describe('shared place words', () => {
+  it('does not join two different shops that only share an area', () => {
+    expect(similarity('novo lisice', 'bp novo lisice')).toBe(0);
+    expect(similarity('bp novo lisice', 'tineks novo lisice')).toBe(0);
+  });
+});

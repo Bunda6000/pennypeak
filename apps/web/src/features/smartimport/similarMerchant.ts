@@ -12,7 +12,7 @@ export function sameWord(a: string, b: string): boolean {
 
 /**
  * How alike two merchant keys are, 0 when they are not the same shop. The words of the shorter key
- * must all appear in the longer one ("makpetrol" in "makpetrol ad", "tineks mt" in "tineks mt pr br"),
+ * must all appear in the longer one, starting with the same first word ("makpetrol" in "makpetrol ad", "tineks mt" in "tineks mt pr br"),
  * and at least one of them must be a real word (four letters or more), so "ad" or "mt" alone never
  * join two shops. The score is how many words matched; the exact same key is not "similar".
  */
@@ -22,6 +22,9 @@ export function similarity(a: string, b: string): number {
   const wb = b.split(' ').filter(Boolean);
   if (wa.length === 0 || wb.length === 0) return 0;
   const [short, long] = wa.length <= wb.length ? [wa, wb] : [wb, wa];
+  // The shop's own name comes first and the place after it, so the first words must agree: a
+  // shared area ("novo lisice") must never join a fuel station and a grocery.
+  if (!sameWord(short[0]!, long[0]!)) return 0;
   if (!short.every((w) => long.some((l) => sameWord(w, l)))) return 0;
   return short.some((w) => w.length >= 4) ? short.length : 0;
 }
