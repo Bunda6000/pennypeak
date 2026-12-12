@@ -397,9 +397,15 @@ export function suggestCategory(
 ): CategorySuggestion | null {
   const known = merchant ? knownMerchant(merchant) : null;
   if (known) {
-    const category = groups
-      .find((g) => g.name === known.group)
-      ?.categories.find((c) => c.name === known.category && !c.archived);
+    const wanted = known.category.toLowerCase();
+    const category =
+      known.group === '*'
+        ? groups
+            .flatMap((g) => g.categories)
+            .find((c) => c.name.toLowerCase() === wanted && !c.archived)
+        : groups
+            .find((g) => g.name === known.group)
+            ?.categories.find((c) => c.name === known.category && !c.archived);
     if (category) return { categoryId: category.id, because: known.name };
   }
   const lines = text

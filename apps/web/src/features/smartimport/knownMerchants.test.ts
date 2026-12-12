@@ -22,6 +22,7 @@ describe('knownMerchant', () => {
     ['ZEGIN APTEKA 4', 'Pharmacy'],
     ['NETFLIX.COM', 'Streaming'],
     ['SKOPJE PATRIJA PLUS', 'Restaurants'],
+    ['РЕДОВНА КАМАТА', 'Overdraft'],
     ['SKOPJE BS 009 AERODROM', 'Fuel'],
     ['NOVO LISICE NLBTU V. SMILEVSKI 55', 'Cash withdrawal'],
   ])('%s is %s', (name, category) => {
@@ -54,6 +55,14 @@ describe('suggestCategory with the list', () => {
       categoryId: 'fuel',
       because: 'makpetrol',
     });
+  });
+
+  it('finds a category the person made themselves, in any group', () => {
+    const own = [
+      { id: 'g9', name: 'My bank', categories: [{ id: 'od', name: 'overdraft', archived: false }] },
+    ] as unknown as CategoryGroupResponse[];
+    expect(suggestCategory('РЕДОВНА КАМАТА', '', own)?.categoryId).toBe('od');
+    expect(suggestCategory('РЕДОВНА КАМАТА', '', groups)).toBeNull();
   });
 
   it('suggests nothing when the person has no such category', () => {

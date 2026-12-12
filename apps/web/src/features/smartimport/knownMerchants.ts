@@ -54,6 +54,7 @@ export function plainWords(text: string): string[] {
 }
 
 interface Known {
+  /** The default group, or '*' for a category the person makes themselves, found in any group. */
   group: string;
   category: string;
   /** Names the shop appears under, as plain Latin words. All words of one name must be present. */
@@ -66,6 +67,7 @@ interface Known {
  * blue suggestion that the person can change, and a category they renamed or removed is skipped.
  */
 const KNOWN: Known[] = [
+  { group: '*', category: 'Overdraft', names: ['redovna kamata', 'precekoruvanje', 'overdraft'] },
   { group: 'Banks', category: 'Cash withdrawal', names: ['nlbtu', 'atm', 'bankomat'] },
   {
     group: 'Food',
