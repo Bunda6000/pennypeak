@@ -1,6 +1,8 @@
 @import 'tailwindcss';
 /* The four styles a person can pick in Settings (ADR-043). */
 @import './looks.css';
+/* Coin stacks, the health medallion and raised buttons (ADR-058). */
+@import './depth.css';
 
 /* The look of the design boards: warm greys, one deep green, Inter text and Space Grotesk headings. */
 @theme {

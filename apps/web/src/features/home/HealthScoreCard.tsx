@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import type { MessageKey } from '../../i18n/messages';
 import { useAuth } from '../auth/AuthContext';
 import { formatMoney } from '../../money';
+import { HealthMedallion } from '../../components/HealthMedallion';
 
 const FACTOR_KEY = {
   savings_rate: 'hs.savings_rate',
@@ -57,34 +58,8 @@ export function HealthScoreCard() {
     >
       <div className="flex items-center gap-3">
         <h2 className="font-display text-base font-semibold">{t('hs.title')}</h2>
-        <span className="relative ml-auto flex h-16 w-16 items-center justify-center">
-          <svg viewBox="0 0 36 36" className="absolute inset-0 -rotate-90" aria-hidden="true">
-            <circle
-              cx="18"
-              cy="18"
-              r="15.5"
-              fill="none"
-              strokeWidth="3"
-              className="stroke-gray-100"
-            />
-            <circle
-              cx="18"
-              cy="18"
-              r="15.5"
-              fill="none"
-              strokeWidth="3"
-              strokeLinecap="round"
-              pathLength={100}
-              strokeDasharray={`${data.score} 100`}
-              className="stroke-emerald-600"
-            />
-          </svg>
-          <span
-            className="relative text-xl font-semibold"
-            aria-label={t('hs.scoreAria', { score: data.score })}
-          >
-            {data.score}
-          </span>
+        <span className="ml-auto">
+          <HealthMedallion score={data.score} label={t('hs.scoreAria', { score: data.score })} />
         </span>
         <span className="text-sm text-gray-600">
           {t('hs.outOf', { label: t(LABEL_KEY[data.label!]) })}

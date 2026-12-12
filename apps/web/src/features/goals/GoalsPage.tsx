@@ -131,7 +131,7 @@ export function GoalsPage() {
             <button
               type="button"
               onClick={() => setAdding(true)}
-              className="mt-4 inline-flex min-h-10 items-center rounded-xl border border-emerald-500 bg-white px-3 text-sm font-medium text-emerald-700 hover:bg-emerald-50"
+              className="pp-raised mt-4 inline-flex min-h-12 items-center rounded-2xl px-5 text-sm font-semibold"
             >
               {t('goals.new')}
             </button>

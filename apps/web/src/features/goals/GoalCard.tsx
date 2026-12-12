@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { localDay } from '../../format';
 import { useT } from '../../i18n/translate';
 import { formatMoney } from '../../money';
+import { CoinStack } from '../../components/CoinStack';
 import { parseMinor } from '../spending/amount';
 import { goalAdvice, formatMonthYear, STATUS_KEY, STATUS_TONE } from './goalText';
 
@@ -31,32 +32,45 @@ export function GoalCard({ goal, busy, onContribute, onArchive }: Props) {
     <li
       className={`rounded-2xl border border-gray-200 bg-white shadow-sm p-4 ${goal.archived ? 'bg-gray-50' : ''}`}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="mr-auto font-medium">{goal.name}</h2>
-        <span className={`rounded-full px-2 py-0.5 text-xs ${STATUS_TONE[goal.status]}`}>
-          {t(STATUS_KEY[goal.status])}
-        </span>
-      </div>
+      <div className="flex items-end gap-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="mr-auto font-medium">{goal.name}</h2>
+            <span className={`rounded-full px-2 py-0.5 text-xs ${STATUS_TONE[goal.status]}`}>
+              {t(STATUS_KEY[goal.status])}
+            </span>
+          </div>
 
-      <p className="mt-2 text-sm text-gray-700">
-        {goal.targetMinor !== null
-          ? t('goals.savedOf', { saved: money(goal.savedMinor), target: money(goal.targetMinor) })
-          : money(goal.savedMinor)}
-        {goal.targetMonth && t('goals.by', { month: formatMonthYear(goal.targetMonth) })}
-      </p>
+          <p className="mt-2 text-sm text-gray-700">
+            {goal.targetMinor !== null
+              ? t('goals.savedOf', {
+                  saved: money(goal.savedMinor),
+                  target: money(goal.targetMinor),
+                })
+              : money(goal.savedMinor)}
+            {goal.targetMonth && t('goals.by', { month: formatMonthYear(goal.targetMonth) })}
+          </p>
 
-      {percent !== null && (
-        <div
-          role="progressbar"
-          aria-label={t('goals.progress', { name: goal.name })}
-          aria-valuenow={percent}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          className="mt-2 h-2 overflow-hidden rounded-full bg-gray-100"
-        >
-          <div className="h-full bg-emerald-600" style={{ width: `${percent}%` }} />
+          {percent !== null && (
+            <div
+              role="progressbar"
+              aria-label={t('goals.progress', { name: goal.name })}
+              aria-valuenow={percent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="mt-2 h-2 overflow-hidden rounded-full bg-gray-100"
+            >
+              <div className="h-full bg-emerald-600" style={{ width: `${percent}%` }} />
+            </div>
+          )}
         </div>
-      )}
+        {percent !== null && goal.progress !== null && (
+          <CoinStack
+            progress={goal.progress}
+            label={t('goals.coins', { percent, name: goal.name })}
+          />
+        )}
+      </div>
 
       <p className="mt-2 text-sm text-gray-600">{goalAdvice(goal, money, t)}</p>
       {goal.achievability !== null && goal.status !== 'done' && (

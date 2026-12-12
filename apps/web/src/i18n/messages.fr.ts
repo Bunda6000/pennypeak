@@ -197,6 +197,7 @@ export const fr: Partial<Record<MessageKey, string>> = {
   'goals.amountFor': 'Montant pour {name}',
   'goals.amountPlaceholder': 'Montant, {currency}',
   'goals.add': 'Ajouter',
+  'goals.coins': 'Progression de {name} : {percent} % en pile de pièces',
   'goals.addTo': 'Ajouter de l’argent à {name}',
   'goals.takeOut': 'Retirer',
   'goals.takeOutOf': 'Retirer de l’argent de {name}',
