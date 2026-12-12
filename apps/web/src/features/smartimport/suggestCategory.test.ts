@@ -62,6 +62,15 @@ describe('suggestCategory', () => {
     expect(suggestCategory('Аптека Центар', '', groups)?.because).toBe('аптека');
   });
 
+  it('reads Macedonian written in Latin letters', () => {
+    expect(suggestCategory('SKOPJE RESTORAN GET TREJD', '', groups)?.categoryId).toBe(
+      'Food/Restaurants',
+    );
+    expect(suggestCategory('Kafe Blok', '', groups)?.categoryId).toBe('Food/Restaurants');
+    expect(suggestCategory('Apteka Centar', '', groups)?.categoryId).toBe('Health/Pharmacy');
+    expect(suggestCategory('SKOPJE SUPERMARKET 5', '', groups)?.categoryId).toBe('Food/Groceries');
+  });
+
   it('knows German and French shops', () => {
     expect(suggestCategory('REWE Markt', '', groups)?.categoryId).toBe('Food/Groceries');
     expect(suggestCategory('Apotheke am Markt', '', groups)?.categoryId).toBe('Health/Pharmacy');

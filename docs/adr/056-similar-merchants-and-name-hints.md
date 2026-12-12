@@ -30,3 +30,7 @@ The category field of each bank line is coloured by who filled it: amber when no
 ## Built-in list of shops
 
 `knownMerchants.ts` holds about 150 shop and service names of North Macedonia (and a few online ones) with the default category each belongs to: Tinex/Tineks, Vero, Ramstore, Stokomak, Makpetrol, Okta, Zegin, A1, EVN and so on. Names are compared in plain Latin letters, so "ТИНЕКС" and "Tineks" are the same, and a word may differ at its ending ("ramstor"/"ramstore"). The list is used inside `suggestCategory`, so the bill scanner gets it too, and it only fills in the blue suggestion: a category the person renamed or removed is skipped, and nothing is saved as a rule until they confirm. Generic words ("apteka", "restoran") stay in the keyword lists, so there is one place for each kind of hint. Next step, if the list is not enough: ask an AI model, only for the names still left, as a suggestion.
+
+## Latin spelling of Macedonian words
+
+Statements often write Macedonian in Latin letters ("RESTORAN", "KAFE", "APTEKA") while the keyword lists were Cyrillic or English, so "SKOPJE RESTORAN GET TREJD" got no suggestion. Keyword matching now turns both the lists and the text into plain Latin letters first (`matchForm`), so "ресторан" finds "restoran". The reason shown to the person still uses the original word from the list.

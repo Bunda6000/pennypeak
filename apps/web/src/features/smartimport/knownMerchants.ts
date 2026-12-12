@@ -7,7 +7,7 @@ const LATIN: Record<string, string> = {
   в: 'v',
   г: 'g',
   д: 'd',
-  ѓ: 'gj',
+  ѓ: 'g',
   е: 'e',
   ж: 'z',
   з: 'z',
@@ -25,7 +25,7 @@ const LATIN: Record<string, string> = {
   р: 'r',
   с: 's',
   т: 't',
-  ќ: 'kj',
+  ќ: 'k',
   у: 'u',
   ф: 'f',
   х: 'h',
@@ -37,6 +37,11 @@ const LATIN: Record<string, string> = {
   ђ: 'dj',
   ћ: 'c',
 };
+
+/** A name as plain Latin words with single spaces, the form that keyword matching works on. */
+export function matchForm(text: string): string {
+  return plainWords(text).join(' ');
+}
 
 /** The words of a name in plain lower-case Latin letters and digits. */
 export function plainWords(text: string): string[] {

@@ -1,5 +1,5 @@
 import type { CategoryGroupResponse } from '@pennypeak/shared';
-import { knownMerchant } from './knownMerchants';
+import { knownMerchant, matchForm } from './knownMerchants';
 
 /**
  * Words that point to a category, as [group, category] of the default categories. Macedonian
@@ -370,8 +370,11 @@ const MERCHANT_WEIGHT = 3;
 const MIN_ITEM_SCORE = 2;
 
 function pattern(word: string): RegExp {
-  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const short = [...word].length <= 3;
+  // Bank lines are often Macedonian written in Latin ("restoran", "kafe"), the lists mostly in
+  // Cyrillic: both sides are turned into plain Latin letters before they are compared.
+  const plain = matchForm(word);
+  const escaped = plain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const short = [...plain].length <= 3;
   return new RegExp(`(?<![\\p{L}\\d])${escaped}${short ? '(?![\\p{L}\\d])' : ''}`, 'iu');
 }
 
@@ -401,8 +404,9 @@ export function suggestCategory(
   }
   const lines = text
     .split(/\r?\n/)
-    .map((line) => line.trim())
+    .map((line) => matchForm(line))
     .filter(Boolean);
+  const merchantForm = matchForm(merchant);
   let best: { id: string; score: number; merchantHit: boolean; because: string } | null = null;
   for (const entry of COMPILED) {
     const category = groups
@@ -413,7 +417,7 @@ export function suggestCategory(
     let merchantHit = false;
     let because = '';
     for (const { word, regex } of entry.patterns) {
-      if (merchant && regex.test(merchant)) {
+      if (merchantForm && regex.test(merchantForm)) {
         score += MERCHANT_WEIGHT;
         merchantHit = true;
         because ||= word;
