@@ -14,7 +14,7 @@ export const DEFAULT_CATEGORY_GROUPS: readonly SeedGroup[] = [
   {
     name: 'Banks',
     spreadsheetName: 'Банки',
-    categories: ['Mortgage', 'Consumer loan', 'Cash withdrawal'],
+    categories: ['Mortgage', 'Consumer loan', 'Cash withdrawal', 'Overdraft'],
   },
   {
     name: 'Home',

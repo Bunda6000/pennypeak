@@ -54,6 +54,7 @@ describe('CategoriesService.list', () => {
       'Mortgage',
       'Consumer loan',
       'Cash withdrawal',
+      'Overdraft',
     ]);
     expect(groups.every((g) => !g.archived && g.categories.every((c) => !c.archived))).toBe(true);
   });

@@ -2122,6 +2122,7 @@ export const mkCategoryNames: Readonly<Record<string, string>> = {
   Mortgage: 'Станбен кредит',
   'Consumer loan': 'Потрошувачки кредит',
   'Cash withdrawal': 'Подигање кеш',
+  Overdraft: 'Пречекорување',
   Home: 'Дома',
   Electricity: 'Струја',
   Water: 'Вода',

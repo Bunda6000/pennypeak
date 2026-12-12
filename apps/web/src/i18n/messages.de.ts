@@ -1081,6 +1081,7 @@ export const deCategoryNames: Readonly<Record<string, string>> = {
   Mortgage: 'Hypothek',
   'Consumer loan': 'Verbraucherkredit',
   'Cash withdrawal': 'Bargeldabhebung',
+  Overdraft: 'Überziehung',
   Home: 'Zuhause',
   Electricity: 'Strom',
   Water: 'Wasser',

@@ -1083,6 +1083,7 @@ export const frCategoryNames: Readonly<Record<string, string>> = {
   Mortgage: 'Prêt immobilier',
   'Consumer loan': 'Crédit à la consommation',
   'Cash withdrawal': 'Retrait d’espèces',
+  Overdraft: 'Découvert',
   Home: 'Maison',
   Electricity: 'Électricité',
   Water: 'Eau',
