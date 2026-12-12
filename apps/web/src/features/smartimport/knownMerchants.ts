@@ -81,6 +81,7 @@ const KNOWN: Known[] = [
       'stokomak',
       'zito',
       'kam market',
+      'kam',
       'reptil',
       'tamaro',
       'kipper',
@@ -113,6 +114,8 @@ const KNOWN: Known[] = [
     names: [
       'makpetrol',
       'bs',
+      'bp',
+      'zs',
       'okta',
       'lukoil',
       'eko',
@@ -125,7 +128,7 @@ const KNOWN: Known[] = [
   {
     group: 'Health',
     category: 'Pharmacy',
-    names: ['zegin', 'sistina', 'benu'],
+    names: ['zegin', 'pzu farm', 'sistina', 'benu'],
   },
   {
     group: 'Home',
@@ -138,7 +141,11 @@ const KNOWN: Known[] = [
     names: ['evn', 'evn makedonija', 'elem', 'elektrodistribucija'],
   },
   { group: 'Home', category: 'Water', names: ['vodovod', 'vodovod i kanalizacija'] },
-  { group: 'Home', category: 'Heating', names: ['toplifikacija', 'balkan energy'] },
+  {
+    group: 'Home',
+    category: 'Heating',
+    names: ['toplifikacija', 'snabduvanje toplina', 'balkan energy'],
+  },
   {
     group: 'Home',
     category: 'Insurance',
