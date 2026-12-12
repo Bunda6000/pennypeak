@@ -102,3 +102,38 @@ export interface ClassifyNamesResponse {
   /** One entry per name the model placed; names it could not place are left out. */
   suggestions: { name: string; categoryId: string }[];
 }
+
+/**
+ * Asking an AI model which column is which in a bank file it does not recognise (ADR-059).
+ * Only column headings and the share of date-like, money-like and text cells go out: never a
+ * name, an amount, a date or an account number from the file.
+ */
+export const MAX_LAYOUT_COLUMNS = 60;
+
+export const layoutColumnSchema = z.object({
+  index: z.number().int().min(0).max(999),
+  heading: z.string().trim().max(60),
+  dates: z.number().min(0).max(1),
+  money: z.number().min(0).max(1),
+  text: z.number().min(0).max(1),
+});
+
+export const detectLayoutSchema = z.object({
+  columns: z.array(layoutColumnSchema).min(1).max(MAX_LAYOUT_COLUMNS),
+});
+export type DetectLayoutData = z.infer<typeof detectLayoutSchema>;
+
+/** Column numbers (as given in the request), or -1 for "not in this file". */
+export interface LayoutGuess {
+  date: number;
+  description: number;
+  amount: number;
+  debit: number;
+  credit: number;
+}
+
+export interface DetectLayoutResponse {
+  available: boolean;
+  failed: boolean;
+  layout: LayoutGuess | null;
+}

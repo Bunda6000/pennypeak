@@ -1,6 +1,9 @@
 import { merchantKey } from './merchant';
 
 /** A bank line: signed amount in hundredths (spending is negative). */
+/** The key every transfer to or from a private person shares, so no personal name is kept or sent anywhere. */
+export const PERSON_KEY = 'person-transfer';
+
 export interface BankRow {
   date: string;
   description: string;
@@ -193,6 +196,17 @@ export function detectColumns(rows: string[][]): ColumnMap | null {
 }
 
 /**
+ * Some banks print a line under each payment: the other side's account. A private person has a
+ * 13-digit national ID number there, a shop or company a short bank code. The line under a dated
+ * row is meant, never another dated one.
+ */
+function isPersonLine(next: string[] | undefined, row: string[], map: ColumnMap): boolean {
+  if (!next || parseDate(next[map.date] ?? '') !== null) return false;
+  if (row === next) return false;
+  return next.some((cell) => /^\d{13}$/.test(cell.trim()));
+}
+
+/**
  * The rows of the file as bank lines. `positiveIsSpending` is for files that list all amounts
  * without signs: then positive numbers are spending (the user is asked which way it is).
  */
@@ -202,7 +216,8 @@ export function readBankRows(
   positiveIsSpending = false,
 ): BankRow[] {
   const out: BankRow[] = [];
-  for (const row of rows.slice(map.firstRow)) {
+  for (let at = map.firstRow; at < rows.length; at++) {
+    const row = rows[at]!;
     const date = parseDate(row[map.date] ?? '');
     if (!date) continue;
     let amount: number | null = null;
@@ -217,12 +232,13 @@ export function readBankRows(
       else if (credit) amount = Math.abs(credit);
     }
     if (amount === null || amount === 0) continue;
-    const description = (row[map.description] ?? '').replace(/\s+/g, ' ').trim();
+    const person = isPersonLine(rows[at + 1], row, map);
+    const description = person ? '' : (row[map.description] ?? '').replace(/\s+/g, ' ').trim();
     out.push({
       date,
       description,
       amount: Math.round(amount * 100),
-      key: merchantKey(description),
+      key: person ? PERSON_KEY : merchantKey(description),
     });
   }
   return out;

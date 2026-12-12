@@ -1,3 +1,5 @@
+import type { DetectLayoutData, LayoutGuess } from '@pennypeak/shared';
+
 /** A category the model may choose, shown to it as "group / name". */
 export interface ClassifierCategory {
   group: string;
@@ -12,6 +14,8 @@ export interface MerchantClassifier {
   /** False when no provider is set up; the app then hides the feature. */
   readonly available: boolean;
   classify(names: string[], categories: ClassifierCategory[]): Promise<Map<string, number>>;
+  /** Which column is the date, the shop, the money out and in; null when it cannot tell. */
+  detectLayout(columns: DetectLayoutData['columns']): Promise<LayoutGuess | null>;
 }
 
 export const MERCHANT_CLASSIFIER = Symbol('MERCHANT_CLASSIFIER');
@@ -21,5 +25,8 @@ export class DisabledMerchantClassifier implements MerchantClassifier {
   readonly available = false;
   classify(): Promise<Map<string, number>> {
     return Promise.resolve(new Map());
+  }
+  detectLayout(): Promise<LayoutGuess | null> {
+    return Promise.resolve(null);
   }
 }

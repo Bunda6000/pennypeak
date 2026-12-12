@@ -2,6 +2,7 @@ import type {
   AiStatusResponse,
   ClassifyNamesResponse,
   CommitImportResponse,
+  DetectLayoutResponse,
 } from '@pennypeak/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
@@ -9,8 +10,17 @@ import { formatDay, localDay } from '../../format';
 import { formatMoney } from '../../money';
 import { useT } from '../../i18n/translate';
 import { useAuth } from '../auth/AuthContext';
-import { type BankRow, detectColumns, hasNoSigns, readBankRows } from './bankStatement';
+import {
+  type BankRow,
+  type ColumnMap,
+  detectColumns,
+  hasNoSigns,
+  PERSON_KEY,
+  readBankRows,
+} from './bankStatement';
 import { CategorySelect } from './CategorySelect';
+import { ColumnCheck } from './ColumnCheck';
+import { describeColumns, mapFrom, rememberedLayout, rememberLayout } from './layout';
 import { readStatementRows, UnsupportedStatementError } from './readStatement';
 import { looksLikeCashWithdrawal } from './merchant';
 import { mostSimilar } from './similarMerchant';
@@ -43,6 +53,13 @@ function readAiChoice(): boolean {
 const INCOME = 'income';
 const SKIP = 'skip';
 
+const sameColumns = (a: ColumnMap, b: ColumnMap) =>
+  a.date === b.date &&
+  a.description === b.description &&
+  a.amount === b.amount &&
+  a.debit === b.debit &&
+  a.credit === b.credit;
+
 export function BankImportPage() {
   const { authedGet, authedSend } = useAuth();
   const { t } = useT();
@@ -53,6 +70,12 @@ export function BankImportPage() {
   const [raw, setRaw] = useState<{
     rows: string[][];
     map: NonNullable<ReturnType<typeof detectColumns>>;
+  } | null>(null);
+  // A file read but not yet confirmed: the person checks which column is which (ADR-059).
+  const [pending, setPending] = useState<{
+    table: string[][];
+    map: ColumnMap;
+    fromAi: boolean;
   } | null>(null);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -88,22 +111,47 @@ export function BankImportPage() {
     setPartial(null);
     try {
       const table = await readStatementRows(file);
-      const map = detectColumns(table);
-      if (!map) return setError(t('bank.errColumns'));
-      const parsed = readBankRows(table, map);
-      if (parsed.length === 0) return setError(t('bank.errEmpty'));
-      const unsigned = hasNoSigns(parsed);
-      setRaw({ rows: table, map });
-      setNeedsSign(unsigned);
-      setPositiveIsSpending(true);
-      setRows(unsigned ? readBankRows(table, map, true) : parsed);
-      const days = parsed.map((r) => r.date).sort();
-      setFrom(days[0]!);
-      setTo(days[days.length - 1]! > today ? today : days[days.length - 1]!);
-      setAnswers({});
+      const found = detectColumns(table);
+      const remembered = found ? rememberedLayout(table, found.firstRow) : null;
+      // A file laid out like one the person already confirmed goes straight on.
+      if (found && remembered && sameColumns(found, remembered)) return accept(table, found);
+      if (found) return setPending({ table, map: found, fromAi: false });
+      // Unknown layout: the AI sees headings only, when the person allowed it; else they choose.
+      let guess: ColumnMap | null = null;
+      if (aiAvailable && aiOn) {
+        try {
+          const reply = await authedSend<DetectLayoutResponse>('POST', '/smart-import/layout', {
+            columns: describeColumns(table),
+          });
+          if (reply.layout) guess = mapFrom(table, reply.layout);
+        } catch {
+          guess = null;
+        }
+      }
+      setPending({
+        table,
+        map: guess ?? mapFrom(table, {}),
+        fromAi: guess !== null,
+      });
     } catch (err) {
       setError(err instanceof UnsupportedStatementError ? t('bank.errFormat') : t('bank.errRead'));
     }
+  }
+
+  /** Turns a confirmed layout into the lines to sort. */
+  function accept(table: string[][], map: ColumnMap) {
+    const parsed = readBankRows(table, map);
+    if (parsed.length === 0) return setError(t('bank.errEmpty'));
+    const unsigned = hasNoSigns(parsed);
+    setPending(null);
+    setRaw({ rows: table, map });
+    setNeedsSign(unsigned);
+    setPositiveIsSpending(true);
+    setRows(unsigned ? readBankRows(table, map, true) : parsed);
+    const days = parsed.map((r) => r.date).sort();
+    setFrom(days[0]!);
+    setTo(days[days.length - 1]! > today ? today : days[days.length - 1]!);
+    setAnswers({});
   }
 
   function chooseSign(spending: boolean) {
@@ -127,14 +175,14 @@ export function BankImportPage() {
         id,
         key,
         type,
-        label: row.description.slice(0, 60),
+        label: key === PERSON_KEY ? t('bank.person') : row.description.slice(0, 60),
         rows: [],
       };
       group.rows.push(row);
       byId.set(id, group);
     }
     return [...byId.values()].sort((a, b) => b.rows.length - a.rows.length);
-  }, [inPeriod]);
+  }, [inPeriod, t]);
 
   /**
    * What the app can say for a group before the person answers, and why: a rule it learned for
@@ -200,7 +248,14 @@ export function BankImportPage() {
     setAiBusy(true);
     setAiNote(null);
     try {
-      const names = [...new Set(unknown.map((g) => g.label.trim()).filter(Boolean))].slice(0, 300);
+      const names = [
+        ...new Set(
+          unknown
+            .filter((g) => g.key !== PERSON_KEY)
+            .map((g) => g.label.trim())
+            .filter(Boolean),
+        ),
+      ].slice(0, 300);
       const reply = await authedSend<ClassifyNamesResponse>('POST', '/smart-import/classify', {
         names,
       });
@@ -378,7 +433,20 @@ export function BankImportPage() {
         </p>
       )}
 
-      {data.status === 'ready' && rows && !result && (
+      {pending && (
+        <ColumnCheck
+          rows={pending.table}
+          initial={pending.map}
+          fromAi={pending.fromAi}
+          onCancel={() => setPending(null)}
+          onConfirm={(map) => {
+            rememberLayout(pending.table, map);
+            accept(pending.table, map);
+          }}
+        />
+      )}
+
+      {data.status === 'ready' && rows && !result && !pending && (
         <div className="mt-6 flex flex-col gap-4">
           <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
             <p className="text-sm font-medium text-gray-800">{t('bank.period')}</p>

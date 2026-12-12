@@ -52,6 +52,7 @@ describe('Bank import: save only the sorted lines', () => {
       'Date,Description,Amount\n2026-01-05,TINEKS 12,-100\n2026-01-06,QQQ ZZZ UNKNOWN,-50\n';
     await userEvent.upload(input, new File([csv], 'bank.csv', { type: 'text/csv' }));
 
+    await userEvent.click(await screen.findByRole('button', { name: /looks right, continue/i }));
     const partial = await screen.findByRole('button', { name: /save the 1 sorted/i });
     await userEvent.click(partial);
 

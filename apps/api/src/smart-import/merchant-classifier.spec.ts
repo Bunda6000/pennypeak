@@ -3,6 +3,7 @@ import {
   AnthropicMerchantClassifier,
   classifierFromEnv,
   parseAnswer,
+  parseLayout,
 } from './anthropic-merchant-classifier.js';
 import { DisabledMerchantClassifier, type MerchantClassifier } from './merchant-classifier.js';
 import { SmartImportService } from './smart-import.service.js';
@@ -91,6 +92,7 @@ describe('SmartImportService.classify', () => {
     const classifier: MerchantClassifier = {
       available: true,
       classify: async () => new Map([['BP', 1]]),
+      detectLayout: async () => null,
     };
     expect(await make(classifier).classify('u', ['BP', 'BP', 'Unknown'])).toEqual({
       available: true,
@@ -105,6 +107,7 @@ describe('SmartImportService.classify', () => {
       classify: async () => {
         throw new Error('down');
       },
+      detectLayout: async () => null,
     };
     expect(await make(classifier).classify('u', ['BP'])).toEqual({
       available: true,
@@ -143,5 +146,45 @@ describe('saveRules', () => {
     ]);
     expect(tx.merchantRule.updateMany).toHaveBeenCalledTimes(1);
     expect(tx.merchantRule.updateMany.mock.calls[0]![0].where.key.in).toEqual(['tineks', 'kam']);
+  });
+});
+
+describe('parseLayout', () => {
+  const allowed = [2, 4, 5, 8, 9];
+
+  it('keeps columns that were asked about', () => {
+    expect(
+      parseLayout('{"date": 2, "description": 4, "amount": -1, "debit": 8, "credit": 9}', allowed),
+    ).toEqual({ date: 2, description: 4, amount: -1, debit: 8, credit: 9 });
+  });
+
+  it('drops numbers that were not in the request and refuses a layout with no money column', () => {
+    expect(parseLayout('{"date": 2, "description": 4, "debit": 77}', allowed)).toBeNull();
+    expect(parseLayout('nothing here', allowed)).toBeNull();
+  });
+});
+
+describe('detectLayout', () => {
+  it('sends headings and shares only, and reads the answer', async () => {
+    const fetchImpl = vi.fn(async () =>
+      Response.json({
+        content: [{ type: 'text', text: '{"date":3,"description":4,"amount":7}' }],
+      }),
+    );
+    const ai = new AnthropicMerchantClassifier('k', 'm', fetchImpl as unknown as typeof fetch);
+    const layout = await ai.detectLayout([
+      { index: 3, heading: 'Датум', dates: 1, money: 0, text: 0 },
+      { index: 4, heading: 'Примач', dates: 0, money: 0, text: 1 },
+      { index: 7, heading: 'Износ', dates: 0, money: 1, text: 0 },
+    ]);
+    expect(layout).toEqual({ date: 3, description: 4, amount: 7, debit: -1, credit: -1 });
+    const body = JSON.parse(
+      String(
+        (fetchImpl.mock.calls[0] as unknown[])[1]
+          ? ((fetchImpl.mock.calls[0] as unknown[])[1] as { body: string }).body
+          : '{}',
+      ),
+    ) as { messages: { content: string }[] };
+    expect(body.messages[0]!.content).toContain('3: "Датум"');
   });
 });

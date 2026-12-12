@@ -6,6 +6,8 @@ import {
   type CommitImportResponse,
   ErrorCode,
   type MerchantRulesResponse,
+  type DetectLayoutData,
+  type DetectLayoutResponse,
 } from '@pennypeak/shared';
 import { ApiException } from '../common/api.exception.js';
 import { Clock } from '../common/clock.js';
@@ -127,6 +129,23 @@ export class SmartImportService {
         `AI suggestions failed: ${error instanceof Error ? error.message : 'unknown'}`,
       );
       return { available: true, failed: true, suggestions: [] };
+    }
+  }
+
+  /** Asks the model which column is which in an unknown file; only headings and shares go out. */
+  async detectLayout(columns: DetectLayoutData['columns']): Promise<DetectLayoutResponse> {
+    if (!this.classifier.available) return { available: false, failed: false, layout: null };
+    try {
+      return {
+        available: true,
+        failed: false,
+        layout: await this.classifier.detectLayout(columns),
+      };
+    } catch (error) {
+      this.logger.warn(
+        `AI layout help failed: ${error instanceof Error ? error.message : 'unknown'}`,
+      );
+      return { available: true, failed: true, layout: null };
     }
   }
 

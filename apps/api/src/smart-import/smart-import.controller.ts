@@ -4,6 +4,9 @@ import {
   type ClassifyNamesData,
   type ClassifyNamesResponse,
   classifyNamesSchema,
+  detectLayoutSchema,
+  type DetectLayoutData,
+  type DetectLayoutResponse,
   type CommitImportData,
   type CommitImportResponse,
   commitImportSchema,
@@ -34,6 +37,13 @@ export class SmartImportController {
     @Body(new ZodValidationPipe<ClassifyNamesData>(classifyNamesSchema)) body: ClassifyNamesData,
   ): Promise<ClassifyNamesResponse> {
     return this.smartImport.classify(user.id, body.names);
+  }
+
+  @Post('layout')
+  detectLayout(
+    @Body(new ZodValidationPipe<DetectLayoutData>(detectLayoutSchema)) body: DetectLayoutData,
+  ): Promise<DetectLayoutResponse> {
+    return this.smartImport.detectLayout(body.columns);
   }
 
   @Post('commit')

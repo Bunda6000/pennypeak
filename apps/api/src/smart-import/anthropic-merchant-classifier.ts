@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import type { DetectLayoutData, LayoutGuess } from '@pennypeak/shared';
 import type { ClassifierCategory, MerchantClassifier } from './merchant-classifier.js';
 
 const URL = 'https://api.anthropic.com/v1/messages';
@@ -14,6 +15,42 @@ const SYSTEM = [
   'Reply with only a JSON object mapping the number of each shop name to the number of the best category, for example {"0": 3, "2": 7}.',
   'Leave a shop out when you are not reasonably sure what it is. Never invent numbers outside the lists.',
 ].join(' ');
+
+const LAYOUT_SYSTEM = [
+  'You read the layout of a bank statement table from North Macedonia or nearby, with headings in Macedonian, Serbian, English or similar.',
+  'You get one line per column: its number, its heading, and the share of its cells that look like dates, money amounts and plain text.',
+  'Reply with only a JSON object {"date": n, "description": n, "amount": n, "debit": n, "credit": n} using column numbers from the list.',
+  'description is the shop or recipient name. Use amount for one signed money column, or debit (money out) and credit (money in) for two, and -1 for what is not there.',
+  'Never pick a running-balance column. Never invent numbers outside the list.',
+].join(' ');
+
+/** Reads the model's layout reply, keeping only column numbers that were in the request. */
+export function parseLayout(text: string, allowed: number[]): LayoutGuess | null {
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  let data: unknown;
+  try {
+    data = JSON.parse(text.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+  if (typeof data !== 'object' || data === null) return null;
+  const record = data as Record<string, unknown>;
+  const pick = (key: string): number => {
+    const value = record[key];
+    return typeof value === 'number' && allowed.includes(value) ? value : -1;
+  };
+  const layout = {
+    date: pick('date'),
+    description: pick('description'),
+    amount: pick('amount'),
+    debit: pick('debit'),
+    credit: pick('credit'),
+  };
+  const money = layout.amount >= 0 || layout.debit >= 0 || layout.credit >= 0;
+  return layout.date >= 0 && layout.description >= 0 && money ? layout : null;
+}
 
 /** Reads the model's reply into shop index to category index, ignoring anything out of range. */
 export function parseAnswer(text: string, shops: number, categories: number): Map<number, number> {
@@ -69,6 +106,20 @@ export class AnthropicMerchantClassifier implements MerchantClassifier {
     return result;
   }
 
+  async detectLayout(columns: DetectLayoutData['columns']): Promise<LayoutGuess | null> {
+    const prompt = columns
+      .map(
+        (c) =>
+          `${c.index}: "${c.heading}" dates ${Math.round(c.dates * 100)}% money ${Math.round(c.money * 100)}% text ${Math.round(c.text * 100)}%`,
+      )
+      .join('\n');
+    const text = await this.send(LAYOUT_SYSTEM, prompt, 200);
+    return parseLayout(
+      text,
+      columns.map((c) => c.index),
+    );
+  }
+
   private async ask(batch: string[], categories: ClassifierCategory[]) {
     const prompt = [
       'Categories:',
@@ -77,6 +128,11 @@ export class AnthropicMerchantClassifier implements MerchantClassifier {
       'Shop names:',
       ...batch.map((n, i) => `${i}: ${n}`),
     ].join('\n');
+    const text = await this.send(SYSTEM, prompt, 2000);
+    return parseAnswer(text, batch.length, categories.length);
+  }
+
+  private async send(system: string, prompt: string, maxTokens: number): Promise<string> {
     const response = await this.fetchImpl(URL, {
       method: 'POST',
       headers: {
@@ -86,8 +142,8 @@ export class AnthropicMerchantClassifier implements MerchantClassifier {
       },
       body: JSON.stringify({
         model: this.model,
-        max_tokens: 2000,
-        system: SYSTEM,
+        max_tokens: maxTokens,
+        system,
         messages: [{ role: 'user', content: prompt }],
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -97,10 +153,7 @@ export class AnthropicMerchantClassifier implements MerchantClassifier {
       throw new Error(`Provider answered ${response.status}`);
     }
     const body = (await response.json()) as { content?: { type: string; text?: string }[] };
-    const text = (body.content ?? [])
-      .map((b) => (b.type === 'text' ? (b.text ?? '') : ''))
-      .join('');
-    return parseAnswer(text, batch.length, categories.length);
+    return (body.content ?? []).map((b) => (b.type === 'text' ? (b.text ?? '') : '')).join('');
   }
 }
 
