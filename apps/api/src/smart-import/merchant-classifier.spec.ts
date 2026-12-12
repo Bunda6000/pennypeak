@@ -113,3 +113,31 @@ describe('SmartImportService.classify', () => {
     });
   });
 });
+
+describe('saveRules', () => {
+  it('creates new keys once and raises known ones per category, not one query per rule', async () => {
+    const { saveRules } = await import('./smart-import.service.js');
+    const tx = {
+      merchantRule: {
+        findMany: vi.fn(async () => [{ key: 'tineks' }, { key: 'kam' }]),
+        createMany: vi.fn(async () => ({ count: 1 })),
+        updateMany: vi.fn(async () => ({ count: 1 })),
+      },
+    };
+    await saveRules(
+      tx as never,
+      'u',
+      new Map([
+        ['tineks', { type: 'expense' as const, categoryId: 'c1' }],
+        ['kam', { type: 'expense' as const, categoryId: 'c1' }],
+        ['bp', { type: 'expense' as const, categoryId: 'c2' }],
+      ]),
+    );
+    expect(tx.merchantRule.createMany).toHaveBeenCalledTimes(1);
+    expect(tx.merchantRule.createMany.mock.calls[0]![0].data).toEqual([
+      { userId: 'u', key: 'bp', type: 'expense', categoryId: 'c2' },
+    ]);
+    expect(tx.merchantRule.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.merchantRule.updateMany.mock.calls[0]![0].where.key.in).toEqual(['tineks', 'kam']);
+  });
+});

@@ -35,6 +35,56 @@ export function takeUnseen<T>(items: readonly T[], keyOf: (item: T) => string, e
 /** The merchant text the client sends is trimmed and lower-cased again here; never trust the client. */
 export const normaliseKey = (key: string) => key.trim().toLowerCase().replace(/\s+/g, ' ');
 
+/** A big statement can hold hundreds of shops; the default 5 seconds is too short for that. */
+const COMMIT_TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
+
+type RuleInput = { type: 'expense' | 'income'; categoryId?: string | null };
+
+/**
+ * Saves learned rules in a handful of queries instead of one per rule: new keys are created in one
+ * go, and known keys are updated once per (type, category) with their hit count raised by one.
+ */
+export async function saveRules(
+  tx: Pick<PrismaService, 'merchantRule'>,
+  userId: string,
+  rules: Map<string, RuleInput>,
+): Promise<void> {
+  if (rules.size === 0) return;
+  const keys = [...rules.keys()];
+  const known = new Set(
+    (
+      await tx.merchantRule.findMany({
+        where: { userId, key: { in: keys } },
+        select: { key: true },
+      })
+    ).map((r) => r.key),
+  );
+  const fresh = keys.filter((k) => !known.has(k));
+  if (fresh.length > 0) {
+    await tx.merchantRule.createMany({
+      data: fresh.map((key) => {
+        const rule = rules.get(key)!;
+        return { userId, key, type: rule.type, categoryId: rule.categoryId ?? null };
+      }),
+      skipDuplicates: true,
+    });
+  }
+  const groups = new Map<string, { rule: RuleInput; keys: string[] }>();
+  for (const key of keys.filter((k) => known.has(k))) {
+    const rule = rules.get(key)!;
+    const id = `${rule.type}|${rule.categoryId ?? ''}`;
+    const group = groups.get(id) ?? { rule, keys: [] };
+    group.keys.push(key);
+    groups.set(id, group);
+  }
+  for (const { rule, keys: groupKeys } of groups.values()) {
+    await tx.merchantRule.updateMany({
+      where: { userId, key: { in: groupKeys } },
+      data: { type: rule.type, categoryId: rule.categoryId ?? null, hits: { increment: 1 } },
+    });
+  }
+}
+
 @Injectable()
 export class SmartImportService {
   private readonly logger = new Logger(SmartImportService.name);
@@ -215,21 +265,14 @@ export class SmartImportService {
         incomesAdded = fresh.length;
       }
 
-      const latest = new Map(input.rules.map((r) => [normaliseKey(r.key), r]));
-      for (const [key, rule] of latest) {
-        if (key.length < 2) continue;
-        await tx.merchantRule.upsert({
-          where: { userId_key: { userId, key } },
-          create: { userId, key, type: rule.type, categoryId: rule.categoryId ?? null },
-          update: {
-            type: rule.type,
-            categoryId: rule.categoryId ?? null,
-            hits: { increment: 1 },
-          },
-        });
-      }
+      const latest = new Map(
+        [...new Map(input.rules.map((r) => [normaliseKey(r.key), r])).entries()].filter(
+          ([key]) => key.length >= 2,
+        ),
+      );
+      await saveRules(tx, userId, latest);
       return { expensesAdded, incomesAdded, rulesSaved: latest.size };
-    });
+    }, COMMIT_TRANSACTION_OPTIONS);
 
     this.logger.log(
       `import saved: ${result.expensesAdded} expenses, ${result.incomesAdded} incomes, ${result.rulesSaved} rules`,
