@@ -135,11 +135,20 @@
   }
 }
 
-/* ---- Raised buttons: gold, with a lip that squashes when pressed ---- */
-.pp-raised {
+/* ---- Buttons: one family. Primary actions are raised gold with a lip that squashes when
+   pressed; secondary actions share the shape and a smaller lip. Round pills and the round add
+   button are left alone. ---- */
+.pp-raised,
+button.rounded-xl.bg-emerald-700,
+button.rounded-2xl.bg-emerald-700,
+a.rounded-xl.bg-emerald-700,
+a.rounded-2xl.bg-emerald-700 {
+  min-height: 48px;
+  border: 0;
+  border-radius: 16px;
+  font-weight: 600;
   color: #2a1c04;
   background: linear-gradient(180deg, #fbe39a, #f2c04a 55%, #d99f2a);
-  border: 0;
   box-shadow:
     0 1px 0 rgb(255 255 255 / 0.7) inset,
     0 4px 0 #9a6a14,
@@ -149,7 +158,23 @@
     box-shadow 0.08s ease;
 }
 
-.pp-raised:active:not(:disabled) {
+button.rounded-xl.border-gray-300.bg-white,
+button.rounded-2xl.border-gray-300.bg-white {
+  min-height: 48px;
+  border-radius: 16px;
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.18) inset,
+    0 3px 0 rgb(0 0 0 / 0.3);
+  transition:
+    transform 0.08s ease,
+    box-shadow 0.08s ease;
+}
+
+.pp-raised:active:not(:disabled),
+button.rounded-xl.bg-emerald-700:active:not(:disabled),
+button.rounded-2xl.bg-emerald-700:active:not(:disabled),
+a.rounded-xl.bg-emerald-700:active,
+a.rounded-2xl.bg-emerald-700:active {
   transform: translateY(3px);
   box-shadow:
     0 1px 0 rgb(255 255 255 / 0.7) inset,
@@ -157,12 +182,24 @@
     0 4px 6px rgb(0 0 0 / 0.35);
 }
 
+button.rounded-xl.border-gray-300.bg-white:active:not(:disabled),
+button.rounded-2xl.border-gray-300.bg-white:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.18) inset,
+    0 1px 0 rgb(0 0 0 / 0.3);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pp-stack-coin,
   .pp-medal-disc {
     animation: none;
   }
-  .pp-raised {
+  .pp-raised,
+  button.rounded-xl,
+  button.rounded-2xl,
+  a.rounded-xl,
+  a.rounded-2xl {
     transition: none;
   }
 }
