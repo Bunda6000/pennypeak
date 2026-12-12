@@ -40,6 +40,42 @@ function amountsIn(line: string): number[] {
   return found;
 }
 
+/** Letters OCR often reads in place of digits. */
+const LOOKALIKE: Record<string, string> = {
+  O: '0',
+  o: '0',
+  D: '0',
+  l: '1',
+  I: '1',
+  i: '1',
+  '|': '1',
+  S: '5',
+  B: '8',
+};
+
+/**
+ * The date on a bill. OCR often reads a digit as a similar letter ("1l.12.2O26"), puts spaces
+ * round the separators ("11 . 12 . 2026") or runs the time on ("11.12.202614:32"), so each of
+ * these is cleaned up before the date is read. Day first, as on North Macedonian receipts.
+ */
+export function findDate(lines: string[]): string | null {
+  for (const line of lines) {
+    const tidy = line
+      .replace(/\s*([./-])\s*/g, '$1')
+      .replace(/[OoDlIi|SB\d]+(?:[./-][OoDlIi|SB\d]+){2}/g, (m) =>
+        m.replace(/[OoDlIi|SB]/g, (c) => LOOKALIKE[c] ?? c),
+      );
+    for (const match of tidy.matchAll(/\d{1,4}[./-]\d{1,2}[./-]\d{2,6}/g)) {
+      // A slashed zero read as 8 turns the year 2026 into 2826; a time run on adds digits.
+      let text = match[0].replace(/[./-]2[1-9](\d\d)$/, (m, yy) => `${m[0]}20${yy}`);
+      text = text.replace(/^(\d{1,2}[./-]\d{1,2}[./-]\d{4})\d{1,2}$/, '$1');
+      const parsed = parseDate(text);
+      if (parsed) return parsed;
+    }
+  }
+  return null;
+}
+
 /**
  * Pulls the merchant, total, date and currency out of the text OCR read from a bill. It is a best
  * guess: the person always confirms or fixes it before anything is saved.
@@ -122,18 +158,7 @@ export function readBillText(text: string): ReadBill {
     if (ranked.length) amount = ranked[0]![0];
   }
 
-  let date: string | null = null;
-  for (const line of lines) {
-    for (const match of line.matchAll(/\d{1,4}[./-]\d{1,2}[./-]\d{2,4}/g)) {
-      // A slashed zero read as 8 turns the year 2026 into 2826.
-      const parsed = parseDate(match[0].replace(/[./-]2[1-9](\d\d)$/, (m, yy) => `${m[0]}20${yy}`));
-      if (parsed) {
-        date = parsed;
-        break;
-      }
-    }
-    if (date) break;
-  }
+  const date = findDate(lines);
 
   /** OCR noise reads like "aE NY ov I oF": mostly one or two letter scraps, or capitals inside words. */
   const readable = (l: string) => {

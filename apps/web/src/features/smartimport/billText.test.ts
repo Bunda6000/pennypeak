@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readBillText } from './billText';
+import { findDate, readBillText } from './billText';
 
 describe('readBillText on a noisy fiscal receipt', () => {
   // What on-device OCR actually returned for a photo of a Macedonian fiscal receipt: tax lines with
@@ -137,5 +137,21 @@ describe('readBillText in German and French', () => {
       ['ЗУР МАРКЕТ', 'леб 45,00', 'ВКУПНО ЛЛВ 6,86', 'НА КРЕДИТ 719,00'].join('\n'),
     );
     expect(bill.amount).toBe(719);
+  });
+});
+
+describe('findDate', () => {
+  it.each([
+    ['11.12.2026 14:32', '2026-12-11'],
+    ['11-12-2026', '2026-12-11'],
+    ['11 . 12 . 2026', '2026-12-11'],
+    ['1l.12.2O26', '2026-12-11'],
+    ['11.12.202614:32', '2026-12-11'],
+    ['11/12/26', '2026-12-11'],
+  ])('reads %s', (line, expected) => {
+    expect(findDate(['Fiscal receipt', line])).toBe(expected);
+  });
+  it('finds none when there is no date', () => {
+    expect(findDate(['TOTAL 120.00'])).toBeNull();
   });
 });
