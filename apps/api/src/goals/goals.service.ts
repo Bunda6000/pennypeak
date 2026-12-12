@@ -12,6 +12,7 @@ import {
 } from '@pennypeak/shared';
 import { ApiException } from '../common/api.exception.js';
 import { Clock } from '../common/clock.js';
+import { latestDay } from '../common/latest-day.js';
 import {
   type GoalChange,
   GOALS_REPOSITORY,
@@ -149,7 +150,8 @@ export class GoalsService {
         'This goal is archived. Restore it before adding money.',
       );
     }
-    if (input.occurredOn > this.today()) throw fieldError('occurredOn', 'Choose today or earlier');
+    if (input.occurredOn > latestDay(this.clock.now()))
+      throw fieldError('occurredOn', 'Choose today or earlier');
     const saved = sum(await this.goals.contributions(userId, goalId));
     if (saved + input.amountMinor < 0) {
       throw fieldError('amountMinor', 'You cannot take out more than is saved');

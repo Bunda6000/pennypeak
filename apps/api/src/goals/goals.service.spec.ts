@@ -89,14 +89,16 @@ describe('GoalsService', () => {
     ).toEqual({ status: 400 });
     expect(
       await failure(
-        service.addContribution(A, goal.id, { amountMinor: 1, occurredOn: '2026-11-09' }),
+        service.addContribution(A, goal.id, { amountMinor: 1, occurredOn: '2026-11-10' }),
       ),
     ).toEqual({ status: 400 });
+    // A phone east of UTC can already be on the next calendar day.
+    await service.addContribution(A, goal.id, { amountMinor: 1, occurredOn: '2026-11-09' });
     const withdrawn = await service.addContribution(A, goal.id, {
       amountMinor: -4_000,
       occurredOn: '2026-11-03',
     });
-    expect(withdrawn.savedMinor).toBe(6_000);
+    expect(withdrawn.savedMinor).toBe(6_001);
   });
 
   it('refuses to remove a deposit that a later withdrawal depends on', async () => {

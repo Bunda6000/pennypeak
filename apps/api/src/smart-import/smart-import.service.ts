@@ -11,6 +11,7 @@ import {
 } from '@pennypeak/shared';
 import { ApiException } from '../common/api.exception.js';
 import { Clock } from '../common/clock.js';
+import { latestDay } from '../common/latest-day.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { MERCHANT_CLASSIFIER, type MerchantClassifier } from './merchant-classifier.js';
 
@@ -218,8 +219,8 @@ export class SmartImportService {
       }
     }
 
-    const today = day(this.clock.now());
-    const inFuture = (date: string) => date > today;
+    const latest = latestDay(this.clock.now());
+    const inFuture = (date: string) => date > latest;
     const expenses = input.expenses.filter((e) => !inFuture(e.occurredOn));
     const incomes = input.incomes.filter((i) => !inFuture(i.receivedOn));
     let skipped = input.expenses.length - expenses.length + (input.incomes.length - incomes.length);
