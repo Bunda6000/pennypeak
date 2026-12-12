@@ -135,9 +135,9 @@
   }
 }
 
-/* ---- Buttons: one family. Primary actions are raised gold with a lip that squashes when
-   pressed; secondary actions share the shape and a smaller lip. Round pills and the round add
-   button are left alone. ---- */
+/* ---- Buttons: one family (ADR-058, soft emboss). Primary actions are flat gold with a thin
+   2px lip and a faint top highlight; secondary actions share the shape with a glass fill and
+   the same thin lip. Round pills and the round add button are left alone. ---- */
 .pp-raised,
 button.rounded-xl.bg-emerald-700,
 button.rounded-2xl.bg-emerald-700,
@@ -145,14 +145,13 @@ a.rounded-xl.bg-emerald-700,
 a.rounded-2xl.bg-emerald-700 {
   min-height: 48px;
   border: 0;
-  border-radius: 16px;
+  border-radius: 14px;
   font-weight: 600;
-  color: #2a1c04;
-  background: linear-gradient(180deg, #fbe39a, #f2c04a 55%, #d99f2a);
+  color: #14110a;
+  background: #f2c04a;
   box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.7) inset,
-    0 4px 0 #9a6a14,
-    0 10px 14px rgb(0 0 0 / 0.35);
+    0 1px 0 rgb(255 255 255 / 0.55) inset,
+    0 2px 0 #a87814;
   transition:
     transform 0.08s ease,
     box-shadow 0.08s ease;
@@ -161,10 +160,10 @@ a.rounded-2xl.bg-emerald-700 {
 button.rounded-xl.border-gray-300.bg-white,
 button.rounded-2xl.border-gray-300.bg-white {
   min-height: 48px;
-  border-radius: 16px;
+  border-radius: 14px;
   box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.18) inset,
-    0 3px 0 rgb(0 0 0 / 0.3);
+    0 1px 0 rgb(255 255 255 / 0.12) inset,
+    0 2px 0 rgb(0 0 0 / 0.35);
   transition:
     transform 0.08s ease,
     box-shadow 0.08s ease;
@@ -175,19 +174,18 @@ button.rounded-xl.bg-emerald-700:active:not(:disabled),
 button.rounded-2xl.bg-emerald-700:active:not(:disabled),
 a.rounded-xl.bg-emerald-700:active,
 a.rounded-2xl.bg-emerald-700:active {
-  transform: translateY(3px);
+  transform: translateY(2px);
   box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.7) inset,
-    0 1px 0 #9a6a14,
-    0 4px 6px rgb(0 0 0 / 0.35);
+    0 1px 0 rgb(255 255 255 / 0.55) inset,
+    0 0 0 #a87814;
 }
 
 button.rounded-xl.border-gray-300.bg-white:active:not(:disabled),
 button.rounded-2xl.border-gray-300.bg-white:active:not(:disabled) {
   transform: translateY(2px);
   box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.18) inset,
-    0 1px 0 rgb(0 0 0 / 0.3);
+    0 1px 0 rgb(255 255 255 / 0.12) inset,
+    0 0 0 rgb(0 0 0 / 0.35);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -89,7 +89,7 @@ export function GoalCard({ goal, busy, onContribute, onArchive }: Props) {
               aria-label={t('goals.amountFor', { name: goal.name })}
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              className="min-h-12 w-36 rounded-2xl border border-gray-300 bg-white px-3 py-1.5"
+              className="min-h-12 w-36 rounded-[14px] border border-gray-300 bg-white px-3 py-1.5"
             />
           </label>
           <button
