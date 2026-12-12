@@ -32,6 +32,13 @@ export const STATUS_TONE: Record<GoalStatus, string> = {
   ongoing: 'bg-sky-100 text-sky-800',
 };
 
+/** The status label: a goal with no pace and nothing saved is "not started", not just paused. */
+export function statusKey(goal: { status: GoalStatus; savedMinor: number }): MessageKey {
+  return goal.status === 'no_pace' && goal.savedMinor === 0
+    ? 'goals.status.not_started'
+    : STATUS_KEY[goal.status];
+}
+
 /** The sentence under a goal that says what to do or expect, with the numbers behind it. */
 export function goalAdvice(
   goal: GoalResponse,

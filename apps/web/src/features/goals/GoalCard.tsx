@@ -5,7 +5,7 @@ import { useT } from '../../i18n/translate';
 import { formatMoney } from '../../money';
 import { CoinStack } from '../../components/CoinStack';
 import { parseMinor } from '../spending/amount';
-import { goalAdvice, formatMonthYear, STATUS_KEY, STATUS_TONE } from './goalText';
+import { goalAdvice, formatMonthYear, statusKey, STATUS_TONE } from './goalText';
 
 interface Props {
   goal: GoalResponse;
@@ -37,7 +37,7 @@ export function GoalCard({ goal, busy, onContribute, onArchive }: Props) {
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="mr-auto font-medium">{goal.name}</h2>
             <span className={`rounded-full px-2 py-0.5 text-xs ${STATUS_TONE[goal.status]}`}>
-              {t(STATUS_KEY[goal.status])}
+              {t(statusKey(goal))}
             </span>
           </div>
 
