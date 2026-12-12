@@ -120,8 +120,8 @@ describe('saveRules', () => {
     const tx = {
       merchantRule: {
         findMany: vi.fn(async () => [{ key: 'tineks' }, { key: 'kam' }]),
-        createMany: vi.fn(async () => ({ count: 1 })),
-        updateMany: vi.fn(async () => ({ count: 1 })),
+        createMany: vi.fn(async (_args: { data: unknown[] }) => ({ count: 1 })),
+        updateMany: vi.fn(async (_args: { where: { key: { in: string[] } } }) => ({ count: 1 })),
       },
     };
     await saveRules(
