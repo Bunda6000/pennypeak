@@ -62,13 +62,13 @@ export function HealthScoreCard() {
       className="mt-4 rounded-2xl border border-gray-200 bg-white shadow-sm p-4"
     >
       <div className="flex items-center gap-3">
-        <h2 className="font-display text-base font-semibold">{t('hs.title')}</h2>
-        <span className="ml-auto">
-          <HealthMedallion score={data.score} label={t('hs.scoreAria', { score: data.score })} />
-        </span>
-        <span className="text-sm text-gray-600">
-          {t('hs.outOf', { label: t(LABEL_KEY[data.label!]) })}
-        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-display text-base font-semibold">{t('hs.title')}</h2>
+          <p className="mt-1 text-sm text-gray-600">
+            {t('hs.outOf', { label: t(LABEL_KEY[data.label!]) })}
+          </p>
+        </div>
+        <HealthMedallion score={data.score} label={t('hs.scoreAria', { score: data.score })} />
       </div>
 
       {data.nextStep && (
