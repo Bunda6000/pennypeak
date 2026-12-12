@@ -101,6 +101,21 @@ describe('SmartImportService.classify', () => {
     });
   });
 
+  it("offers Don't import as the last choice and maps it to the skip answer", async () => {
+    const seen: string[][] = [];
+    const classifier: MerchantClassifier = {
+      available: true,
+      classify: async (_names, categories) => {
+        seen.push(categories.map((c) => c.name));
+        return new Map([['OWN TRANSFER', categories.length - 1]]);
+      },
+      detectLayout: async () => null,
+    };
+    const reply = await make(classifier).classify('u', ['OWN TRANSFER']);
+    expect(seen[0]).toHaveLength(3);
+    expect(reply.suggestions).toEqual([{ name: 'OWN TRANSFER', categoryId: 'skip' }]);
+  });
+
   it('reports a failed provider without suggesting anything', async () => {
     const classifier: MerchantClassifier = {
       available: true,

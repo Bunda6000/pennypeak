@@ -87,6 +87,11 @@ export async function saveRules(
   }
 }
 
+/** What the web app calls the "Don't import" answer; the AI may suggest it, the person confirms. */
+const SKIP_CATEGORY_ID = 'skip';
+const DONT_IMPORT_HINT =
+  "Don't import: a transfer between the person's own accounts, a refund of a fee, or anything that is neither spending nor income";
+
 @Injectable()
 export class SmartImportService {
   private readonly logger = new Logger(SmartImportService.name);
@@ -118,11 +123,13 @@ export class SmartImportService {
       return { available: true, failed: false, suggestions: [] };
     }
     try {
-      const placed = await this.classifier.classify(
-        unique,
-        categories.map((c) => ({ group: c.group.name, name: c.name })),
-      );
+      const placed = await this.classifier.classify(unique, [
+        ...categories.map((c) => ({ group: c.group.name, name: c.name })),
+        // The last choice is "leave it out": the person sees it as the Don't import answer.
+        { group: 'Not a spending or income line', name: DONT_IMPORT_HINT },
+      ]);
       const suggestions = [...placed].flatMap(([name, index]) => {
+        if (index === categories.length) return [{ name, categoryId: SKIP_CATEGORY_ID }];
         const category = categories[index];
         return category ? [{ name, categoryId: category.id }] : [];
       });
