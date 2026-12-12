@@ -13,7 +13,7 @@ const SYSTEM = [
   'The statements are mostly from North Macedonia and may be in Macedonian (Cyrillic or Latin letters), English or another language; names are often abbreviated and may include a town, a branch number or a legal form.',
   'You get a numbered list of categories and a numbered list of shop names.',
   'Reply with only a JSON object mapping the number of each shop name to the number of the best category, for example {"0": 3, "2": 7}.',
-  'Leave a shop out when you are not reasonably sure what it is. Never invent numbers outside the lists.',
+  'Give your best guess for every name that looks like a shop, restaurant, service or business, even when it is abbreviated or in Latin letters; the person checks every guess. Leave a name out only when it tells you nothing, such as a private person or random letters. Never invent numbers outside the lists.',
 ].join(' ');
 
 const LAYOUT_SYSTEM = [
@@ -65,7 +65,15 @@ export function parseAnswer(text: string, shops: number, categories: number): Ma
     return found;
   }
   if (typeof data !== 'object' || data === null) return found;
-  for (const [key, value] of Object.entries(data)) {
+  const inner = Object.values(data);
+  const table =
+    inner.length === 1 &&
+    typeof inner[0] === 'object' &&
+    inner[0] !== null &&
+    !Array.isArray(inner[0])
+      ? (inner[0] as object)
+      : data;
+  for (const [key, value] of Object.entries(table)) {
     const shop = Number(key);
     if (
       Number.isInteger(shop) &&
@@ -129,7 +137,14 @@ export class AnthropicMerchantClassifier implements MerchantClassifier {
       ...batch.map((n, i) => `${i}: ${n}`),
     ].join('\n');
     const text = await this.send(SYSTEM, prompt, 2000);
-    return parseAnswer(text, batch.length, categories.length);
+    const picks = parseAnswer(text, batch.length, categories.length);
+    if (picks.size === 0) {
+      // Shop names only, never amounts or dates, so the start of the reply is safe to keep.
+      this.logger.warn(
+        `AI placed none of ${batch.length} names. Reply started: ${text.slice(0, 300).replace(/\s+/g, ' ')}`,
+      );
+    }
+    return picks;
   }
 
   private async send(system: string, prompt: string, maxTokens: number): Promise<string> {

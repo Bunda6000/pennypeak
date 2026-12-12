@@ -149,6 +149,17 @@ describe('saveRules', () => {
   });
 });
 
+describe('parseAnswer wrapped replies', () => {
+  it('reads a reply wrapped in one outer object', () => {
+    expect(parseAnswer('{"results": {"0": 2, "1": 1}}', 3, 4)).toEqual(
+      new Map([
+        [0, 2],
+        [1, 1],
+      ]),
+    );
+  });
+});
+
 describe('parseLayout', () => {
   const allowed = [2, 4, 5, 8, 9];
 
