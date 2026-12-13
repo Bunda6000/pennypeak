@@ -103,6 +103,7 @@ function restoreSession(): Promise<SessionResponse | null> {
  */
 const ACCOUNT_KEYS = [
   'pennypeak.storage',
+  'pennypeak.offlineDownload',
   'pennypeak-bar',
   'pennypeak.dismissedIdeas',
   'pennypeak.quote.seen',

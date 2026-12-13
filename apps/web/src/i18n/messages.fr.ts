@@ -1181,6 +1181,39 @@ export const fr: Partial<Record<MessageKey, string>> = {
   'store.backupText':
     "Un seul fichier avec tout PennyPeak. Gardez-le en lieu sûr : quiconque l'a peut lire vos finances.",
   'store.backupDownload': 'Télécharger une sauvegarde',
+  'offline.title': 'Utiliser PennyPeak sans internet',
+  'offline.text':
+    "PennyPeak garde une copie de l'application sur cet appareil ({size}) pour qu'elle s'ouvre sans connexion. Vos données sont déjà ici.",
+  'offline.startText':
+    "PennyPeak peut aussi garder une copie de l'application sur cet appareil ({size}) pour qu'elle s'ouvre sans internet.",
+  'offline.sizeUnknown': 'un gros fichier',
+  'offline.choiceTitle': 'Télécharger la copie hors ligne',
+  'offline.choice.wifi': 'Seulement en Wi-Fi',
+  'offline.choice.any': 'Sur toute connexion, y compris les données mobiles',
+  'offline.choice.manual': "Seulement quand j'appuie sur Télécharger",
+  'offline.cannotTell':
+    'Ce navigateur ne distingue pas le Wi-Fi des données mobiles : le téléchargement attend que vous appuyiez sur Télécharger.',
+  'offline.ready': "Prêt. PennyPeak s'ouvre sans internet.",
+  'offline.notYet': 'Pas encore téléchargé ({size}).',
+  'offline.downloading': '{done} téléchargés sur {total}',
+  'offline.failed':
+    "Le téléchargement s'est arrêté. Réessayez : il reprend là où il s'était arrêté.",
+  'offline.download': 'Télécharger',
+  'offline.retry': 'Réessayer',
+  'offline.dismiss': 'Pas maintenant',
+  'offline.progressLabel': 'Progression du téléchargement hors ligne',
+  'offline.banner.downloading':
+    'Préparation de PennyPeak pour une utilisation hors ligne… {percent} %',
+  'offline.banner.metered': 'En attente du Wi-Fi pour télécharger la copie hors ligne ({size}).',
+  'offline.banner.unknown':
+    'Ce navigateur ne distingue pas le Wi-Fi des données mobiles. Appuyez sur Télécharger quand vous êtes en Wi-Fi ({size}).',
+  'offline.banner.manual':
+    "PennyPeak peut s'ouvrir sans internet. Téléchargez la copie hors ligne ({size}) quand vous êtes en Wi-Fi.",
+  'offline.banner.failed': "Le téléchargement hors ligne s'est arrêté.",
+  'scan.offlineNote':
+    "Pas de connexion. Le lecteur de factures doit être chargé une fois en ligne. D'ici là, saisissez la facture à la main.",
+  'scan.deviceReaderHint':
+    'Les photos sont lues sur cet appareil. Le lecteur se charge la première fois que vous ouvrez cette page avec une connexion ; ensuite il fonctionne hors ligne.',
   'move.title': 'Passer au cloud PennyPeak',
   'move.intro':
     'Vos données sont copiées dans votre compte cloud. Utilisez un compte qui ne contient pas encore de données.',

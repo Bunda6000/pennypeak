@@ -292,6 +292,35 @@ let parkTimer: ReturnType<typeof setTimeout> | undefined;
 /** How long the engine stays loaded after a read; it holds tens of megabytes of language data. */
 const PARK_AFTER_MS = 3 * 60 * 1000;
 
+const READER_LOADED_KEY = 'pennypeak.readerLoaded';
+const READER_LOADED_EVENT = 'pennypeak:reader-loaded';
+
+/**
+ * Whether the reading engine has been loaded on this device before. After the first time its
+ * language data is kept by the browser, so reading a photo works without a connection.
+ */
+export function readerLoadedBefore(): boolean {
+  try {
+    return window.localStorage.getItem(READER_LOADED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function rememberReaderLoaded() {
+  try {
+    window.localStorage.setItem(READER_LOADED_KEY, '1');
+  } catch {
+    // Storage blocked: the note about the first load simply stays.
+  }
+  window.dispatchEvent(new Event(READER_LOADED_EVENT));
+}
+
+export function onReaderLoaded(listener: () => void): () => void {
+  window.addEventListener(READER_LOADED_EVENT, listener);
+  return () => window.removeEventListener(READER_LOADED_EVENT, listener);
+}
+
 /**
  * The reading engine, started once and kept for the next bill. Starting it means downloading and
  * compiling the language packs, which on a phone takes longer than reading the photo itself.
@@ -304,9 +333,11 @@ function readerWorker(): Promise<Worker> {
   if (old) void old.ready.then((w) => w.terminate()).catch(() => undefined);
   const ready = (async () => {
     const { createWorker } = (await import('tesseract.js')).default;
-    return (await createWorker(languages, 1, {
+    const worker = (await createWorker(languages, 1, {
       logger: (m: Progress) => progressTo?.(m),
     })) as unknown as Worker;
+    rememberReaderLoaded();
+    return worker;
   })();
   // A failed start must not be remembered, or every later bill would fail the same way.
   ready.catch(() => {

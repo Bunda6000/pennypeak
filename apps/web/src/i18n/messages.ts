@@ -1153,6 +1153,37 @@ export const en = {
   'store.backupText':
     'One file with everything in PennyPeak. Keep it safe: anyone who has it can read your finances.',
   'store.backupDownload': 'Download a backup',
+  'offline.title': 'Use PennyPeak without internet',
+  'offline.text':
+    'PennyPeak keeps a copy of the app on this device ({size}), so it opens with no connection. Your data is already here.',
+  'offline.startText':
+    'PennyPeak can also keep a copy of the app on this device ({size}) so it opens with no internet.',
+  'offline.sizeUnknown': 'a large file',
+  'offline.choiceTitle': 'Download the offline copy',
+  'offline.choice.wifi': 'Only on Wi-Fi',
+  'offline.choice.any': 'On any connection, including mobile data',
+  'offline.choice.manual': 'Only when I tap Download',
+  'offline.cannotTell':
+    "This browser can't tell Wi-Fi from mobile data, so the download waits until you tap Download.",
+  'offline.ready': 'Ready. PennyPeak opens without internet.',
+  'offline.notYet': 'Not downloaded yet ({size}).',
+  'offline.downloading': 'Downloaded {done} of {total}',
+  'offline.failed': 'The download stopped. Try again: it carries on where it left off.',
+  'offline.download': 'Download',
+  'offline.retry': 'Try again',
+  'offline.dismiss': 'Not now',
+  'offline.progressLabel': 'Offline download progress',
+  'offline.banner.downloading': 'Getting PennyPeak ready to use offline… {percent}%',
+  'offline.banner.metered': 'Waiting for Wi-Fi to download the offline copy ({size}).',
+  'offline.banner.unknown':
+    "This browser can't tell Wi-Fi from mobile data. Tap Download when you are on Wi-Fi ({size}).",
+  'offline.banner.manual':
+    'PennyPeak can open without internet. Download the offline copy ({size}) when you are on Wi-Fi.',
+  'offline.banner.failed': 'The offline download stopped.',
+  'scan.offlineNote':
+    'No connection. The bill reader has to be loaded online once. Until then, type the bill in instead.',
+  'scan.deviceReaderHint':
+    'Photos are read on this device. The reader loads the first time you open this page with a connection; after that it works offline.',
   'move.title': 'Move to the PennyPeak cloud',
   'move.intro': 'Your data is copied to your cloud account. Use an account that has no data yet.',
   'move.new': 'Create an account',
@@ -2335,6 +2366,37 @@ export const mk: Partial<Record<MessageKey, string>> = {
   'store.backupText':
     'Една датотека со сè од PennyPeak. Чувајте ја безбедно: секој што ја има може да ги прочита вашите финансии.',
   'store.backupDownload': 'Преземи резервна копија',
+  'offline.title': 'Користи го PennyPeak без интернет',
+  'offline.text':
+    'PennyPeak чува копија од апликацијата на овој уред ({size}), па се отвора и без врска. Твоите податоци веќе се тука.',
+  'offline.startText':
+    'PennyPeak може да чува копија од апликацијата на овој уред ({size}) за да се отвора без интернет.',
+  'offline.sizeUnknown': 'голема датотека',
+  'offline.choiceTitle': 'Преземање на копијата за користење без интернет',
+  'offline.choice.wifi': 'Само преку Wi-Fi',
+  'offline.choice.any': 'Преку секоја врска, и мобилен интернет',
+  'offline.choice.manual': 'Само кога ќе допрам „Преземи“',
+  'offline.cannotTell':
+    'Овој прелистувач не може да разликува Wi-Fi од мобилен интернет, па преземањето чека додека не допреш „Преземи“.',
+  'offline.ready': 'Готово. PennyPeak се отвора без интернет.',
+  'offline.notYet': 'Сè уште не е преземено ({size}).',
+  'offline.downloading': 'Преземено {done} од {total}',
+  'offline.failed': 'Преземањето запре. Обиди се повторно: продолжува од каде запрело.',
+  'offline.download': 'Преземи',
+  'offline.retry': 'Обиди се повторно',
+  'offline.dismiss': 'Не сега',
+  'offline.progressLabel': 'Напредок на преземањето',
+  'offline.banner.downloading': 'PennyPeak се подготвува за користење без интернет… {percent}%',
+  'offline.banner.metered': 'Се чека Wi-Fi за да се преземе копијата ({size}).',
+  'offline.banner.unknown':
+    'Овој прелистувач не може да разликува Wi-Fi од мобилен интернет. Допри „Преземи“ кога си на Wi-Fi ({size}).',
+  'offline.banner.manual':
+    'PennyPeak може да се отвора без интернет. Преземи ја копијата ({size}) кога си на Wi-Fi.',
+  'offline.banner.failed': 'Преземањето запре.',
+  'scan.offlineNote':
+    'Нема врска. Читачот на сметки мора еднаш да се вчита преку интернет. Дотогаш, внеси ја сметката рачно.',
+  'scan.deviceReaderHint':
+    'Фотографиите се читаат на овој уред. Читачот се вчитува првиот пат кога ќе ја отвориш оваа страница со врска; потоа работи и без интернет.',
   'move.title': 'Префрлање во облакот на PennyPeak',
   'move.intro':
     'Вашите податоци се копираат во профилот во облакот. Користете профил без податоци.',

@@ -1177,6 +1177,39 @@ export const de: Partial<Record<MessageKey, string>> = {
   'store.backupText':
     'Eine Datei mit allem in PennyPeak. Bewahre sie sicher auf: Wer sie hat, kann deine Finanzen lesen.',
   'store.backupDownload': 'Backup herunterladen',
+  'offline.title': 'PennyPeak ohne Internet nutzen',
+  'offline.text':
+    'PennyPeak speichert eine Kopie der App auf diesem Gerät ({size}), damit sie ohne Verbindung startet. Deine Daten sind schon hier.',
+  'offline.startText':
+    'PennyPeak kann außerdem eine Kopie der App auf diesem Gerät speichern ({size}), damit sie ohne Internet startet.',
+  'offline.sizeUnknown': 'eine große Datei',
+  'offline.choiceTitle': 'Die Offline-Kopie herunterladen',
+  'offline.choice.wifi': 'Nur im WLAN',
+  'offline.choice.any': 'Mit jeder Verbindung, auch mobilen Daten',
+  'offline.choice.manual': 'Nur wenn ich auf Herunterladen tippe',
+  'offline.cannotTell':
+    'Dieser Browser kann WLAN nicht von mobilen Daten unterscheiden, deshalb wartet der Download, bis du auf Herunterladen tippst.',
+  'offline.ready': 'Fertig. PennyPeak startet ohne Internet.',
+  'offline.notYet': 'Noch nicht heruntergeladen ({size}).',
+  'offline.downloading': '{done} von {total} heruntergeladen',
+  'offline.failed':
+    'Der Download wurde unterbrochen. Versuche es erneut: Er macht dort weiter, wo er aufgehört hat.',
+  'offline.download': 'Herunterladen',
+  'offline.retry': 'Erneut versuchen',
+  'offline.dismiss': 'Jetzt nicht',
+  'offline.progressLabel': 'Fortschritt des Offline-Downloads',
+  'offline.banner.downloading':
+    'PennyPeak wird für die Nutzung ohne Internet vorbereitet… {percent} %',
+  'offline.banner.metered': 'Wartet auf WLAN, um die Offline-Kopie herunterzuladen ({size}).',
+  'offline.banner.unknown':
+    'Dieser Browser kann WLAN nicht von mobilen Daten unterscheiden. Tippe auf Herunterladen, wenn du im WLAN bist ({size}).',
+  'offline.banner.manual':
+    'PennyPeak kann ohne Internet starten. Lade die Offline-Kopie ({size}) herunter, wenn du im WLAN bist.',
+  'offline.banner.failed': 'Der Offline-Download wurde unterbrochen.',
+  'scan.offlineNote':
+    'Keine Verbindung. Der Rechnungsleser muss einmal online geladen werden. Bis dahin gib die Rechnung von Hand ein.',
+  'scan.deviceReaderHint':
+    'Fotos werden auf diesem Gerät gelesen. Der Leser lädt beim ersten Öffnen dieser Seite mit Verbindung; danach funktioniert er auch offline.',
   'move.title': 'In die PennyPeak-Cloud verschieben',
   'move.intro':
     'Deine Daten werden in dein Cloud-Konto kopiert. Nutze ein Konto, das noch keine Daten hat.',

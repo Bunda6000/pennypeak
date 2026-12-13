@@ -6,6 +6,7 @@ import {
 } from '@pennypeak/shared';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { useOnlineStatus } from '../../components/useOnlineStatus';
 import { UndoToast, useUndoable } from '../../components/useUndoable';
 import { localDay } from '../../format';
 import { useT } from '../../i18n/translate';
@@ -15,7 +16,7 @@ import { parseMinor } from '../spending/amount';
 import { anyUnsure, readBillAiChoice, unsureOf, writeBillAiChoice, type Unsure } from './billAi';
 import { readInvoiceText } from './invoiceText';
 import { readPdf } from './readPdf';
-import { readPhoto, warmUpReader } from './readPhoto';
+import { onReaderLoaded, readerLoadedBefore, readPhoto, warmUpReader } from './readPhoto';
 import { suggestCategory } from './suggestCategory';
 import { CategorySelect } from './CategorySelect';
 import { LiveCamera, liveCameraSupported } from './LiveCamera';
@@ -53,6 +54,30 @@ const primary =
  * person checks the details first. Only the confirmed expense is saved, a few seconds after the tap
  * so it can be taken back, and the camera stays open for the next bill.
  */
+/**
+ * Photos are read on the device by an engine that is loaded the first time it is needed. Until
+ * that has happened once, say what that means: it needs a connection once, and after that it does
+ * not. Shown where the person chooses a photo, so it is read before the action, not after a failure.
+ */
+function ReaderNote() {
+  const { t } = useT();
+  const { mode } = useAuth();
+  const online = useOnlineStatus();
+  const [loaded, setLoaded] = useState(readerLoadedBefore);
+  useEffect(() => onReaderLoaded(() => setLoaded(true)), []);
+  if (loaded) return null;
+  if (!online) {
+    return (
+      <p role="status" className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+        {t('scan.offlineNote')}
+      </p>
+    );
+  }
+  return mode === 'device' ? (
+    <p className="mt-3 text-xs text-gray-600">{t('scan.deviceReaderHint')}</p>
+  ) : null;
+}
+
 export function ScanBillPage() {
   const { authedGet, authedSend } = useAuth();
   const { t } = useT();
@@ -439,6 +464,7 @@ export function ScanBillPage() {
             </button>
           </div>
           <p className="mt-3 text-xs text-gray-600">{t('scan.hint')}</p>
+          <ReaderNote />
           <Link
             to="/expenses/new"
             className="mt-2 inline-flex min-h-11 items-center text-sm text-emerald-800 underline"

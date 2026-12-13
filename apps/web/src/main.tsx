@@ -3,7 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import './index.css';
 import { getStorageMode } from './device/storageMode';
-import { registerServiceWorker, syncOfflineShell } from './serviceWorker';
+import { offlineDownloader } from './device/offlineDownload';
+import { registerServiceWorker } from './serviceWorker';
 import { startTheme } from './theme';
 
 startTheme();
@@ -19,5 +20,5 @@ createRoot(root).render(
 
 window.addEventListener(
   'load',
-  () => void registerServiceWorker().then(() => syncOfflineShell(getStorageMode())),
+  () => void registerServiceWorker().then(() => offlineDownloader().start(getStorageMode)),
 );

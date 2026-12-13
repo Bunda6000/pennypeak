@@ -1,9 +1,15 @@
 import { backupSchema, CURRENCY_CODES, type CurrencyCode } from '@pennypeak/shared';
-import { type ChangeEvent, useRef, useState } from 'react';
+import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router';
 import { guessCurrency } from '../../currencyGuess';
 import { currencyName } from '../../currencyName';
+import { DownloadChoice } from '../../components/OfflineDownloadUi';
 import { deviceImport } from '../../device/deviceClient';
+import {
+  formatMegabytes,
+  offlineDownloader,
+  useOfflineDownload,
+} from '../../device/offlineDownload';
 import { getLanguage } from '../../i18n/language';
 import { useT } from '../../i18n/translate';
 import { useAuth } from '../auth/AuthContext';
@@ -24,6 +30,10 @@ export function StartPage() {
   const [currency, setCurrency] = useState<CurrencyCode>(() =>
     guessCurrency(undefined, getLanguage()),
   );
+  const { supported, size } = useOfflineDownload();
+  useEffect(() => {
+    if (choice === 'device') void offlineDownloader().ensureSize();
+  }, [choice]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -116,6 +126,16 @@ export function StartPage() {
               </select>
               <span className="mt-1 block text-xs text-gray-600">{t('reg.currencyHint')}</span>
             </div>
+            {supported && (
+              <div className="flex flex-col gap-1">
+                <p className="text-sm text-gray-700">
+                  {t('offline.startText', {
+                    size: size === null ? t('offline.sizeUnknown') : formatMegabytes(size),
+                  })}
+                </p>
+                <DownloadChoice />
+              </div>
+            )}
             {problem && (
               <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
                 {problem}

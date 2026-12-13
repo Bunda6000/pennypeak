@@ -1,8 +1,8 @@
+import { Blob as NodeBlob } from 'node:buffer';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it, vi } from 'vitest';
-import { syncOfflineShell } from './serviceWorker';
+import { describe, expect, it } from 'vitest';
 
 const ORIGIN = 'https://app.test';
 const abs = (input: string | Request) =>
@@ -40,7 +40,7 @@ type Handler = (event: Record<string, unknown>) => void;
 function loadWorker(files: Record<string, string>) {
   const stores = new Map<string, FakeCache>();
   const handlers = new Map<string, Handler>();
-  const state = { online: true, fetched: [] as string[] };
+  const state = { online: true, fetched: [] as string[], told: [] as Record<string, unknown>[] };
   stores.set('pennypeak-offline-v2', new FakeCache());
   void stores.get('pennypeak-offline-v2')!.put('/offline.html', new Response('offline page'));
 
@@ -75,7 +75,10 @@ function loadWorker(files: Record<string, string>) {
   const self = {
     location: { origin: ORIGIN },
     registration: { navigationPreload: undefined },
-    clients: { claim: async () => undefined },
+    clients: {
+      claim: async () => undefined,
+      matchAll: async () => [{ postMessage: (m: Record<string, unknown>) => state.told.push(m) }],
+    },
     skipWaiting: async () => undefined,
     addEventListener: (type: string, handler: Handler) => handlers.set(type, handler),
   };
@@ -84,6 +87,7 @@ function loadWorker(files: Record<string, string>) {
     caches,
     fetch: network,
     Request: SiteRequest,
+    Blob: NodeBlob,
     Response,
     URL,
     Promise,
@@ -103,9 +107,13 @@ function loadWorker(files: Record<string, string>) {
     });
     return answer;
   }
-  async function message(type: string) {
+  async function message(type: string, source?: { postMessage: (m: unknown) => void }) {
     const waits: Promise<unknown>[] = [];
-    handlers.get('message')!({ data: { type }, waitUntil: (p: Promise<unknown>) => waits.push(p) });
+    handlers.get('message')!({
+      data: { type },
+      source,
+      waitUntil: (p: Promise<unknown>) => waits.push(p),
+    });
     await Promise.all(waits);
   }
   return { stores, state, dispatchFetch, message };
@@ -115,7 +123,11 @@ const SITE = {
   '/index.html': '<html>app v1</html>',
   '/offline-manifest.json': JSON.stringify({
     shell: '/index.html',
-    files: ['/assets/app-AAA.js', '/device/worker.js', '/device/assets/engine-111.wasm'],
+    files: [
+      { url: '/assets/app-AAA.js', size: 8 },
+      { url: '/device/worker.js', size: 9 },
+      { url: '/device/assets/engine-111.wasm', size: 6 },
+    ],
   }),
   '/assets/app-AAA.js': 'app code',
   '/device/worker.js': 'worker v1',
@@ -141,6 +153,7 @@ describe('offline app shell (service worker)', () => {
     const { stores, state, message, dispatchFetch } = loadWorker(SITE);
     await message('offline-shell:on');
     expect(stores.get('pennypeak-app')!.paths()).toEqual([
+      '/__offline_complete__',
       '/__offline_shell__',
       '/assets/app-AAA.js',
       '/device/assets/engine-111.wasm',
@@ -172,7 +185,11 @@ describe('offline app shell (service worker)', () => {
       '/index.html': '<html>app v2</html>',
       '/offline-manifest.json': JSON.stringify({
         shell: '/index.html',
-        files: ['/assets/app-BBB.js', '/device/worker.js', '/device/assets/engine-111.wasm'],
+        files: [
+          { url: '/assets/app-BBB.js', size: 10 },
+          { url: '/device/worker.js', size: 9 },
+          { url: '/device/assets/engine-111.wasm', size: 6 },
+        ],
       }),
       '/assets/app-BBB.js': 'app code 2',
       '/device/worker.js': 'worker v2',
@@ -208,24 +225,53 @@ describe('offline app shell (service worker)', () => {
   });
 });
 
-describe('syncOfflineShell', () => {
-  const nav = (postMessage: () => void) =>
-    ({
-      serviceWorker: { ready: Promise.resolve({ active: { postMessage } }) },
-    }) as unknown as Navigator;
+describe('offline download progress', () => {
+  const lastTold = (told: Record<string, unknown>[]) => told[told.length - 1];
 
-  it('tells the worker to keep the app in device mode and to drop it in cloud mode', async () => {
-    const post = vi.fn();
-    await syncOfflineShell('device', nav(post), true);
-    await syncOfflineShell('cloud', nav(post), true);
-    expect(post).toHaveBeenNthCalledWith(1, { type: 'offline-shell:on' });
-    expect(post).toHaveBeenNthCalledWith(2, { type: 'offline-shell:off' });
+  it('counts bytes as they arrive and ends ready with everything counted', async () => {
+    const { state, message } = loadWorker(SITE);
+    await message('offline-shell:on');
+    // 8 + 9 + 6 bytes of files. The page is told the total first, then growing progress.
+    const downloading = state.told.filter((m) => m.state === 'downloading');
+    expect(downloading[0]).toMatchObject({ total: 23 });
+    expect(lastTold(state.told)).toMatchObject({ state: 'ready', done: 23, total: 23 });
   });
 
-  it('does nothing in development or without service workers', async () => {
-    const post = vi.fn();
-    await syncOfflineShell('device', nav(post), false);
-    await syncOfflineShell('device', {} as Navigator, true);
-    expect(post).not.toHaveBeenCalled();
+  it('only fetches what changed when updating, plus the engine worker file', async () => {
+    const first = loadWorker(SITE);
+    await first.message('offline-shell:on');
+    const second = loadWorker(SITE);
+    second.stores.set('pennypeak-app', first.stores.get('pennypeak-app')!);
+    await second.message('offline-shell:on');
+    // Nothing new except the worker file, which always keeps its name: 9 bytes.
+    expect(lastTold(second.state.told)).toMatchObject({ state: 'ready', total: 9 });
+  });
+
+  it('answers a status question: not downloaded, then ready', async () => {
+    const { message } = loadWorker(SITE);
+    const answers: Record<string, unknown>[] = [];
+    const source = { postMessage: (m: unknown) => answers.push(m as Record<string, unknown>) };
+    await message('offline-shell:status', source);
+    await message('offline-shell:on');
+    await message('offline-shell:status', source);
+    expect(answers[0]).toMatchObject({ type: 'offline-shell:state', state: 'idle' });
+    expect(answers[1]).toMatchObject({ type: 'offline-shell:state', state: 'ready' });
+  });
+
+  it('reports a failure, keeps what arrived, and finishes the rest on the next try', async () => {
+    // The engine file is missing from the site: the download fails after the others arrive.
+    const broken = { ...SITE } as Record<string, string>;
+    delete broken['/device/assets/engine-111.wasm'];
+    const flaky = loadWorker(broken);
+    await flaky.message('offline-shell:on');
+    expect(lastTold(flaky.state.told)).toMatchObject({ state: 'failed' });
+    expect(flaky.stores.get('pennypeak-app')!.paths()).toContain('/assets/app-AAA.js');
+
+    const retry = loadWorker(SITE);
+    retry.stores.set('pennypeak-app', flaky.stores.get('pennypeak-app')!);
+    await retry.message('offline-shell:on');
+    expect(lastTold(retry.state.told)).toMatchObject({ state: 'ready' });
+    // Only what was missing, plus the worker file, was fetched again.
+    expect(retry.state.fetched).not.toContain('/assets/app-AAA.js');
   });
 });

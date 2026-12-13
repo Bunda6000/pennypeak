@@ -18,7 +18,9 @@ const files = ['assets', 'device', 'icons']
   .flatMap((folder) => walk(join(dist, folder)))
   .map(urlOf)
   .filter((url) => !url.endsWith('.map'))
-  .sort();
+  .sort()
+  // The size lets the app show a progress bar and tell people how much a download is.
+  .map((url) => ({ url, size: statSync(join(dist, url)).size }));
 
 writeFileSync(
   join(dist, 'offline-manifest.json'),

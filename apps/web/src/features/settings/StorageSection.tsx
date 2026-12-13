@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError, cloudApi } from '../../api/client';
 import { errorText } from '../../api/errorMessage';
+import { OfflineSection } from '../../components/OfflineDownloadUi';
 import { TextField } from '../../components/TextField';
 import { deviceExport, deviceImport, deviceWipe } from '../../device/deviceClient';
 import { useT } from '../../i18n/translate';
@@ -105,6 +106,7 @@ export function StorageSection() {
           >
             {t('store.backupDownload')}
           </button>
+          <OfflineSection />
         </>
       ) : !open ? (
         <>

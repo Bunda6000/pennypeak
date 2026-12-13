@@ -1,4 +1,4 @@
-import { syncOfflineShell } from '../serviceWorker';
+import { offlineDownloader } from './offlineDownload';
 
 /**
  * Where a person's data lives (docs/adr/060-storage-modes.md): the PennyPeak cloud (a server and
@@ -25,5 +25,5 @@ export function setStorageMode(mode: StorageMode): void {
   } catch {
     // Storage blocked (private mode): the choice lasts until the page closes at most.
   }
-  void syncOfflineShell(mode);
+  offlineDownloader().apply(mode);
 }

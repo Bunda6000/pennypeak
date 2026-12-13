@@ -122,41 +122,120 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(handleAppFile(request, url.pathname));
 });
 
+// What the download is doing, for the progress bar. The page asks for it with "offline-shell:status"
+// and is also told as it changes. A worker can be stopped at any time, so the cache decides what
+// "ready" means: the FLAG says it is switched on and COMPLETE says a whole version was stored once.
+const COMPLETE = '/__offline_complete__';
+let job = { state: 'idle', done: 0, total: 0 };
+let cancelled = false;
+let lastTold = 0;
+
+async function tell(target, force) {
+  const now = Date.now();
+  if (!force && now - lastTold < 150) return;
+  lastTold = now;
+  const message = { type: 'offline-shell:state', ...job };
+  if (target) target.postMessage(message);
+  else
+    for (const client of await self.clients.matchAll({ includeUncontrolled: true }))
+      client.postMessage(message);
+}
+
+async function status() {
+  if (job.state === 'downloading' || job.state === 'failed') return job;
+  if (await caches.has(APP_CACHE)) {
+    const cache = await caches.open(APP_CACHE);
+    if ((await cache.match(FLAG)) && (await cache.match(COMPLETE))) {
+      return { state: 'ready', done: 0, total: 0 };
+    }
+  }
+  return { state: 'idle', done: 0, total: 0 };
+}
+
+// Reads a file while counting what has arrived, so the bar moves during the big ones too.
+async function download(url) {
+  const response = await fetch(url);
+  if (!response.ok || !response.body) return response;
+  const reader = response.body.getReader();
+  const chunks = [];
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (cancelled) {
+      await reader.cancel();
+      throw new Error('cancelled');
+    }
+    chunks.push(value);
+    job.done += value.byteLength;
+    await tell(null, false);
+  }
+  return new Response(new Blob(chunks), {
+    status: response.status,
+    headers: response.headers,
+  });
+}
+
 // Switch the app copy on: keep every file of this version, then drop what older versions left.
 async function turnOn() {
-  const cache = await caches.open(APP_CACHE);
-  await cache.put(FLAG, new Response('on'));
-  const manifest = await (await fetch(MANIFEST, { cache: 'reload' })).json();
-  const wanted = new Set([SHELL, ...manifest.files]);
-  await cache.put(SHELL, await fetch(SHELL, { cache: 'reload' }));
+  if (job.state === 'downloading') return;
+  cancelled = false;
+  job = { state: 'downloading', done: 0, total: 0 };
+  try {
+    const cache = await caches.open(APP_CACHE);
+    await cache.put(FLAG, new Response('on'));
+    const manifest = await (await fetch(MANIFEST, { cache: 'reload' })).json();
+    const wanted = new Set([SHELL, ...manifest.files.map((file) => file.url)]);
+    await cache.put(SHELL, await fetch(SHELL, { cache: 'reload' }));
 
-  const missing = [];
-  for (const url of manifest.files) {
-    if (await cache.match(url)) continue;
-    missing.push(url);
-  }
-  // A few at a time: the engine is about 20 MB and must not be held in memory all at once.
-  for (let i = 0; i < missing.length; i += 4) {
-    await Promise.all(
-      missing.slice(i, i + 4).map(async (url) => {
-        const response = await fetch(url);
-        if (storable(response, url)) await cache.put(url, response);
-      }),
-    );
-  }
-  // The worker file keeps its name between versions, so always take the new one.
-  await cache.put(ALWAYS_FRESH, await fetch(ALWAYS_FRESH, { cache: 'reload' }));
+    // The worker file keeps its name between versions, so it is always fetched again.
+    const queue = [];
+    for (const file of manifest.files) {
+      if (file.url === ALWAYS_FRESH || !(await cache.match(file.url))) queue.push(file);
+    }
+    job.total = queue.reduce((sum, file) => sum + file.size, 0);
+    await tell(null, true);
 
-  for (const request of await cache.keys()) {
-    const path = new URL(request.url).pathname;
-    if (path !== FLAG && !wanted.has(path)) await cache.delete(request);
+    // A few at a time: the engine is about 20 MB and must not be held in memory all at once.
+    const next = async () => {
+      for (let file = queue.shift(); file; file = queue.shift()) {
+        const response = await download(file.url);
+        if (cancelled) throw new Error('cancelled');
+        // A listed file that is missing (answered with the home page) is a broken download.
+        if (!storable(response, file.url)) throw new Error(`${file.url}: ${response.status}`);
+        await cache.put(file.url, response);
+      }
+    };
+    await Promise.all([next(), next(), next()]);
+
+    for (const request of await cache.keys()) {
+      const path = new URL(request.url).pathname;
+      if (path !== FLAG && path !== COMPLETE && !wanted.has(path)) await cache.delete(request);
+    }
+    await cache.put(COMPLETE, new Response('done'));
+    job = { state: 'ready', done: job.total, total: job.total };
+  } catch {
+    // Stopped on purpose, or the connection dropped: what was stored stays, and the next try
+    // only fetches what is missing.
+    job = cancelled
+      ? { state: 'idle', done: 0, total: 0 }
+      : { state: 'failed', done: job.done, total: job.total };
   }
+  await tell(null, true);
 }
 
 self.addEventListener('message', (event) => {
   const type = event.data && event.data.type;
-  if (type === 'offline-shell:on') event.waitUntil(turnOn().catch(() => undefined));
-  else if (type === 'offline-shell:off') event.waitUntil(caches.delete(APP_CACHE));
+  if (type === 'offline-shell:on') event.waitUntil(turnOn());
+  else if (type === 'offline-shell:off') {
+    cancelled = true;
+    job = { state: 'idle', done: 0, total: 0 };
+    event.waitUntil(caches.delete(APP_CACHE).then(() => tell(null, true)));
+  } else if (type === 'offline-shell:status') {
+    const from = event.source;
+    event.waitUntil(
+      status().then((now) => from && from.postMessage({ type: 'offline-shell:state', ...now })),
+    );
+  }
 });
 
 // Coach notifications (Web Push). The server sends { title, body, url }; nothing is stored.

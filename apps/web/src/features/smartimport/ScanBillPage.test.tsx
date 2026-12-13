@@ -209,3 +209,36 @@ describe('Scan a bill: suggested category', () => {
     expect(screen.getByLabelText(/which category/i).textContent).toContain('Phone');
   });
 });
+
+describe('Scan a bill: the reader needs a connection once', () => {
+  afterEach(() => window.localStorage.removeItem('pennypeak.readerLoaded'));
+
+  async function pickerWhileOffline() {
+    setLanguage('en');
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    mockApi({
+      'POST /auth/refresh': { status: 200, body: session },
+      'GET /categories': { status: 200, body: { groups: [] } },
+      'GET /smart-import/rules': { status: 200, body: { rules: [] } },
+    });
+    const router = createMemoryRouter(routes, { initialEntries: ['/bills/scan'] });
+    render(
+      <AuthProvider>
+        <RouterProvider router={router} />
+      </AuthProvider>,
+    );
+    await screen.findByTestId('bill-gallery');
+  }
+
+  it('says so next to the photo buttons while offline, before the reader was ever loaded', async () => {
+    await pickerWhileOffline();
+    expect(screen.getByText(/The bill reader has to be loaded online once/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Type it in' })).toBeTruthy();
+  });
+
+  it('says nothing once the reader has been loaded on this device', async () => {
+    window.localStorage.setItem('pennypeak.readerLoaded', '1');
+    await pickerWhileOffline();
+    expect(screen.queryByText(/has to be loaded online once/)).toBeNull();
+  });
+});

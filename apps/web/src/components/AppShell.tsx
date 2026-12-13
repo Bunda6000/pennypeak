@@ -22,6 +22,7 @@ import { type MessageKey } from '../i18n/messages';
 import { useT } from '../i18n/translate';
 import { BAR_SLOTS, getBar, pinned as pinnedBar, saveBar, useBar } from '../navBar';
 import { OfflineBanner } from './OfflineBanner';
+import { OfflineDownloadBanner } from './OfflineDownloadUi';
 import { Toaster } from './Toaster';
 import { AddButton } from './AddButton';
 import { Logo, NavIcon, type NavIconName } from './NavIcon';
@@ -212,6 +213,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-screen">
       <div className="lg:pl-60">
         <OfflineBanner />
+        <OfflineDownloadBanner deviceMode={onDevice} />
       </div>
       <header className="flex items-center justify-between px-4 py-2 lg:hidden">
         <span className="flex items-center gap-2">
