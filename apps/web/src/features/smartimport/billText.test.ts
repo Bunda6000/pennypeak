@@ -155,3 +155,90 @@ describe('findDate', () => {
     expect(findDate(['TOTAL 120.00'])).toBeNull();
   });
 });
+
+describe('readBillText on receipts with slashed zeros', () => {
+  // Real on-device OCR of a ТОП ДРИНКС receipt (540,00 paid in cash): the slashed zeros came out as 8,
+  // "ПРОМЕТ" as "ПРОНЕТ", and the cash line as "548,608", which used to be read as 548 608 denars.
+  const topDrinks = `MCKAAA CHE TI
+i no102
+ТОП ДРИНКС 1.0.0
+. СТРАШО ЕРБАПЧЕ 109-КОочани
+ТОП ДРИНКС Д.0.0 ПОДР.3
+. ПАНДИЛ ШИШКОВ 6: КОЧАНИ
+Г  ДН.БРОЈ; 4913623521449
+ДИВ БРОЈ: НИДО13023521449
+| СКЛОСБРАЧРЕИ XEN 8 12 x 115,08
+1 | - SCTAKAD 500,04 A
+ПРОМЕТ ОД МАКЕДОНСКИ ПР. 8,00
+| ВКУПНО ДДВ A<10,00% d, bb
+ВКУПНО ДДВ b= 5,802 8,НВ
+; . ВКУПНО ДДВ -B-10, 66% 8,88
+; . ВКЧПНО ДДВ Г- 0,005 рап
+| ВКУПНО ДДВ 8,88
+БЕ ВКУПЕН ПРОНЕТ 548, 68
+i: BKYIHO AB 82,37
+A ВКУПНО ДДВ A=18,88% 82,37
+ie ВКУПНО ДДВ B= 5,885 8,88
+ф ВКУПНО ДДВ B=16,060% . 8,88
+; ". ВКУПНО ДДВ T= 8,805 8,88
+i. Rlagudarine, povelete pak
+во.  Продавачкаежкиажтткко|29
+вит . ВО ГОТОВО 548,608
+те. Е f dy Не THI,
+з ЗИ pk 1 („54 HAR
+> го, AR spd
+CA FE fie ТУ:
+IGIG260 ДАТУМ 09-12-2026 20:12: (5
+"и ФИ: MARE ORCA ПРОИЗВОДИ a !
+wo! 38 HABE ДОБРО АС455111934
+it ACAS5806hh)
+gif CMETK,`;
+
+  it('does not turn a misread payment line into a huge total', () => {
+    const bill = readBillText(topDrinks);
+    expect(bill.amount).toBe(540);
+    expect(bill.date).toBe('2026-12-09');
+  });
+
+  it('puts the zeros back when the printed VAT only fits that total', () => {
+    const text = 'ВКУПЕН ПРОМЕТ 548,88\nВКУПНО ДДВ 82,37';
+    expect(readBillText(text).amount).toBe(540);
+  });
+
+  it('reads a total whose cents were lost, using the VAT line', () => {
+    const text = `Cra
+"Ny 0) e-
+д.о.о
+ТОП пр 3
+. ПАНДИЛ 6.
+ден.БР01, 401302 35240
+ДДВ БРОJ: 3035, 00
+СКЛОСБРАЧРЕИ ХЕЛЛ 8 15 y us
+- SCTAKND
+донски Пр. fp
+А-18, 06% Рут
+ВКУПНО ДДВ B= 5,0рз
+ВКУПНО ДДВ -B=16, 662 44
+ВКУПНО ДДВ I= 8,803 gan
+ДДВ 8,88
+ВКУПЕН ПРОМЕТ 548,
+ВКУПНО ДДВ 82,37`;
+    expect(readBillText(text).amount).toBe(540);
+  });
+
+  it('leaves a correct total alone', () => {
+    expect(readBillText('ВКУПЕН ПРОМЕТ 719,00\nВКУПНО ДДВ 85,76').amount).toBe(719);
+    // 8s that are really 8s stay: 880,00 with 134,24 VAT.
+    expect(readBillText('ВКУПЕН ПРОМЕТ 880,00\nВКУПНО ДДВ 134,24').amount).toBe(880);
+  });
+
+  it('a card line confirms the total but never replaces it with a bigger number', () => {
+    const text = 'ВКУПЕН ПРОМЕТ 719,00\nНА КРЕДИТ 8085800';
+    expect(readBillText(text).amount).toBe(719);
+  });
+
+  it('strips a garbled company form from the shop name', () => {
+    const bill = readBillText('ФИСКАЛНА СМЕТКА\nТОП ДРИНКС 1.0.0\nВКУПЕН ПРОМЕТ 540,00');
+    expect(bill.merchant).toBe('ТОП ДРИНКС');
+  });
+});

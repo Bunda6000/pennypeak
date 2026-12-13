@@ -173,6 +173,7 @@ const SURE = 70;
 /** Below this a word is a guess; with digits in it a lower bar, because prices print small. */
 const UNSURE = 40;
 const UNSURE_NUMBER = 25;
+const UNSURE_DATE = 5;
 
 /**
  * The text of a read without its guesses. A photo of a room or a screen still makes the reader
@@ -185,7 +186,12 @@ function sureText(data: OcrData): string {
     .flatMap((b) => b.paragraphs.flatMap((p) => p.lines))
     .map((line) =>
       line.words
-        .filter((w) => w.confidence >= (/\d/.test(w.text) ? UNSURE_NUMBER : UNSURE))
+        .filter(
+          (w) =>
+            w.confidence >= (/\d/.test(w.text) ? UNSURE_NUMBER : UNSURE) ||
+            // A date is checked later by the parser, so a faint read of one is worth keeping.
+            (w.confidence >= UNSURE_DATE && /^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$/.test(w.text)),
+        )
         .map((w) => w.text)
         .join(' '),
     )

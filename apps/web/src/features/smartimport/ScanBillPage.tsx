@@ -646,7 +646,9 @@ export function ScanBillPage() {
                 {scanText}
               </pre>
               <p className="mt-2 font-medium">What the app took from it</p>
-              <pre className="mt-1 whitespace-pre-wrap rounded-lg bg-black/10 p-2">{scanParsed}</pre>
+              <pre className="mt-1 whitespace-pre-wrap rounded-lg bg-black/10 p-2">
+                {scanParsed}
+              </pre>
             </details>
           )}
           <p className="text-sm font-medium text-gray-800">{t('scan.check')}</p>
