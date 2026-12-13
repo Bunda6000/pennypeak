@@ -232,7 +232,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       )}
       <aside
         id="main-menu"
-        className={`${open ? 'fixed inset-x-0 bottom-0 z-40 max-h-[80vh] overflow-y-auto rounded-t-2xl shadow-2xl' : 'hidden'} border-t bg-white px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] lg:static lg:max-h-none lg:overflow-visible lg:rounded-none lg:shadow-none lg:border-t-0 lg:fixed lg:inset-y-0 lg:left-0 lg:z-10 lg:flex lg:w-60 lg:flex-col lg:border-r lg:border-b-0 lg:px-4 lg:py-6`}
+        className={`${open ? 'fixed inset-x-0 bottom-0 z-40 max-h-[80vh] overflow-y-auto rounded-t-2xl shadow-2xl' : 'hidden'} border-t bg-white px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] lg:max-h-none lg:overflow-visible lg:rounded-none lg:shadow-none lg:border-t-0 lg:fixed lg:inset-y-0 lg:left-0 lg:z-10 lg:flex lg:w-60 lg:flex-col lg:border-r lg:border-b-0 lg:px-4 lg:py-6`}
       >
         <p className="hidden items-center gap-2.5 px-2 lg:flex">
           <Logo size={34} />
