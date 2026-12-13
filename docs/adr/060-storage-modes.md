@@ -36,6 +36,17 @@ cloud, behind an account (ADR-006).
    exports, imports on the device (optionally replacing what is there), then can delete the cloud
    account last. _Device to cloud_ exports, registers or logs in, imports, then can erase the
    device copy. A backup file can also be downloaded and restored from `/start`.
+   **Merge.** `POST /backup?mode=merge` adds a backup to an account that already has data instead of
+   refusing it (the screens offer it when moving to or from an account or device that has data of
+   its own). A row the account already has is skipped, so adding the same file twice changes
+   nothing (`backup.merge.ts`): categories, groups and goals match by name (not case sensitive),
+   bills by obligation and month, balance check-ins by month, and expenses, income, extra loan
+   payments and goal contributions by their date, amount, category and note. Identical rows are
+   counted, not collapsed: if the account has one of two identical coffees, one is added. Rows of the
+   file that hang off a matched row follow the account's own. The account's currency, language,
+   menu and coach setting are kept, and a file in another currency is refused (amounts are whole
+   numbers of the account's currency, so they cannot be mixed). All or nothing. It runs the same
+   code on the server and on the device.
 6. **No account on the device.** A fixed device user owns the data. Anyone who can open the
    phone or browser can open the app; Settings says so.
 
@@ -50,7 +61,13 @@ cloud, behind an account (ADR-006).
 - **Offline.** In device mode a service worker keeps a copy of the app so it opens without a network (ADR-061, which amends ADR-041 for these people).
 - First start on a device takes about 6 s (database set-up), later starts about 1 s. The engine
   adds about 20 MB of static files (PGlite, query compiler) that load only in device mode.
-- Backups travel as one JSON request: the API body limit is 4 MB, below Vercel's 4.5 MB cap.
+- Backups travel as one JSON request. Hosting caps what is sent at about 4.5 MB, so the web app
+  compresses (gzip) any request body over 512 KB when the browser can, and `/api/v1/backup` accepts
+  up to 40 MB of unpacked JSON (every other route keeps 4 MB). A history ten times larger than the
+  plain-text limit fits, and the import stays all-or-nothing in one transaction. A body that still
+  does not fit, or a browser that cannot compress, gets a clear "too much to send at once" message.
+  Splitting an import into pieces was rejected: it needs server state to stay atomic and to keep
+  row ids consistent between pieces, for sizes nobody reaches (40 MB is about 100,000 expenses).
   A very large history may not move to the cloud until the import is chunked.
 - Privacy policy and the Play data-safety notes now describe both modes.
 - Open: the budget-spreadsheet import (exceljs) is untested on the device build; restoring a

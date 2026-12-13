@@ -1,4 +1,5 @@
-import { getLanguage, type Language } from '../../i18n/language';
+import { getLanguage } from '../../i18n/language';
+import { ocrLanguages, readerSources, rememberReaderLoaded } from './readerAssets';
 import { type Area, type Corners, findPaper, findPaperCorners } from './paper';
 import { cornersInPixels, straightSize, warpQuad, widened, worthStraightening } from './straighten';
 
@@ -274,15 +275,7 @@ function score(data: OcrData): number {
   return total;
 }
 
-/**
- * The language packs the reader loads. Macedonian and English are always there, since that is what
- * most bills are printed in; German or French is added when the app is used in that language, so
- * people who do not need them never download them.
- */
-export function ocrLanguages(language: Language): string {
-  const extra = { en: '', mk: '', de: '+deu', fr: '+fra' }[language];
-  return `mkd+eng${extra}`;
-}
+export { ocrLanguages, onReaderLoaded, readerLoadedBefore } from './readerAssets';
 
 type Progress = { status: string; progress: number };
 let progressTo: ((m: Progress) => void) | null = null;
@@ -291,35 +284,6 @@ let parkTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** How long the engine stays loaded after a read; it holds tens of megabytes of language data. */
 const PARK_AFTER_MS = 3 * 60 * 1000;
-
-const READER_LOADED_KEY = 'pennypeak.readerLoaded';
-const READER_LOADED_EVENT = 'pennypeak:reader-loaded';
-
-/**
- * Whether the reading engine has been loaded on this device before. After the first time its
- * language data is kept by the browser, so reading a photo works without a connection.
- */
-export function readerLoadedBefore(): boolean {
-  try {
-    return window.localStorage.getItem(READER_LOADED_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function rememberReaderLoaded() {
-  try {
-    window.localStorage.setItem(READER_LOADED_KEY, '1');
-  } catch {
-    // Storage blocked: the note about the first load simply stays.
-  }
-  window.dispatchEvent(new Event(READER_LOADED_EVENT));
-}
-
-export function onReaderLoaded(listener: () => void): () => void {
-  window.addEventListener(READER_LOADED_EVENT, listener);
-  return () => window.removeEventListener(READER_LOADED_EVENT, listener);
-}
 
 /**
  * The reading engine, started once and kept for the next bill. Starting it means downloading and
@@ -334,6 +298,7 @@ function readerWorker(): Promise<Worker> {
   const ready = (async () => {
     const { createWorker } = (await import('tesseract.js')).default;
     const worker = (await createWorker(languages, 1, {
+      ...readerSources(),
       logger: (m: Progress) => progressTo?.(m),
     })) as unknown as Worker;
     rememberReaderLoaded();

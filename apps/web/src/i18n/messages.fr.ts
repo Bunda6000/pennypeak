@@ -1166,8 +1166,11 @@ export const fr: Partial<Record<MessageKey, string>> = {
     "Copie tout sur cet appareil et passe PennyPeak en stockage privé sur l'appareil.",
   'store.deleteCloud': 'Supprimer aussi mon compte cloud et ses données',
   'store.password': 'Votre mot de passe (pour supprimer le compte cloud)',
-  'store.replace':
-    'Cet appareil contient déjà des données PennyPeak. Les remplacer par la copie du cloud.',
+  'store.deviceUsed':
+    'Cet appareil contient déjà des données PennyPeak. Choisissez ce qu’il faut en faire.',
+  'store.merge':
+    'Ajouter les données du cloud à celles de cet appareil. Ce qui est déjà là est ignoré.',
+  'store.replace': 'Remplacer ce qui est sur cet appareil par la copie du cloud.',
   'store.move': 'Déplacer',
   'store.moving': 'Déplacement…',
   'store.moved': 'Terminé. Vos données sont maintenant stockées sur cet appareil.',
@@ -1221,7 +1224,10 @@ export const fr: Partial<Record<MessageKey, string>> = {
   'move.existing': "J'ai un compte",
   'move.eraseDevice': 'Effacer ensuite la copie sur cet appareil',
   'move.go': 'Déplacer mes données',
-  'move.accountUsed': 'Ce compte contient déjà des données. Utilisez un compte vide.',
+  'move.accountUsedMerge':
+    'Ce compte contient déjà des données. Vous pouvez y ajouter celles de cet appareil : ce qu’il a déjà est ignoré, rien n’est en double.',
+  'move.merge': 'Ajouter à ce compte',
+  'move.otherAccount': 'Utiliser un autre compte',
   'del.deviceTitle': 'Effacer les données de cet appareil',
   'del.deviceText':
     "Supprime tout ce que PennyPeak conserve sur cet appareil. Téléchargez d'abord une sauvegarde si vous voulez la garder. Cette action est irréversible.",

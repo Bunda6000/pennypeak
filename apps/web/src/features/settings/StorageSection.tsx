@@ -21,8 +21,9 @@ export function StorageSection() {
   const [open, setOpen] = useState(false);
   const [deleteCloud, setDeleteCloud] = useState(false);
   const [password, setPassword] = useState('');
-  const [replace, setReplace] = useState(false);
-  const [needsReplace, setNeedsReplace] = useState(false);
+  // When this device already has data: replace it with the cloud copy, or add the cloud copy to it.
+  const [choice, setChoice] = useState<'replace' | 'merge' | null>(null);
+  const [needsChoice, setNeedsChoice] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
 
@@ -50,12 +51,12 @@ export function StorageSection() {
     const token = state.accessToken;
     try {
       const backup = await authedGet<BackupFile>('/backup');
-      if (replace) await deviceWipe();
-      await deviceImport(backup);
+      if (choice === 'replace') await deviceWipe();
+      await deviceImport(backup, choice === 'merge' ? 'merge' : 'restore');
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
-        setNeedsReplace(true);
-        setMessage({ text: t('store.replace'), ok: false });
+        setNeedsChoice(true);
+        setMessage({ text: t('store.deviceUsed'), ok: false });
       } else {
         setMessage({ text: errorText(error, t, 'store.failed'), ok: false });
       }
@@ -124,16 +125,27 @@ export function StorageSection() {
           }}
         >
           <p className="text-sm text-gray-800">{t('store.toDeviceText')}</p>
-          {needsReplace && (
-            <label className="flex items-start gap-3 text-sm text-gray-800">
-              <input
-                type="checkbox"
-                checked={replace}
-                onChange={(event) => setReplace(event.target.checked)}
-                className="mt-0.5 size-5 shrink-0 accent-emerald-700"
-              />
-              {t('store.replace')}
-            </label>
+          {needsChoice && (
+            <fieldset className="flex flex-col gap-2">
+              <legend className="sr-only">{t('store.deviceUsed')}</legend>
+              {(
+                [
+                  ['merge', 'store.merge'],
+                  ['replace', 'store.replace'],
+                ] as const
+              ).map(([value, label]) => (
+                <label key={value} className="flex items-start gap-3 text-sm text-gray-800">
+                  <input
+                    type="radio"
+                    name="device-conflict"
+                    checked={choice === value}
+                    onChange={() => setChoice(value)}
+                    className="mt-0.5 size-5 shrink-0 accent-emerald-700"
+                  />
+                  {t(label)}
+                </label>
+              ))}
+            </fieldset>
           )}
           <label className="flex items-start gap-3 text-sm text-gray-800">
             <input
@@ -156,7 +168,7 @@ export function StorageSection() {
           <div className="flex flex-wrap gap-2">
             <button
               type="submit"
-              disabled={busy || (deleteCloud && !password) || (needsReplace && !replace)}
+              disabled={busy || (deleteCloud && !password) || (needsChoice && !choice)}
               className="min-h-11 rounded-xl bg-emerald-700 px-4 py-2 font-medium text-white hover:bg-emerald-800 disabled:opacity-60"
             >
               {busy ? t('store.moving') : t('store.move')}

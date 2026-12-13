@@ -13,11 +13,17 @@ afterEach(() => window.localStorage.clear());
 type Fake = ReturnType<typeof fakeBrowser>;
 function fakeBrowser(connection?: { type?: string; saveData?: boolean }) {
   const posted: string[] = [];
+  const sent: { type: string; extras?: string[] }[] = [];
   const listeners: ((event: MessageEvent) => void)[] = [];
   const nav = {
     serviceWorker: {
       ready: Promise.resolve({
-        active: { postMessage: (m: { type: string }) => posted.push(m.type) },
+        active: {
+          postMessage: (m: { type: string; extras?: string[] }) => {
+            posted.push(m.type);
+            sent.push(m);
+          },
+        },
       }),
       addEventListener: (_: string, listener: (event: MessageEvent) => void) =>
         listeners.push(listener),
@@ -25,7 +31,7 @@ function fakeBrowser(connection?: { type?: string; saveData?: boolean }) {
     connection,
   } as unknown as ConstructorParameters<typeof OfflineDownloader>[0];
   const tell = (data: object) => listeners.forEach((l) => l({ data } as MessageEvent));
-  return { nav, posted, tell };
+  return { nav, posted, sent, tell };
 }
 
 async function started(fake: Fake, mode: 'device' | 'cloud', pref?: DownloadPref) {
@@ -135,5 +141,50 @@ describe('the downloader', () => {
     const downloader = new OfflineDownloader({} as never, true);
     downloader.start(() => 'device');
     expect(downloader.get().supported).toBe(false);
+  });
+});
+
+describe('the bill reader in the offline copy', () => {
+  const READER_KEY = 'pennypeak.readerLoaded';
+  const manifest = async () => ({
+    files: [{ size: 20_000_000 }],
+    extras: [
+      { url: '/ocr/core/tesseract-core-simd-lstm.wasm.js', size: 3_900_000 },
+      { url: '/ocr/core/tesseract-core-lstm.wasm.js', size: 3_900_000 },
+      { url: '/ocr/lang/deu.traineddata.gz', size: 1_300_000 },
+    ],
+  });
+  const wanted = async () => [
+    '/ocr/core/tesseract-core-simd-lstm.wasm.js',
+    '/ocr/lang/deu.traineddata.gz',
+  ];
+
+  it('asks for the engine and language files this person needs, and counts them in the size', async () => {
+    const fake = fakeBrowser({ type: 'wifi' });
+    const downloader = new OfflineDownloader(fake.nav, true, manifest, wanted);
+    downloader.start(() => 'device');
+    await vi.waitFor(() => expect(fake.sent.some((m) => m.type === 'offline-shell:on')).toBe(true));
+    expect(fake.sent.find((m) => m.type === 'offline-shell:on')?.extras).toEqual(await wanted());
+    await vi.waitFor(() => expect(downloader.get().size).toBe(20_000_000 + 3_900_000 + 1_300_000));
+  });
+
+  it('remembers that scanning works offline once the copy is ready', async () => {
+    const fake = fakeBrowser({ type: 'wifi' });
+    const downloader = new OfflineDownloader(fake.nav, true, manifest, wanted);
+    downloader.start(() => 'device');
+    await vi.waitFor(() => expect(fake.sent.some((m) => m.type === 'offline-shell:on')).toBe(true));
+    fake.tell({ type: 'offline-shell:state', state: 'downloading', done: 5, total: 10 });
+    expect(window.localStorage.getItem(READER_KEY)).toBeNull();
+    fake.tell({ type: 'offline-shell:state', state: 'ready', done: 10, total: 10 });
+    expect(window.localStorage.getItem(READER_KEY)).toBe('1');
+  });
+
+  it('does not claim scanning works offline when no reader files were part of the copy', async () => {
+    const fake = fakeBrowser({ type: 'wifi' });
+    const downloader = new OfflineDownloader(fake.nav, true, manifest, async () => []);
+    downloader.start(() => 'device');
+    await vi.waitFor(() => expect(fake.sent.some((m) => m.type === 'offline-shell:on')).toBe(true));
+    fake.tell({ type: 'offline-shell:state', state: 'ready', done: 10, total: 10 });
+    expect(window.localStorage.getItem(READER_KEY)).toBeNull();
   });
 });

@@ -49,12 +49,13 @@ async function isOn() {
 }
 
 // Files of the built app that are the same until the next deploy (their names carry a hash), plus
-// the on-device engine. Everything else, and every API call, is never touched.
+// the on-device engine and the bill reader (/ocr). Everything else, and every API call, is never touched.
 function isAppFile(pathname) {
   return (
     pathname.startsWith('/assets/') ||
     pathname.startsWith('/device/') ||
     pathname.startsWith('/icons/') ||
+    pathname.startsWith('/ocr/') ||
     pathname === '/manifest.webmanifest'
   );
 }
@@ -176,7 +177,7 @@ async function download(url) {
 }
 
 // Switch the app copy on: keep every file of this version, then drop what older versions left.
-async function turnOn() {
+async function turnOn(extraUrls) {
   if (job.state === 'downloading') return;
   cancelled = false;
   job = { state: 'downloading', done: 0, total: 0 };
@@ -184,12 +185,18 @@ async function turnOn() {
     const cache = await caches.open(APP_CACHE);
     await cache.put(FLAG, new Response('on'));
     const manifest = await (await fetch(MANIFEST, { cache: 'reload' })).json();
-    const wanted = new Set([SHELL, ...manifest.files.map((file) => file.url)]);
+    // Optional files (the reader engine build a phone uses, extra languages) only when asked for.
+    const asked = new Set(Array.isArray(extraUrls) ? extraUrls : []);
+    const chosen = [
+      ...manifest.files,
+      ...(manifest.extras || []).filter((file) => asked.has(file.url)),
+    ];
+    const wanted = new Set([SHELL, ...chosen.map((file) => file.url)]);
     await cache.put(SHELL, await fetch(SHELL, { cache: 'reload' }));
 
     // The worker file keeps its name between versions, so it is always fetched again.
     const queue = [];
-    for (const file of manifest.files) {
+    for (const file of chosen) {
       if (file.url === ALWAYS_FRESH || !(await cache.match(file.url))) queue.push(file);
     }
     job.total = queue.reduce((sum, file) => sum + file.size, 0);
@@ -225,7 +232,7 @@ async function turnOn() {
 
 self.addEventListener('message', (event) => {
   const type = event.data && event.data.type;
-  if (type === 'offline-shell:on') event.waitUntil(turnOn());
+  if (type === 'offline-shell:on') event.waitUntil(turnOn(event.data.extras));
   else if (type === 'offline-shell:off') {
     cancelled = true;
     job = { state: 'idle', done: 0, total: 0 };

@@ -22,7 +22,16 @@ export const backupSchema = z.object({
 
 export type BackupFile = z.infer<typeof backupSchema>;
 
+/**
+ * "restore" fills an empty account. "merge" adds a backup to an account that already has data:
+ * rows that are already there are skipped, so adding the same file twice changes nothing.
+ */
+export const backupModeSchema = z.enum(['restore', 'merge']).default('restore');
+export type BackupMode = z.infer<typeof backupModeSchema>;
+
 export interface BackupImportResponse {
-  /** How many rows were restored. */
+  /** How many rows were added. */
   rows: number;
+  /** Rows of the file that the account already had (merge only). */
+  skipped: number;
 }

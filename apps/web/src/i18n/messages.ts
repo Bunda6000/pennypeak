@@ -1139,7 +1139,9 @@ export const en = {
     'Copies everything to this device and switches PennyPeak to private, on-device storage.',
   'store.deleteCloud': 'Also delete my cloud account and its data',
   'store.password': 'Your password (to delete the cloud account)',
-  'store.replace': 'This device already has PennyPeak data. Replace it with the cloud copy.',
+  'store.deviceUsed': 'This device already has PennyPeak data. Choose what to do with it.',
+  'store.merge': 'Add the cloud data to what is on this device. What is already here is skipped.',
+  'store.replace': 'Replace what is on this device with the cloud copy.',
   'store.move': 'Move',
   'store.moving': 'Moving…',
   'store.moved': 'Done. Your data is now stored on this device.',
@@ -1190,7 +1192,10 @@ export const en = {
   'move.existing': 'I have an account',
   'move.eraseDevice': 'Erase the copy on this device afterwards',
   'move.go': 'Move my data',
-  'move.accountUsed': 'That account already has data. Use an empty account.',
+  'move.accountUsedMerge':
+    'That account already has data. You can add this device’s data to it: anything it already has is skipped, so nothing is doubled.',
+  'move.merge': 'Add to that account',
+  'move.otherAccount': 'Use another account',
   'del.deviceTitle': 'Erase the data on this device',
   'del.deviceText':
     'Deletes everything PennyPeak keeps on this device. Download a backup first if you want to keep it. This cannot be undone.',
@@ -2352,7 +2357,10 @@ export const mk: Partial<Record<MessageKey, string>> = {
     'Сè се копира на овој уред и PennyPeak преминува на приватно чување на уредот.',
   'store.deleteCloud': 'Избриши го и мојот профил во облакот со податоците',
   'store.password': 'Вашата лозинка (за бришење на профилот во облакот)',
-  'store.replace': 'Овој уред веќе има податоци од PennyPeak. Замени ги со копијата од облакот.',
+  'store.deviceUsed': 'Овој уред веќе има податоци од PennyPeak. Изберете што да се направи.',
+  'store.merge':
+    'Додај ги податоците од облакот на она што е на овој уред. Што веќе е тука се прескокнува.',
+  'store.replace': 'Замени го она што е на овој уред со копијата од облакот.',
   'store.move': 'Префрли',
   'store.moving': 'Се префрла…',
   'store.moved': 'Готово. Вашите податоци сега се чуваат на овој уред.',
@@ -2404,7 +2412,10 @@ export const mk: Partial<Record<MessageKey, string>> = {
   'move.existing': 'Имам профил',
   'move.eraseDevice': 'Потоа избриши ја копијата од овој уред',
   'move.go': 'Префрли ги моите податоци',
-  'move.accountUsed': 'Тој профил веќе има податоци. Користете празен профил.',
+  'move.accountUsedMerge':
+    'Тој профил веќе има податоци. Можете да ги додадете податоците од овој уред: она што веќе го има се прескокнува, па ништо не се удвојува.',
+  'move.merge': 'Додај во тој профил',
+  'move.otherAccount': 'Користи друг профил',
   'del.deviceTitle': 'Избриши ги податоците на овој уред',
   'del.deviceText':
     'Се брише сè што PennyPeak чува на овој уред. Прво преземете резервна копија ако сакате да ја задржите. Ова не може да се врати.',

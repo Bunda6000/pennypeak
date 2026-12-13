@@ -91,8 +91,8 @@ export function PrivacyPolicyPage() {
         <strong>Files you import.</strong> A budget spreadsheet you upload is read on our server and
         only the entries you confirm are saved; the file itself is not kept. Bank statements and
         photos or PDFs of bills are read on your own device. The photos are never uploaded: only the
-        entries you confirm are sent and saved. Reading photos needs a text recognition engine that
-        your device downloads from the jsDelivr network the first time you scan.
+        entries you confirm are sent and saved. The text recognition engine that reads photos is
+        part of the app and runs on your device; no outside service is contacted to scan a bill.
       </p>
       <p>
         <strong>Camera.</strong> If you scan a bill with the camera, the picture is used on your
@@ -168,11 +168,6 @@ export function PrivacyPolicyPage() {
           <strong>Anthropic</strong>, which provides the AI service for the two optional features
           above. It receives only the text described there, and only when you have turned the
           feature on.
-        </li>
-        <li>
-          <strong>jsDelivr</strong> supplies the text recognition engine for scanning bills. Your
-          device downloads it from jsDelivr, which receives your IP address; your photos are not
-          sent.
         </li>
       </List>
       <p>

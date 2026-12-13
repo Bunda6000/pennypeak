@@ -1163,7 +1163,10 @@ export const de: Partial<Record<MessageKey, string>> = {
     'Kopiert alles auf dieses Gerät und stellt PennyPeak auf privaten Speicher auf dem Gerät um.',
   'store.deleteCloud': 'Auch mein Cloud-Konto und dessen Daten löschen',
   'store.password': 'Dein Passwort (um das Cloud-Konto zu löschen)',
-  'store.replace': 'Dieses Gerät hat bereits PennyPeak-Daten. Durch die Cloud-Kopie ersetzen.',
+  'store.deviceUsed': 'Dieses Gerät hat bereits PennyPeak-Daten. Wähle, was damit geschehen soll.',
+  'store.merge':
+    'Die Cloud-Daten zu denen auf diesem Gerät hinzufügen. Was schon da ist, wird übersprungen.',
+  'store.replace': 'Das, was auf diesem Gerät ist, durch die Cloud-Kopie ersetzen.',
   'store.move': 'Verschieben',
   'store.moving': 'Wird verschoben …',
   'store.moved': 'Fertig. Deine Daten liegen jetzt auf diesem Gerät.',
@@ -1217,7 +1220,10 @@ export const de: Partial<Record<MessageKey, string>> = {
   'move.existing': 'Ich habe ein Konto',
   'move.eraseDevice': 'Danach die Kopie auf diesem Gerät löschen',
   'move.go': 'Meine Daten verschieben',
-  'move.accountUsed': 'Dieses Konto hat bereits Daten. Nutze ein leeres Konto.',
+  'move.accountUsedMerge':
+    'Dieses Konto hat bereits Daten. Du kannst die Daten dieses Geräts hinzufügen: Was es schon hat, wird übersprungen, nichts wird doppelt.',
+  'move.merge': 'Zu diesem Konto hinzufügen',
+  'move.otherAccount': 'Anderes Konto verwenden',
   'del.deviceTitle': 'Die Daten auf diesem Gerät löschen',
   'del.deviceText':
     'Löscht alles, was PennyPeak auf diesem Gerät speichert. Lade zuerst ein Backup herunter, wenn du es behalten willst. Das lässt sich nicht rückgängig machen.',

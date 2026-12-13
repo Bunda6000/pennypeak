@@ -59,6 +59,9 @@ importers:
       exceljs:
         specifier: 4.4.0
         version: 4.4.0
+      express:
+        specifier: 5.3.0
+        version: 5.3.0
       jose:
         specifier: 6.2.15
         version: 6.2.15
@@ -174,6 +177,9 @@ importers:
       tesseract.js:
         specifier: ^7.0.0
         version: 7.0.0
+      wasm-feature-detect:
+        specifier: ^1.10.1
+        version: 1.10.1
       xlsx:
         specifier: https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz
         version: https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz
@@ -181,6 +187,18 @@ importers:
       '@tailwindcss/vite':
         specifier: 4.3.5
         version: 4.3.5(vite@8.3.6(@types/node@24.10.1)(jiti@2.7.0))
+      '@tesseract.js-data/deu':
+        specifier: ^1.0.0
+        version: 1.0.0
+      '@tesseract.js-data/eng':
+        specifier: ^1.0.0
+        version: 1.0.0
+      '@tesseract.js-data/fra':
+        specifier: ^1.0.0
+        version: 1.0.0
+      '@tesseract.js-data/mkd':
+        specifier: ^1.0.0
+        version: 1.0.0
       '@testing-library/react':
         specifier: 16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -202,6 +220,9 @@ importers:
       tailwindcss:
         specifier: 4.3.5
         version: 4.3.5
+      tesseract.js-core:
+        specifier: 7.0.0
+        version: 7.0.0
       vite:
         specifier: 8.3.6
         version: 8.3.6(@types/node@24.10.1)(jiti@2.7.0)
@@ -1332,6 +1353,18 @@ packages:
     resolution: {integrity: sha512-BCNiY0a1ZjdOHVqw7kyb7U72BwfMF3dfUuN+tQsLWky/J5JOI/r7abibglXfygrZhVO/3u3V+E25kkKTeMkXaQ==}
     peerDependencies:
       vite: ^5.2.0 || ^6 || ^7 || ^8
+
+  '@tesseract.js-data/deu@1.0.0':
+    resolution: {integrity: sha512-3ter1p2gFAiCd5CMC+PodZ9YY2UDomkKj+ytlKeeZqOUmhLx1SDnYPf5zog0g5MBbxYveW+8omI3PUflqHfZ4Q==}
+
+  '@tesseract.js-data/eng@1.0.0':
+    resolution: {integrity: sha512-mbTumm6KQPUHyzTPQaF3ObXYnx0SqqfV2nabqFVQBwD6Kl7PhGSLSzOlfFTWy0P3BjghaSKA2W9GB19Jk+ZcTg==}
+
+  '@tesseract.js-data/fra@1.0.0':
+    resolution: {integrity: sha512-pp58gMaoyidoBBLd5y5rnf0WW0Y1994QrGqZrYatITqIU/AReUJMykD+YY3JDgvnmgz7uAx1UmhjjuyEmV8JEA==}
+
+  '@tesseract.js-data/mkd@1.0.0':
+    resolution: {integrity: sha512-TbtdFVhCT1UBc4k6XU6WbFopvluIoNR0TdGvMwPrHlYvNfpcPWvpY3dNzKkJaDixZk0FW+zsKbKh+KBQhPLxvA==}
 
   '@testing-library/dom@10.4.2':
     resolution: {integrity: sha512-yzr2S9HyAIdhz2/6qHgbs665Q7PKVcDF05vsOlHPxG1mo36gKVesdYVeDLnXgfjJ03CrKRk08knc6+E/9m8v2Q==}
@@ -5053,6 +5086,14 @@ snapshots:
       '@tailwindcss/oxide': 4.3.5
       tailwindcss: 4.3.5
       vite: 8.3.6(@types/node@24.10.1)(jiti@2.7.0)
+
+  '@tesseract.js-data/deu@1.0.0': {}
+
+  '@tesseract.js-data/eng@1.0.0': {}
+
+  '@tesseract.js-data/fra@1.0.0': {}
+
+  '@tesseract.js-data/mkd@1.0.0': {}
 
   '@testing-library/dom@10.4.2':
     dependencies:

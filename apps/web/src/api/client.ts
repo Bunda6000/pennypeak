@@ -24,6 +24,10 @@ interface RequestOptions {
 }
 
 const TIMEOUT_MS = 20_000;
+/** Bigger requests than this are compressed before sending (a backup is mostly repeated words). */
+const COMPRESS_OVER_BYTES = 512 * 1024;
+/** The most the hosting accepts as sent, with a little room; bigger than this cannot be sent. */
+const MAX_SENT_BYTES = 4_300_000;
 /** File uploads (spreadsheets, scans) are given longer on slow connections. */
 const UPLOAD_TIMEOUT_MS = 90_000;
 
@@ -40,6 +44,40 @@ async function request<T>(method: ApiMethod, path: string, options: RequestOptio
   return cloudRequest<T>(method, path, options);
 }
 
+interface EncodedBody {
+  body: string | Blob | FormData;
+  /** Set when the body was compressed, so the server unpacks it. */
+  compressed: boolean;
+}
+
+/**
+ * Turns the request body into what is sent. A large JSON body is compressed when the browser can
+ * (nearly all can): hosting caps what is sent at about 4.5 MB, and a long money history that would
+ * not fit as plain text fits many times over once compressed.
+ */
+export async function encodeBody(body: unknown): Promise<EncodedBody> {
+  if (body instanceof FormData) return { body, compressed: false };
+  const json = JSON.stringify(body);
+  const canCompress = typeof CompressionStream !== 'undefined';
+  if (json.length > COMPRESS_OVER_BYTES && canCompress) {
+    const packed = await new Response(
+      new Response(json).body!.pipeThrough(new CompressionStream('gzip')),
+    ).blob();
+    if (packed.size > MAX_SENT_BYTES) throw tooLarge();
+    return { body: packed, compressed: true };
+  }
+  if (json.length > MAX_SENT_BYTES) throw tooLarge();
+  return { body: json, compressed: false };
+}
+
+function tooLarge(): ApiError {
+  return new ApiError(
+    413,
+    'TOO_LARGE',
+    'This is too much to send at once. Try again with a shorter history.',
+  );
+}
+
 async function cloudRequest<T>(
   method: ApiMethod,
   path: string,
@@ -47,13 +85,16 @@ async function cloudRequest<T>(
 ): Promise<T> {
   const headers: Record<string, string> = {};
   const isForm = options.body instanceof FormData;
+  const encoded = options.body !== undefined ? await encodeBody(options.body) : undefined;
   // A form (file upload) sets its own Content-Type with the multipart boundary.
-  if (options.body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
+  if (encoded && !isForm) headers['Content-Type'] = 'application/json';
+  if (encoded?.compressed) headers['Content-Encoding'] = 'gzip';
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
 
   // A hung connection must end in an error the user can retry, not an endless spinner.
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), isForm ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS);
+  const long = isForm || encoded?.compressed;
+  const timer = setTimeout(() => controller.abort(), long ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS);
 
   let response: Response;
   try {
@@ -63,9 +104,7 @@ async function cloudRequest<T>(
       signal: controller.signal,
       // Sends the HttpOnly refresh cookie to the auth endpoints.
       credentials: 'include',
-      ...(options.body !== undefined
-        ? { body: isForm ? (options.body as FormData) : JSON.stringify(options.body) }
-        : {}),
+      ...(encoded ? { body: encoded.body } : {}),
     });
   } catch {
     if (controller.signal.aborted) {

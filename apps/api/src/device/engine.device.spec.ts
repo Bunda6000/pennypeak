@@ -94,4 +94,27 @@ describe('the API on a device', () => {
     const backup = await engine.exportBackup();
     await expect(engine.importBackup(backup)).rejects.toMatchObject({ status: 409 });
   });
+
+  it('adds a backup to data already on the device, and adding it again changes nothing', async () => {
+    const backup = JSON.parse(JSON.stringify(await engine.exportBackup()));
+    const before = await engine.exportBackup();
+
+    // The device already has everything in this file, so nothing is added.
+    const same = await engine.importBackup(backup, 'merge');
+    expect(same.rows).toBe(0);
+    expect(same.skipped).toBeGreaterThan(0);
+
+    // A file with one extra expense adds exactly that expense, once.
+    const extra = JSON.parse(JSON.stringify(backup));
+    extra.tables.transaction.push({
+      ...extra.tables.transaction[0],
+      id: '00000000-0000-4000-8000-0000000000aa',
+      note: 'Extra from the cloud',
+    });
+    expect((await engine.importBackup(extra, 'merge')).rows).toBe(1);
+    expect((await engine.importBackup(extra, 'merge')).rows).toBe(0);
+    const after = await engine.exportBackup();
+    expect(after.tables.transaction).toHaveLength((before.tables.transaction?.length ?? 0) + 1);
+    expect(after.tables.category).toHaveLength(before.tables.category?.length ?? -1);
+  });
 });

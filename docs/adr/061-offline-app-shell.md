@@ -53,10 +53,30 @@ people whose data is in the cloud and who need the network anyway.
   are gone the app needs a connection once to fetch them again. The data itself is not affected.
 - A worker that is switched on intercepts requests for app files; for everyone else the worker
   passes them through unchanged.
-- The bill-photo reader still downloads its text recognition engine from the network (ADR-038), so
-  scanning needs a connection the first time. The scan page says so next to the photo buttons
-  until the reader has been loaded once on this device (`pennypeak.readerLoaded`), and the page
-  loads it as soon as it opens with a connection. Putting the reader into the offline copy is a
-  follow-up.
+- **The bill reader is part of the offline copy** (this replaces the earlier follow-up). The reader's
+  worker, engine and language data used to come from a public CDN on first use (ADR-038). The build
+  now copies them to `/ocr` on PennyPeak's own site (`scripts/offline-manifest.mjs`: worker from
+  `tesseract.js`, engine builds from `tesseract.js-core`, language data from `@tesseract.js-data/*`,
+  the same `4.0.0_best_int` files the CDN served), and `readerSources()` points the reader at them
+  (with `workerBlobURL: false`, so the worker is a real file the service worker can serve). While
+  developing there is no `/ocr`, and the CDN is used as before. This also means cloud users no
+  longer send their browsers to a third-party CDN to read a bill.
+  - The manifest has two lists. `files` is always downloaded: the app, the reader worker, and
+    Macedonian and English data (about 4 MB). `extras` is optional: the engine comes in three
+    builds and a browser uses one (about 4 MB), and German and French data are only needed in those
+    languages. The page works out which it needs (`readerExtras()`, using the same feature check the
+    reader uses) and names them in the `offline-shell:on` message; the worker adds only those.
+    Sizes of the chosen extras count in the progress bar and in the size shown before downloading.
+  - When the copy is complete and included the reader, the page records `pennypeak.readerLoaded`,
+    so the "scanning needs a connection the first time" note on the scan page goes away.
+  - A reader file fetched later (for instance another language) is kept as well, while the copy is
+    switched on. Switching the app language to German or French while offline and never having
+    been online since is the one case that still needs a connection.
+  - `scripts/check-offline-build.mjs` runs at the end of `pnpm build` and fails it when
+    `offline-manifest.json` is missing, lists a file that is not there or has another size, or
+    leaves out the on-device engine, the reader worker, the base languages or every reader engine
+    build. Without this a broken build would only show up as a failed download on people's phones.
+- Checked in headless Chrome: download the copy, cut the network, open the scan page and read a
+  photo of a bill: it reads.
 - Checked in headless Chrome: start on the device, stop the server, open `/bills` in a new page:
   the app and its data load. Not yet tried on a real phone in airplane mode.

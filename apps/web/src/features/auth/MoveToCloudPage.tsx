@@ -5,7 +5,7 @@ import {
   registerSchema,
   type SessionResponse,
 } from '@pennypeak/shared';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 import { ApiError, cloudApi } from '../../api/client';
 import { errorKey } from '../../api/errorMessage';
@@ -28,11 +28,46 @@ export function MoveToCloudPage() {
   const [eraseDevice, setEraseDevice] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  // An account that already has data, signed in and waiting for the person to choose what to do.
+  const [used, setUsed] = useState<SessionResponse | null>(null);
+  const waiting = useRef<SessionResponse | null>(null);
+
+  /** Keeps the signed-in account that has data, in state for the screen and in a ref for leaving. */
+  function hold(session: SessionResponse | null) {
+    waiting.current = session;
+    setUsed(session);
+  }
+
+  // Leaving with an account still signed in and nothing copied: sign it out again.
+  useEffect(
+    () => () => {
+      const left = waiting.current;
+      if (left) void cloudApi('POST', '/auth/logout', {}, left.accessToken).catch(() => null);
+    },
+    [],
+  );
 
   if (mode !== 'device') return <Navigate to="/settings" replace />;
 
   const update = (field: keyof typeof values) => (event: { target: { value: string } }) =>
     setValues((current) => ({ ...current, [field]: event.target.value }));
+
+  /** The copy is safe in the cloud; only now may this device let go of its own. */
+  async function finish(session: SessionResponse) {
+    if (eraseDevice) await deviceWipe().catch(() => null);
+    hold(null);
+    adoptCloudSession(session);
+    void navigate('/settings', { replace: true });
+  }
+
+  function showError(error: unknown) {
+    if (error instanceof ApiError) {
+      const key = errorKey(error);
+      setErrors({ form: key ? t(key) : error.message, ...error.details });
+    } else {
+      setErrors({ form: t('store.failed') });
+    }
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -56,24 +91,49 @@ export function MoveToCloudPage() {
       );
       await cloudApi<unknown>('POST', '/backup', backup satisfies BackupFile, session.accessToken);
     } catch (error) {
+      if (error instanceof ApiError && error.status === 409 && session) {
+        // The account has data of its own: keep it signed in and let the person choose.
+        hold(session);
+        setErrors({});
+        setBusy(false);
+        return;
+      }
       // Best effort: do not leave a half-started cloud session behind.
       if (session)
         await cloudApi('POST', '/auth/logout', {}, session.accessToken).catch(() => null);
-      if (error instanceof ApiError && error.status === 409 && session) {
-        setErrors({ form: t('move.accountUsed') });
-      } else if (error instanceof ApiError) {
-        const key = errorKey(error);
-        setErrors({ form: key ? t(key) : error.message, ...error.details });
-      } else {
-        setErrors({ form: t('store.failed') });
-      }
+      showError(error);
       setBusy(false);
       return;
     }
-    // The copy is safe in the cloud; only now may this device let go of its own.
-    if (eraseDevice) await deviceWipe().catch(() => null);
-    adoptCloudSession(session);
-    void navigate('/settings', { replace: true });
+    await finish(session);
+  }
+
+  /** Adds this device's data to the account that already has some; what it has is skipped. */
+  async function addToAccount() {
+    if (busy || !used) return;
+    setErrors({});
+    setBusy(true);
+    try {
+      const backup = await deviceExport();
+      await cloudApi<unknown>(
+        'POST',
+        '/backup?mode=merge',
+        backup satisfies BackupFile,
+        used.accessToken,
+      );
+    } catch (error) {
+      showError(error);
+      setBusy(false);
+      return;
+    }
+    await finish(used);
+  }
+
+  async function chooseAnotherAccount() {
+    const left = used;
+    hold(null);
+    setErrors({});
+    if (left) await cloudApi('POST', '/auth/logout', {}, left.accessToken).catch(() => null);
   }
 
   return (
@@ -132,13 +192,37 @@ export function MoveToCloudPage() {
           />
           {t('move.eraseDevice')}
         </label>
-        <button
-          type="submit"
-          disabled={busy}
-          className="min-h-11 rounded-xl bg-emerald-700 px-4 py-2 font-medium text-white shadow-sm hover:bg-emerald-800 disabled:opacity-60"
-        >
-          {busy ? t('store.moving') : t('move.go')}
-        </button>
+        {used ? (
+          <div className="flex flex-col gap-3 rounded-2xl border-2 border-amber-300 bg-amber-50 p-4">
+            <p role="status" className="text-sm text-gray-900">
+              {t('move.accountUsedMerge')}
+            </p>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void addToAccount()}
+              className="min-h-11 rounded-xl bg-emerald-700 px-4 py-2 font-medium text-white shadow-sm hover:bg-emerald-800 disabled:opacity-60"
+            >
+              {busy ? t('store.moving') : t('move.merge')}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void chooseAnotherAccount()}
+              className="min-h-11 rounded-xl border border-gray-300 bg-white px-4 text-sm font-medium text-gray-900 hover:bg-gray-50 disabled:opacity-60"
+            >
+              {t('move.otherAccount')}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="submit"
+            disabled={busy}
+            className="min-h-11 rounded-xl bg-emerald-700 px-4 py-2 font-medium text-white shadow-sm hover:bg-emerald-800 disabled:opacity-60"
+          >
+            {busy ? t('store.moving') : t('move.go')}
+          </button>
+        )}
       </form>
     </section>
   );

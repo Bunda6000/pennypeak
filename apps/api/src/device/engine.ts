@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { PGlite } from '@electric-sql/pglite';
 import { type INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { type BackupFile, type BackupImportResponse } from '@pennypeak/shared';
+import { type BackupFile, type BackupImportResponse, type BackupMode } from '@pennypeak/shared';
 import { BackupService } from '../backup/backup.service.js';
 import { PrismaService } from './prisma.service.device.js';
 import { DEVICE_USER_EMAIL, DEVICE_USER_ID } from './device-user.js';
@@ -55,9 +55,15 @@ export class DeviceEngine {
     return this.app.get(BackupService).export(DEVICE_USER_ID);
   }
 
-  async importBackup(file: BackupFile): Promise<BackupImportResponse> {
+  async importBackup(
+    file: BackupFile,
+    mode: BackupMode = 'restore',
+  ): Promise<BackupImportResponse> {
     await this.ensureUser();
-    return this.app.get(BackupService).import(DEVICE_USER_ID, file);
+    const backups = this.app.get(BackupService);
+    return mode === 'merge'
+      ? backups.merge(DEVICE_USER_ID, file)
+      : backups.import(DEVICE_USER_ID, file);
   }
 
   /** Deletes everything the person has here and starts again with an empty account. */

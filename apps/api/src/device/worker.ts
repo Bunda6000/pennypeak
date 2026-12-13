@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import './shims.js';
-import type { BackupFile } from '@pennypeak/shared';
+import type { BackupFile, BackupMode } from '@pennypeak/shared';
 import { DeviceEngine, type Migration } from './engine.js';
 import type { DeviceRequest } from './dispatcher.js';
 
@@ -21,7 +21,7 @@ declare const self: Scope;
 type Message =
   | { id: number; op: 'request'; request: DeviceRequest }
   | { id: number; op: 'export' }
-  | { id: number; op: 'import'; file: BackupFile }
+  | { id: number; op: 'import'; file: BackupFile; mode?: BackupMode }
   | { id: number; op: 'wipe' };
 
 // Every migration file the server has; the engine runs the ones this device has not run yet.
@@ -55,7 +55,7 @@ self.onmessage = async ({ data }) => {
         result = await device.exportBackup();
         break;
       case 'import':
-        result = await device.importBackup(data.file);
+        result = await device.importBackup(data.file, data.mode);
         break;
       case 'wipe':
         await device.wipe();

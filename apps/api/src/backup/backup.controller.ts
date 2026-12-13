@@ -1,5 +1,11 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
-import { type BackupFile, type BackupImportResponse, backupSchema } from '@pennypeak/shared';
+import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import {
+  type BackupFile,
+  type BackupImportResponse,
+  type BackupMode,
+  backupModeSchema,
+  backupSchema,
+} from '@pennypeak/shared';
 import { type AuthenticatedUser, CurrentUser } from '../auth/current-user.decorator.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { BackupService } from './backup.service.js';
@@ -14,12 +20,16 @@ export class BackupController {
     return this.backup.export(user.id);
   }
 
-  /** Restores a backup into an empty account. */
+  /**
+   * Restores a backup into an empty account, or with `?mode=merge` adds it to an account that
+   * already has data, skipping what is already there.
+   */
   @Post()
   restore(
     @CurrentUser() user: AuthenticatedUser,
     @Body(new ZodValidationPipe<BackupFile>(backupSchema)) body: BackupFile,
+    @Query('mode', new ZodValidationPipe<BackupMode>(backupModeSchema)) mode: BackupMode,
   ): Promise<BackupImportResponse> {
-    return this.backup.import(user.id, body);
+    return mode === 'merge' ? this.backup.merge(user.id, body) : this.backup.import(user.id, body);
   }
 }

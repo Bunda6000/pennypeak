@@ -107,10 +107,14 @@ function loadWorker(files: Record<string, string>) {
     });
     return answer;
   }
-  async function message(type: string, source?: { postMessage: (m: unknown) => void }) {
+  async function message(
+    type: string,
+    source?: { postMessage: (m: unknown) => void },
+    extras?: string[],
+  ) {
     const waits: Promise<unknown>[] = [];
     handlers.get('message')!({
-      data: { type },
+      data: { type, extras },
       source,
       waitUntil: (p: Promise<unknown>) => waits.push(p),
     });
@@ -127,11 +131,21 @@ const SITE = {
       { url: '/assets/app-AAA.js', size: 8 },
       { url: '/device/worker.js', size: 9 },
       { url: '/device/assets/engine-111.wasm', size: 6 },
+      { url: '/ocr/worker.min.js', size: 7 },
+    ],
+    extras: [
+      { url: '/ocr/core/tesseract-core-simd-lstm.wasm.js', size: 20 },
+      { url: '/ocr/core/tesseract-core-lstm.wasm.js', size: 21 },
+      { url: '/ocr/lang/deu.traineddata.gz', size: 5 },
     ],
   }),
   '/assets/app-AAA.js': 'app code',
   '/device/worker.js': 'worker v1',
   '/device/assets/engine-111.wasm': 'engine',
+  '/ocr/worker.min.js': 'ocr job',
+  '/ocr/core/tesseract-core-simd-lstm.wasm.js': 'engine for fast phones',
+  '/ocr/core/tesseract-core-lstm.wasm.js': 'engine for old phones',
+  '/ocr/lang/deu.traineddata.gz': 'deutsch',
 };
 
 describe('offline app shell (service worker)', () => {
@@ -159,6 +173,7 @@ describe('offline app shell (service worker)', () => {
       '/device/assets/engine-111.wasm',
       '/device/worker.js',
       '/index.html',
+      '/ocr/worker.min.js',
     ]);
 
     state.online = false;
@@ -231,10 +246,10 @@ describe('offline download progress', () => {
   it('counts bytes as they arrive and ends ready with everything counted', async () => {
     const { state, message } = loadWorker(SITE);
     await message('offline-shell:on');
-    // 8 + 9 + 6 bytes of files. The page is told the total first, then growing progress.
+    // 8 + 9 + 6 + 7 bytes of files. The page is told the total first, then growing progress.
     const downloading = state.told.filter((m) => m.state === 'downloading');
-    expect(downloading[0]).toMatchObject({ total: 23 });
-    expect(lastTold(state.told)).toMatchObject({ state: 'ready', done: 23, total: 23 });
+    expect(downloading[0]).toMatchObject({ total: 30 });
+    expect(lastTold(state.told)).toMatchObject({ state: 'ready', done: 30, total: 30 });
   });
 
   it('only fetches what changed when updating, plus the engine worker file', async () => {
@@ -273,5 +288,51 @@ describe('offline download progress', () => {
     expect(lastTold(retry.state.told)).toMatchObject({ state: 'ready' });
     // Only what was missing, plus the worker file, was fetched again.
     expect(retry.state.fetched).not.toContain('/assets/app-AAA.js');
+  });
+});
+
+describe('offline copy of the bill reader', () => {
+  const lastTold = (told: Record<string, unknown>[]) => told[told.length - 1];
+  const SIMD = '/ocr/core/tesseract-core-simd-lstm.wasm.js';
+
+  it('keeps the reader worker and base languages without being asked, and the engine only when asked', async () => {
+    const plain = loadWorker(SITE);
+    await plain.message('offline-shell:on');
+    expect(plain.stores.get('pennypeak-app')!.paths()).toContain('/ocr/worker.min.js');
+    expect(plain.stores.get('pennypeak-app')!.paths()).not.toContain(SIMD);
+
+    const asked = loadWorker(SITE);
+    await asked.message('offline-shell:on', undefined, [SIMD, '/ocr/lang/deu.traineddata.gz']);
+    const paths = asked.stores.get('pennypeak-app')!.paths();
+    expect(paths).toContain(SIMD);
+    expect(paths).toContain('/ocr/lang/deu.traineddata.gz');
+    // The engine build for old phones was not asked for, so it is not downloaded.
+    expect(paths).not.toContain('/ocr/core/tesseract-core-lstm.wasm.js');
+    // The progress bar counts what was asked for: 30 bytes of app + 20 + 5.
+    expect(lastTold(asked.state.told)).toMatchObject({ state: 'ready', total: 55 });
+  });
+
+  it('ignores files that are not in the build list', async () => {
+    const { stores, message, state } = loadWorker(SITE);
+    await message('offline-shell:on', undefined, ['/api/v1/me', '/ocr/core/made-up.js']);
+    expect(state.fetched).not.toContain('/api/v1/me');
+    expect(stores.get('pennypeak-app')!.paths()).not.toContain('/ocr/core/made-up.js');
+  });
+
+  it('serves the reader files with no network once they are kept', async () => {
+    const { state, message, dispatchFetch } = loadWorker(SITE);
+    await message('offline-shell:on', undefined, [SIMD]);
+    state.online = false;
+    for (const path of ['/ocr/worker.min.js', SIMD]) {
+      const response = await (await dispatchFetch(path))!;
+      expect(response.status).toBe(200);
+    }
+  });
+
+  it('keeps a reader file that was fetched while online, such as another language', async () => {
+    const { stores, message, dispatchFetch } = loadWorker(SITE);
+    await message('offline-shell:on');
+    await (await dispatchFetch('/ocr/lang/deu.traineddata.gz'))!;
+    expect(stores.get('pennypeak-app')!.paths()).toContain('/ocr/lang/deu.traineddata.gz');
   });
 });

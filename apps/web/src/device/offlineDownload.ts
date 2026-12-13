@@ -1,4 +1,10 @@
 import { useSyncExternalStore } from 'react';
+import { getLanguage } from '../i18n/language';
+import {
+  ocrLanguages,
+  readerExtras,
+  rememberReaderLoaded,
+} from '../features/smartimport/readerAssets';
 import type { StorageMode } from './storageMode';
 
 /**
@@ -74,19 +80,29 @@ export type OfflineSnapshot = {
   dismissed: boolean;
 };
 
+type OfflineManifest = {
+  files: { url?: string; size: number }[];
+  extras?: { url: string; size: number }[];
+};
+
 export class OfflineDownloader {
   private snapshot: OfflineSnapshot;
   private readonly listeners = new Set<() => void>();
   private getMode: () => StorageMode = () => 'cloud';
   private started = false;
+  /** Whether the copy being downloaded includes the bill reader, so scanning works offline. */
+  private withReader = false;
 
   constructor(
     private readonly nav: NavigatorLike | undefined = typeof navigator === 'undefined'
       ? undefined
       : (navigator as unknown as NavigatorLike),
     private readonly enabled: boolean = import.meta.env.PROD,
-    private readonly loadManifest: () => Promise<{ files: { size: number }[] }> = () =>
+    private readonly loadManifest: () => Promise<OfflineManifest> = () =>
       fetch('/offline-manifest.json').then((r) => r.json()),
+    /** Optional files of the offline copy this person needs (bill reader engine and languages). */
+    private readonly readerFiles: () => Promise<string[]> = () =>
+      readerExtras(ocrLanguages(getLanguage())),
   ) {
     this.snapshot = {
       supported: Boolean(enabled && nav && 'serviceWorker' in nav),
@@ -111,11 +127,11 @@ export class OfflineDownloader {
     for (const listener of this.listeners) listener();
   }
 
-  private async post(type: string) {
+  private async post(type: string, extras?: string[]) {
     if (!this.snapshot.supported || !this.nav?.serviceWorker) return;
     try {
       const registration = await this.nav.serviceWorker.ready;
-      registration.active?.postMessage({ type });
+      registration.active?.postMessage(extras ? { type, extras } : { type });
     } catch {
       // No worker: the app just needs a network, as before.
     }
@@ -130,6 +146,8 @@ export class OfflineDownloader {
       const data = event.data as
         { type?: string; state?: string; done?: number; total?: number } | undefined;
       if (data?.type !== 'offline-shell:state') return;
+      // The copy is complete and holds the reader: a bill can be read with no connection.
+      if (data.state === 'ready' && this.withReader) rememberReaderLoaded();
       this.set({
         phase: (data.state as OfflinePhase) ?? 'idle',
         done: data.done ?? 0,
@@ -151,7 +169,10 @@ export class OfflineDownloader {
     if (this.snapshot.size !== null) return;
     try {
       const manifest = await this.loadManifest();
-      this.set({ size: manifest.files.reduce((sum, file) => sum + file.size, 0) });
+      const wanted = new Set(await this.readerFiles());
+      const extras = (manifest.extras ?? []).filter((file) => wanted.has(file.url));
+      const sum = (list: { size: number }[]) => list.reduce((total, file) => total + file.size, 0);
+      this.set({ size: sum(manifest.files) + sum(extras) });
     } catch {
       // Unknown size: the screens say so without a number.
     }
@@ -167,15 +188,26 @@ export class OfflineDownloader {
     }
     void this.ensureSize();
     if (this.snapshot.phase === 'downloading') return;
-    if (holdReason(this.snapshot.pref, this.snapshot.link) === null)
-      void this.post('offline-shell:on');
+    if (holdReason(this.snapshot.pref, this.snapshot.link) === null) void this.turnOn();
     else void this.post('offline-shell:status');
+  }
+
+  /** Asks the worker to keep the app, and the bill reader this person's browser and language need. */
+  private async turnOn() {
+    let extras: string[] = [];
+    try {
+      extras = await this.readerFiles();
+    } catch {
+      // The reader files are an extra: without them the app still works offline.
+    }
+    this.withReader = extras.length > 0;
+    await this.post('offline-shell:on', extras);
   }
 
   /** The person tapped Download (or Try again): goes ahead whatever the choice says. */
   downloadNow() {
     this.set({ dismissed: false });
-    void this.post('offline-shell:on');
+    void this.turnOn();
   }
 
   setPref(pref: DownloadPref) {

@@ -1,4 +1,4 @@
-import type { BackupFile, BackupImportResponse } from '@pennypeak/shared';
+import type { BackupFile, BackupImportResponse, BackupMode } from '@pennypeak/shared';
 import { ApiError } from '../api/client';
 
 /**
@@ -137,9 +137,12 @@ export function deviceExport(): Promise<BackupFile> {
   return call<BackupFile>({ op: 'export' });
 }
 
-export async function deviceImport(file: BackupFile): Promise<BackupImportResponse> {
+export async function deviceImport(
+  file: BackupFile,
+  mode: BackupMode = 'restore',
+): Promise<BackupImportResponse> {
   try {
-    return await call<BackupImportResponse>({ op: 'import', file });
+    return await call<BackupImportResponse>({ op: 'import', file, mode });
   } catch (error) {
     // The worker sends errors as text; the one that matters is "this device already has data".
     const text = error instanceof Error ? error.message : '';

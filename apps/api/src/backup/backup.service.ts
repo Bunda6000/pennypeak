@@ -9,6 +9,7 @@ import {
 } from '@pennypeak/shared';
 import { ApiException } from '../common/api.exception.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { KEEP_ACCOUNT_VALUES, planMerge } from './backup.merge.js';
 
 /**
  * The tables a person owns, parents before children, so a restore never meets a missing parent.
@@ -129,7 +130,90 @@ export class BackupService {
         'This backup file cannot be read.',
       );
     }
-    return { rows };
+    return { rows, skipped: 0 };
+  }
+
+  /**
+   * Adds a backup to an account that already has data. What the account already has is kept as it
+   * is and skipped; everything else is added (see backup.merge.ts). All or nothing: one bad row
+   * leaves the account as it was.
+   */
+  async merge(userId: string, backup: BackupFile): Promise<BackupImportResponse> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NotFound, 'Not found.');
+    // Amounts are stored as whole numbers of the account's currency: adding another currency's
+    // numbers would silently turn euros into denars.
+    if (backup.user.baseCurrency !== user.baseCurrency) {
+      throw new ApiException(
+        HttpStatus.BAD_REQUEST,
+        ErrorCode.ValidationFailed,
+        `This backup is in ${backup.user.baseCurrency} and this account uses ${user.baseCurrency}, so they cannot be combined.`,
+      );
+    }
+    let rows = 0;
+    let skipped = 0;
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        // Without this, the default categories would be made again later, next to the file's.
+        if (!user.categoriesSeededAt) {
+          await tx.user.update({ where: { id: userId }, data: { categoriesSeededAt: new Date() } });
+        }
+        const newIds = new Map<string, string>();
+        const usedTransactions = new Set<string>();
+        for (const name of BACKUP_TABLES) {
+          const incoming = backup.tables[name] ?? [];
+          if (incoming.length === 0) continue;
+          if (KEEP_ACCOUNT_VALUES.includes(name)) {
+            skipped += incoming.length;
+            continue;
+          }
+          const existing = await this.delegate(tx, name).findMany({ where: { userId } });
+          if (name === 'bill') {
+            for (const bill of existing) {
+              if (typeof bill.transactionId === 'string') usedTransactions.add(bill.transactionId);
+            }
+          }
+          const mapped = incoming.map((row) =>
+            mapReferences(name, { ...decodeRow(row), userId }, newIds),
+          );
+          const data: Row[] = [];
+          for (const step of planMerge(name, existing, mapped)) {
+            const oldId = typeof step.row.id === 'string' ? step.row.id : undefined;
+            if (step.existing) {
+              // The account's own row stands in for the file's, so rows that hang off it follow.
+              if (oldId && typeof step.existing.id === 'string') {
+                newIds.set(`${name}:${oldId}`, step.existing.id);
+              }
+              skipped += 1;
+              continue;
+            }
+            const row = { ...step.row };
+            if (oldId) {
+              row.id = randomUUID();
+              newIds.set(`${name}:${oldId}`, row.id as string);
+            }
+            if (name === 'bill') {
+              // One payment can settle one bill: if the account's own bill already uses it, this
+              // bill is kept without the link rather than refused.
+              const used = row.transactionId;
+              if (typeof used === 'string' && usedTransactions.has(used)) row.transactionId = null;
+              else if (typeof used === 'string') usedTransactions.add(used);
+            }
+            data.push(row);
+          }
+          if (data.length === 0) continue;
+          await this.delegate(tx, name).createMany({ data });
+          rows += data.length;
+        }
+      });
+    } catch {
+      throw new ApiException(
+        HttpStatus.BAD_REQUEST,
+        ErrorCode.ValidationFailed,
+        'This backup file cannot be read.',
+      );
+    }
+    return { rows, skipped };
   }
 
   private delegate(client: unknown, name: string): Delegate {
@@ -137,7 +221,8 @@ export class BackupService {
   }
 }
 
-function renumber(table: string, row: Row, newIds: Map<string, string>): Row {
+/** Points a row's references at the new ids of the rows they refer to. */
+function mapReferences(table: string, row: Row, newIds: Map<string, string>): Row {
   const out: Row = { ...row };
   for (const [column, parent] of Object.entries(
     REFERENCES[table as keyof typeof REFERENCES] ?? {},
@@ -146,6 +231,11 @@ function renumber(table: string, row: Row, newIds: Map<string, string>): Row {
     // A reference to a row that is not in the file stays as it is and fails the database check.
     if (typeof old === 'string') out[column] = newIds.get(`${parent}:${old}`) ?? old;
   }
+  return out;
+}
+
+function renumber(table: string, row: Row, newIds: Map<string, string>): Row {
+  const out = mapReferences(table, row, newIds);
   if (typeof row.id === 'string') {
     const fresh = randomUUID();
     newIds.set(`${table}:${row.id}`, fresh);
