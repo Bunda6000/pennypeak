@@ -18,6 +18,10 @@ export default tseslint.config(
     rules: reactHooks.configs.recommended.rules,
   },
   {
+    files: ['scripts/**/*.{js,mjs}'],
+    languageOptions: { globals: globals.node },
+  },
+  {
     files: ['apps/web/public/sw.js'],
     languageOptions: { globals: globals.serviceworker },
   },
