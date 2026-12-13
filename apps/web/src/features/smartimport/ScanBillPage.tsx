@@ -141,7 +141,7 @@ export function ScanBillPage() {
       setDay(bill.date && bill.date <= localDay() ? bill.date : localDay());
       setInvoice(bill.isInvoice ? { reference: bill.reference, dueDate: bill.dueDate } : null);
       setStep({ name: 'review', readFailed: bill.amount === null });
-      const unsure = unsureOf(bill, localDay());
+      const unsure = unsureOf(bill, localDay(), text);
       if (anyUnsure(unsure)) {
         changeMarks({
           merchant: unsure.merchant ? 'empty' : undefined,
