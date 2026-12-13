@@ -32,7 +32,7 @@ cloud, behind an account (ADR-006).
    touches are shimmed.
 5. **Backup and moves.** `GET /backup` exports every table of the account as one JSON file
    (`pennypeak-backup` v1, big numbers and dates tagged); `POST /backup` imports it, only into an
-   **empty** account (409 otherwise). It exists on the server and on the device. _Cloud to device_
+   **empty** account (409 otherwise). Restore gives every row a fresh id and rewrites the references between rows, because ids are unique across all accounts and a file from an account that still exists would otherwise collide. Rows are always saved under the caller, whatever `userId` the file claims, and a reference to another account's row fails the database's composite key check. It exists on the server and on the device. _Cloud to device_
    exports, imports on the device (optionally replacing what is there), then can delete the cloud
    account last. _Device to cloud_ exports, registers or logs in, imports, then can erase the
    device copy. A backup file can also be downloaded and restored from `/start`.

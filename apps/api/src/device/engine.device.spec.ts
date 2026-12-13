@@ -75,7 +75,18 @@ describe('the API on a device', () => {
     const restored = await engine.importBackup(JSON.parse(JSON.stringify(backup)));
     expect(restored.rows).toBeGreaterThan(1);
     const again = await engine.exportBackup();
-    expect(again.tables.transaction).toEqual(backup.tables.transaction);
+    // Rows get fresh ids on restore, so compare everything except the ids, and check that each
+    // expense still points at a category that exists.
+    const withoutIds = (rows: Record<string, unknown>[] = []) =>
+      rows.map((row) => {
+        const rest = { ...row };
+        delete rest.id;
+        delete rest.categoryId;
+        return rest;
+      });
+    expect(withoutIds(again.tables.transaction)).toEqual(withoutIds(backup.tables.transaction));
+    const categoryIds = new Set(again.tables.category?.map((row) => row.id));
+    expect(categoryIds.has(again.tables.transaction?.[0]?.categoryId)).toBe(true);
     expect(again.tables.category).toHaveLength(backup.tables.category?.length ?? -1);
   });
 

@@ -1,4 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import {
   BACKUP_FORMAT,
   BACKUP_VERSION,
@@ -32,6 +33,23 @@ export const BACKUP_TABLES = [
   'ideaExclusion',
   'ideaDismissal',
 ] as const;
+
+/**
+ * Columns that point at another backed-up row, and the table that row is in. Restore gives every
+ * row a fresh id and rewrites these, because ids are unique across all accounts: a backup taken
+ * from an account that still exists (or restored twice) would otherwise collide with its own rows.
+ */
+const REFERENCES: Partial<Record<(typeof BACKUP_TABLES)[number], Record<string, string>>> = {
+  category: { groupId: 'categoryGroup' },
+  obligation: { categoryId: 'category', groupId: 'obligationGroup' },
+  transaction: { categoryId: 'category' },
+  bill: { obligationId: 'obligation', transactionId: 'transaction' },
+  loanRateChange: { obligationId: 'obligation' },
+  loanExtraPayment: { obligationId: 'obligation' },
+  goalContribution: { goalId: 'savingsGoal' },
+  merchantRule: { categoryId: 'category' },
+  ideaExclusion: { categoryId: 'category' },
+};
 
 type Row = Record<string, unknown>;
 
@@ -94,8 +112,11 @@ export class BackupService {
             categoriesSeededAt: new Date(),
           },
         });
+        const newIds = new Map<string, string>();
         for (const name of BACKUP_TABLES) {
-          const data = (backup.tables[name] ?? []).map((row) => ({ ...decodeRow(row), userId }));
+          const data = (backup.tables[name] ?? []).map((row) =>
+            renumber(name, { ...decodeRow(row), userId }, newIds),
+          );
           if (data.length === 0) continue;
           await this.delegate(tx, name).createMany({ data });
           rows += data.length;
@@ -114,6 +135,23 @@ export class BackupService {
   private delegate(client: unknown, name: string): Delegate {
     return (client as Record<string, Delegate>)[name] as Delegate;
   }
+}
+
+function renumber(table: string, row: Row, newIds: Map<string, string>): Row {
+  const out: Row = { ...row };
+  for (const [column, parent] of Object.entries(
+    REFERENCES[table as keyof typeof REFERENCES] ?? {},
+  )) {
+    const old = out[column];
+    // A reference to a row that is not in the file stays as it is and fails the database check.
+    if (typeof old === 'string') out[column] = newIds.get(`${parent}:${old}`) ?? old;
+  }
+  if (typeof row.id === 'string') {
+    const fresh = randomUUID();
+    newIds.set(`${table}:${row.id}`, fresh);
+    out.id = fresh;
+  }
+  return out;
 }
 
 function encodeRow(row: Row): Row {
