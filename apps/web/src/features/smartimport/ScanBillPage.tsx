@@ -1,4 +1,9 @@
-import type { CommitImportResponse } from '@pennypeak/shared';
+import {
+  type AiStatusResponse,
+  type CommitImportResponse,
+  maskLongNumbers,
+  type ReadBillResponse,
+} from '@pennypeak/shared';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { UndoToast, useUndoable } from '../../components/useUndoable';
@@ -7,6 +12,7 @@ import { useT } from '../../i18n/translate';
 import { formatMoney } from '../../money';
 import { useAuth } from '../auth/AuthContext';
 import { parseMinor } from '../spending/amount';
+import { anyUnsure, readBillAiChoice, unsureOf, writeBillAiChoice, type Unsure } from './billAi';
 import { readInvoiceText } from './invoiceText';
 import { readPdf } from './readPdf';
 import { readPhoto } from './readPhoto';
@@ -15,6 +21,17 @@ import { CategorySelect } from './CategorySelect';
 import { LiveCamera, liveCameraSupported } from './LiveCamera';
 import { merchantKey } from './merchant';
 import { useSmartData } from './useSmartData';
+
+/** Who filled a field: amber still to answer, blue the AI's suggestion, green the person's own. */
+type Mark = 'empty' | 'suggested' | 'set' | undefined;
+type Marks = { merchant: Mark; amount: Mark; day: Mark };
+const NO_MARKS: Marks = { merchant: undefined, amount: undefined, day: undefined };
+type Ai = {
+  phase: 'idle' | 'consent' | 'asking' | 'done' | 'limit' | 'failed';
+  /** Checks left today, once the AI has answered. */
+  left: number | null;
+};
+const AI_IDLE: Ai = { phase: 'idle', left: null };
 
 type Step = { name: 'pick' } | { name: 'reading' } | { name: 'review'; readFailed: boolean };
 
@@ -29,7 +46,7 @@ const primary =
  * so it can be taken back, and the camera stays open for the next bill.
  */
 export function ScanBillPage() {
-  const { authedSend } = useAuth();
+  const { authedGet, authedSend } = useAuth();
   const { t } = useT();
   const navigate = useNavigate();
   const undoable = useUndoable();
@@ -59,6 +76,12 @@ export function ScanBillPage() {
   const [progress, setProgress] = useState(0);
   /** Everything the reader found on the bill, kept so the category can be guessed from its items. */
   const [scanText, setScanText] = useState('');
+  // Help from the AI for fields the reader could not find (opt-in, a few checks a day).
+  const [marks, setMarks] = useState<Marks>(NO_MARKS);
+  const marksRef = useRef<Marks>(NO_MARKS);
+  const [ai, setAi] = useState<Ai>(AI_IDLE);
+  const waiting = useRef<{ text: string; unsure: Unsure } | null>(null);
+  const scanId = useRef(0);
   const previewRef = useRef<string | null>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
@@ -102,6 +125,10 @@ export function ScanBillPage() {
     }
     setInvoice(null);
     setEditing(false);
+    changeMarks(NO_MARKS);
+    setAi(AI_IDLE);
+    scanId.current += 1;
+    const thisScan = scanId.current;
     setProgress(0.02);
     setStep({ name: 'reading' });
     try {
@@ -114,9 +141,94 @@ export function ScanBillPage() {
       setDay(bill.date && bill.date <= localDay() ? bill.date : localDay());
       setInvoice(bill.isInvoice ? { reference: bill.reference, dueDate: bill.dueDate } : null);
       setStep({ name: 'review', readFailed: bill.amount === null });
+      const unsure = unsureOf(bill, localDay());
+      if (anyUnsure(unsure)) {
+        changeMarks({
+          merchant: unsure.merchant ? 'empty' : undefined,
+          amount: unsure.amount ? 'empty' : undefined,
+          day: unsure.day ? 'empty' : undefined,
+        });
+        void helpWithUnclear(text, unsure, thisScan);
+      }
     } catch {
       setStep({ name: 'review', readFailed: true });
     }
+  }
+
+  function changeMarks(next: Marks) {
+    marksRef.current = next;
+    setMarks(next);
+  }
+
+  /** The person typed in a field: whoever filled it before, it is now their own answer. */
+  function touch(field: keyof Marks) {
+    if (marksRef.current[field]) changeMarks({ ...marksRef.current, [field]: 'set' });
+  }
+
+  /** When the AI may look at an unclear receipt: only with the person's say-so, and only if offered. */
+  async function helpWithUnclear(text: string, unsure: Unsure, forScan: number) {
+    const choice = readBillAiChoice();
+    if (choice === 'off') return;
+    try {
+      const status = await authedGet<AiStatusResponse>('/smart-import/ai-status');
+      if (!status.available || forScan !== scanId.current) return;
+    } catch {
+      return;
+    }
+    if (choice === null) {
+      waiting.current = { text, unsure };
+      setAi({ phase: 'consent', left: null });
+      return;
+    }
+    await askAi(text, unsure, forScan);
+  }
+
+  async function askAi(text: string, unsure: Unsure, forScan: number) {
+    setAi({ phase: 'asking', left: null });
+    let reply: ReadBillResponse;
+    try {
+      reply = await authedSend<ReadBillResponse>('POST', '/smart-import/bill', {
+        text: maskLongNumbers(text),
+        day: localDay(),
+      });
+    } catch {
+      if (forScan === scanId.current) setAi({ phase: 'failed', left: null });
+      return;
+    }
+    if (forScan !== scanId.current) return;
+    if (reply.limitReached) {
+      setAi({ phase: 'limit', left: 0 });
+      return;
+    }
+    const guess = reply.guess;
+    if (reply.failed || !guess) {
+      setAi({ phase: 'failed', left: reply.left });
+      return;
+    }
+    // Only fields still waiting for an answer are filled; anything the person already typed stays.
+    const next = { ...marksRef.current };
+    if (unsure.merchant && guess.merchant && next.merchant === 'empty') {
+      setMerchant(guess.merchant);
+      next.merchant = 'suggested';
+    }
+    if (unsure.amount && guess.total !== null && next.amount === 'empty') {
+      setAmount(String(guess.total).replace('.', ','));
+      next.amount = 'suggested';
+    }
+    if (unsure.day && guess.date && guess.date <= localDay() && next.day === 'empty') {
+      setDay(guess.date);
+      next.day = 'suggested';
+    }
+    changeMarks(next);
+    setAi({ phase: 'done', left: reply.left });
+  }
+
+  function answerConsent(on: boolean) {
+    writeBillAiChoice(on ? 'on' : 'off');
+    const pending = waiting.current;
+    waiting.current = null;
+    if (on && pending) void askAi(pending.text, pending.unsure, scanId.current);
+    else setAi(AI_IDLE);
   }
 
   /** Queues the expense; it is sent after a few seconds unless the person takes it back. */
@@ -192,6 +304,10 @@ export function ScanBillPage() {
     setAmount('');
     setPicked(null);
     setEditing(false);
+    changeMarks(NO_MARKS);
+    setAi(AI_IDLE);
+    waiting.current = null;
+    scanId.current += 1;
     setStep({ name: 'pick' });
   }
 
@@ -203,7 +319,9 @@ export function ScanBillPage() {
     merchant.trim() !== '' &&
     minor !== null &&
     minor >= 1 &&
-    remembered;
+    remembered &&
+    marks.merchant !== 'suggested' &&
+    marks.amount !== 'suggested';
   const liveCamera = liveCameraSupported() && !cameraFailed;
   const bar = 'absolute inset-x-0 top-0 flex h-16 items-center justify-between px-2';
   const barButton = 'flex min-h-12 min-w-12 items-center justify-center rounded-xl px-3 text-white';
@@ -441,6 +559,23 @@ export function ScanBillPage() {
                 </div>
               )}
               <div className="flex min-h-10 items-center justify-between border-t border-gray-200">
+                <dt className="text-gray-600">{t('scan.date')}</dt>
+                <dd className="font-medium">
+                  {ai.phase === 'asking' && marks.day === 'empty' ? (
+                    <span role="status" className="text-gray-600">
+                      {t('scan.ai.checkingShort')}
+                    </span>
+                  ) : (
+                    <>
+                      {day}
+                      {marks.day === 'suggested' && (
+                        <span className="ml-2 text-xs text-sky-700">{t('scan.ai.tag')}</span>
+                      )}
+                    </>
+                  )}
+                </dd>
+              </div>
+              <div className="flex min-h-10 items-center justify-between border-t border-gray-200">
                 <dt className="text-gray-600">{t('scan.category')}</dt>
                 <dd className="font-medium">
                   {remembered
@@ -452,7 +587,8 @@ export function ScanBillPage() {
             <button
               type="button"
               onClick={() => queueSave()}
-              className="mt-3 min-h-[52px] w-full rounded-2xl bg-emerald-700 font-semibold text-white"
+              disabled={ai.phase === 'asking'}
+              className="mt-3 min-h-[52px] w-full rounded-2xl bg-emerald-700 font-semibold text-white disabled:opacity-60"
             >
               {t('scan.saveOne')}
             </button>
@@ -477,6 +613,7 @@ export function ScanBillPage() {
               {t('scan.readFailed')}
             </p>
           )}
+          <AiNote ai={ai} t={t} />
           {fileName && (
             <p className="mb-4 truncate rounded-xl bg-gray-100 p-3 text-sm text-gray-800">
               {t('scan.fileName', { name: fileName })}
@@ -507,9 +644,13 @@ export function ScanBillPage() {
           <input
             id="scan-merchant"
             className={input}
+            data-tone={marks.merchant}
             value={merchant}
             maxLength={60}
-            onChange={(e) => setMerchant(e.target.value)}
+            onChange={(e) => {
+              setMerchant(e.target.value);
+              touch('merchant');
+            }}
           />
 
           <div className="mt-3 grid grid-cols-3 gap-2">
@@ -521,8 +662,12 @@ export function ScanBillPage() {
                 id="scan-amount"
                 inputMode="decimal"
                 className={input}
+                data-tone={marks.amount}
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onChange={(e) => {
+                  setAmount(e.target.value);
+                  touch('amount');
+                }}
               />
             </div>
           </div>
@@ -535,9 +680,16 @@ export function ScanBillPage() {
             type="date"
             max={localDay()}
             className={input}
+            data-tone={marks.day}
             value={day}
-            onChange={(e) => setDay(e.target.value)}
+            onChange={(e) => {
+              setDay(e.target.value);
+              touch('day');
+            }}
           />
+          {marks.day === 'suggested' && (
+            <p className="mt-1 text-xs text-sky-700">{t('scan.ai.suggested')}</p>
+          )}
 
           <label htmlFor="scan-category" className="mt-3 block text-sm font-medium text-gray-700">
             {key ? t('scan.question', { merchant: merchant.trim() }) : t('scan.questionPlain')}
@@ -593,7 +745,60 @@ export function ScanBillPage() {
         </form>
       )}
 
+      {ai.phase === 'consent' && (
+        <div
+          role="dialog"
+          aria-label={t('scan.ai.sheetTitle')}
+          className="fixed inset-x-0 bottom-0 z-50 mx-auto max-w-md rounded-t-3xl border-t border-gray-200 bg-white p-5 pb-[max(20px,env(safe-area-inset-bottom))] shadow-2xl"
+        >
+          <h2 className="font-display text-lg font-semibold">{t('scan.ai.sheetTitle')}</h2>
+          <p className="mt-2 text-sm text-gray-700">{t('scan.ai.sheetBody')}</p>
+          <div className="mt-4 flex gap-2">
+            <button type="button" className={primary} onClick={() => answerConsent(true)}>
+              {t('scan.ai.turnOn')}
+            </button>
+            <button
+              type="button"
+              className="min-h-11 rounded-xl border border-gray-300 bg-white px-4 text-sm"
+              onClick={() => answerConsent(false)}
+            >
+              {t('scan.ai.notNow')}
+            </button>
+          </div>
+          <p className="mt-3 text-xs text-gray-600">{t('scan.ai.settingsNote')}</p>
+        </div>
+      )}
+
       {undoable.hiddenId !== null && <UndoToast message={lastSaved} onUndo={takeBack} />}
     </section>
   );
+}
+
+/** One quiet line about the AI's help: checking, how many checks are left, or why it did not help. */
+function AiNote({ ai, t }: { ai: Ai; t: ReturnType<typeof useT>['t'] }) {
+  if (ai.phase === 'asking') {
+    return (
+      <p role="status" className="mb-3 flex items-center gap-2 text-sm text-gray-700">
+        <span
+          aria-hidden="true"
+          className="inline-block size-3.5 animate-spin rounded-full border-2 border-gray-300 border-t-amber-500"
+        />
+        {t('scan.ai.checking')}
+      </p>
+    );
+  }
+  if (ai.phase === 'done' && ai.left !== null) {
+    return <p className="mb-3 text-xs text-gray-600">{t('scan.ai.left', { n: ai.left })}</p>;
+  }
+  if (ai.phase === 'limit') {
+    return (
+      <p role="status" className="mb-3 rounded-xl bg-gray-100 p-3 text-xs text-gray-700">
+        {t('scan.ai.limit')}
+      </p>
+    );
+  }
+  if (ai.phase === 'failed') {
+    return <p className="mb-3 text-xs text-gray-600">{t('scan.ai.failed')}</p>;
+  }
+  return null;
 }

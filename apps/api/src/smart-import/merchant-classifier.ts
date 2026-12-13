@@ -1,4 +1,4 @@
-import type { DetectLayoutData, LayoutGuess } from '@pennypeak/shared';
+import type { BillGuess, DetectLayoutData, LayoutGuess } from '@pennypeak/shared';
 
 /** A category the model may choose, shown to it as "group / name". */
 export interface ClassifierCategory {
@@ -16,6 +16,8 @@ export interface MerchantClassifier {
   classify(names: string[], categories: ClassifierCategory[]): Promise<Map<string, number>>;
   /** Which column is the date, the shop, the money out and in; null when it cannot tell. */
   detectLayout(columns: DetectLayoutData['columns']): Promise<LayoutGuess | null>;
+  /** Reads the shop, total and date from a receipt's text; null when none could be found. */
+  readBill(text: string): Promise<BillGuess | null>;
 }
 
 export const MERCHANT_CLASSIFIER = Symbol('MERCHANT_CLASSIFIER');
@@ -27,6 +29,9 @@ export class DisabledMerchantClassifier implements MerchantClassifier {
     return Promise.resolve(new Map());
   }
   detectLayout(): Promise<LayoutGuess | null> {
+    return Promise.resolve(null);
+  }
+  readBill(): Promise<BillGuess | null> {
     return Promise.resolve(null);
   }
 }

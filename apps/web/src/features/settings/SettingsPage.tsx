@@ -10,6 +10,7 @@ import { type ThemePreference, useThemePreference } from '../../theme';
 import { useAuth } from '../auth/AuthContext';
 import { CoachIdeasSettings } from './CoachIdeasSettings';
 import { CoachNotifications } from './CoachNotifications';
+import { BillAiSetting } from './BillAiSetting';
 import { DownloadData } from './DownloadData';
 import { DeleteAccount } from './DeleteAccount';
 
@@ -165,6 +166,8 @@ export function SettingsPage() {
       <CoachIdeasSettings />
 
       <CoachNotifications />
+
+      <BillAiSetting />
 
       <DownloadData />
 

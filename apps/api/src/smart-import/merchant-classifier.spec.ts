@@ -3,9 +3,11 @@ import {
   AnthropicMerchantClassifier,
   classifierFromEnv,
   parseAnswer,
+  parseBill,
   parseLayout,
 } from './anthropic-merchant-classifier.js';
 import { DisabledMerchantClassifier, type MerchantClassifier } from './merchant-classifier.js';
+import { FakeClock } from '../testing/fakes.js';
 import { SmartImportService } from './smart-import.service.js';
 
 describe('parseAnswer', () => {
@@ -93,6 +95,7 @@ describe('SmartImportService.classify', () => {
       available: true,
       classify: async () => new Map([['BP', 1]]),
       detectLayout: async () => null,
+      readBill: async () => null,
     };
     expect(await make(classifier).classify('u', ['BP', 'BP', 'Unknown'])).toEqual({
       available: true,
@@ -110,6 +113,7 @@ describe('SmartImportService.classify', () => {
         return new Map([['OWN TRANSFER', categories.length - 1]]);
       },
       detectLayout: async () => null,
+      readBill: async () => null,
     };
     const reply = await make(classifier).classify('u', ['OWN TRANSFER']);
     expect(seen[0]).toHaveLength(3);
@@ -123,6 +127,7 @@ describe('SmartImportService.classify', () => {
         throw new Error('down');
       },
       detectLayout: async () => null,
+      readBill: async () => null,
     };
     expect(await make(classifier).classify('u', ['BP'])).toEqual({
       available: true,
@@ -212,5 +217,92 @@ describe('detectLayout', () => {
       ),
     ) as { messages: { content: string }[] };
     expect(body.messages[0]!.content).toContain('3: "Датум"');
+  });
+});
+
+describe('parseBill', () => {
+  it('reads a receipt reply and keeps only values that look right', () => {
+    expect(parseBill('{"merchant":" Vero ","total":1240.5,"date":"2026-12-11"}')).toEqual({
+      merchant: 'Vero',
+      total: 1240.5,
+      date: '2026-12-11',
+    });
+    expect(parseBill('{"merchant":null,"total":-3,"date":"2026-02-31"}')).toBeNull();
+    expect(parseBill('{"merchant":"A","total":"12","date":"11.12.2026"}')).toEqual({
+      merchant: 'A',
+      total: null,
+      date: null,
+    });
+    expect(parseBill('no json')).toBeNull();
+  });
+});
+
+describe('SmartImportService.readBill', () => {
+  const clock = new FakeClock(); // 2026-11-08
+  const setup = (readBill: MerchantClassifier['readBill']) => {
+    const counts = new Map<string, number>();
+    const prisma = {
+      aiUsage: {
+        findUnique: vi.fn(async ({ where }: { where: { userId_day_kind: { day: string } } }) => {
+          const n = counts.get(where.userId_day_kind.day);
+          return n === undefined ? null : { count: n };
+        }),
+        upsert: vi.fn(async ({ where }: { where: { userId_day_kind: { day: string } } }) => {
+          const day = where.userId_day_kind.day;
+          counts.set(day, (counts.get(day) ?? 0) + 1);
+        }),
+      },
+    };
+    const classifier: MerchantClassifier = {
+      available: true,
+      classify: async () => new Map(),
+      detectLayout: async () => null,
+      readBill,
+    };
+    return { service: new SmartImportService(prisma as never, clock, classifier), prisma, counts };
+  };
+  const input = { text: 'VERO 11.12.2026 VKUPNO 1.240,00', day: '2026-11-08' };
+  const found = { merchant: 'Vero', total: 1240, date: '2026-11-08' };
+
+  it('is off without a provider', async () => {
+    const service = new SmartImportService({} as never, clock, new DisabledMerchantClassifier());
+    expect(await service.readBill('u', input)).toMatchObject({ available: false, guess: null });
+  });
+
+  it('counts a found answer and stops at three a day', async () => {
+    const { service } = setup(async () => found);
+    const first = await service.readBill('u', input);
+    expect(first).toMatchObject({ guess: found, left: 2, limit: 3, limitReached: false });
+    await service.readBill('u', input);
+    expect((await service.readBill('u', input)).left).toBe(0);
+    const fourth = await service.readBill('u', input);
+    expect(fourth).toMatchObject({ limitReached: true, left: 0, guess: null });
+  });
+
+  it('does not count a failure or an empty answer', async () => {
+    const failing = setup(async () => {
+      throw new Error('down');
+    });
+    expect(await failing.service.readBill('u', input)).toMatchObject({ failed: true, left: 3 });
+    expect(failing.counts.size).toBe(0);
+    const empty = setup(async () => null);
+    expect(await empty.service.readBill('u', input)).toMatchObject({
+      failed: false,
+      left: 3,
+      guess: null,
+    });
+    expect(empty.counts.size).toBe(0);
+  });
+
+  it('hides long numbers, drops a date in the future and rejects a far-off day', async () => {
+    const seen: string[] = [];
+    const { service } = setup(async (text) => {
+      seen.push(text);
+      return { merchant: 'Vero', total: 5, date: '2026-12-30' };
+    });
+    const reply = await service.readBill('u', { ...input, text: 'ID 1234567890123 total 5,00' });
+    expect(seen[0]).toBe('ID ############# total 5,00');
+    expect(reply.guess?.date).toBeNull();
+    await expect(service.readBill('u', { ...input, day: '2026-11-20' })).rejects.toThrow();
   });
 });

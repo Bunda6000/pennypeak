@@ -1,5 +1,9 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
+  BILL_AI_DAILY_LIMIT,
+  maskLongNumbers,
+  type ReadBillData,
+  type ReadBillResponse,
   type AiStatusResponse,
   type ClassifyNamesResponse,
   type CommitImportData,
@@ -143,6 +147,86 @@ export class SmartImportService {
         `AI suggestions failed: ${error instanceof Error ? error.message : 'unknown'}`,
       );
       return { available: true, failed: true, suggestions: [] };
+    }
+  }
+
+  /**
+   * Asks the model to read the shop, total and date from an unclear receipt's text. The person
+   * gets BILL_AI_DAILY_LIMIT of these a day, counted on their own calendar day; a failed or empty
+   * answer does not use one up. Long numbers are hidden again here in case the app missed any.
+   */
+  async readBill(userId: string, input: ReadBillData): Promise<ReadBillResponse> {
+    const limit = BILL_AI_DAILY_LIMIT;
+    if (!this.classifier.available) {
+      return {
+        available: false,
+        failed: false,
+        limitReached: false,
+        left: limit,
+        limit,
+        guess: null,
+      };
+    }
+    const now = this.clock.now();
+    const earliest = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const latest = latestDay(now);
+    if (input.day < earliest || input.day > latest) {
+      throw new ApiException(
+        HttpStatus.BAD_REQUEST,
+        ErrorCode.ValidationFailed,
+        'Some fields are invalid.',
+        {
+          day: 'Use your own calendar day',
+        },
+      );
+    }
+    const where = { userId_day_kind: { userId, day: input.day, kind: 'bill' } };
+    const used = (await this.prisma.aiUsage.findUnique({ where }))?.count ?? 0;
+    if (used >= limit) {
+      return { available: true, failed: false, limitReached: true, left: 0, limit, guess: null };
+    }
+    try {
+      const read = await this.classifier.readBill(maskLongNumbers(input.text));
+      // A date after the person's own today cannot be a purchase date.
+      const guess = read && { ...read, date: read.date && read.date > latest ? null : read.date };
+      const found = guess !== null && (guess.merchant || guess.total !== null || guess.date);
+      if (!found) {
+        this.logger.log('AI bill: nothing found');
+        return {
+          available: true,
+          failed: false,
+          limitReached: false,
+          left: limit - used,
+          limit,
+          guess: null,
+        };
+      }
+      await this.prisma.aiUsage.upsert({
+        where,
+        create: { userId, day: input.day, kind: 'bill', count: 1 },
+        update: { count: { increment: 1 } },
+      });
+      this.logger.log(
+        `AI bill: found ${[guess.merchant && 'shop', guess.total !== null && 'total', guess.date && 'date'].filter(Boolean).join(', ')}; ${used + 1} of ${limit} used`,
+      );
+      return {
+        available: true,
+        failed: false,
+        limitReached: false,
+        left: limit - used - 1,
+        limit,
+        guess,
+      };
+    } catch (error) {
+      this.logger.warn(`AI bill failed: ${error instanceof Error ? error.message : 'unknown'}`);
+      return {
+        available: true,
+        failed: true,
+        limitReached: false,
+        left: limit - used,
+        limit,
+        guess: null,
+      };
     }
   }
 

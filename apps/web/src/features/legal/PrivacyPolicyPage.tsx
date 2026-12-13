@@ -116,7 +116,11 @@ export function PrivacyPolicyPage() {
       <p>
         We do not sell your data, do not use it for advertising and do not use it to build profiles
         for anyone else. The coach&rsquo;s answers and the forecasts are calculated by PennyPeak
-        itself from your own numbers; your data is not sent to any AI service.
+        itself from your own numbers. Only two optional features use an AI service, and only after
+        you turn them on: suggesting a category for shop names when you import a bank statement
+        (only the shop names are sent, never amounts, dates or who you are), and reading an unclear
+        receipt (only the receipt text is sent, with long numbers hidden; the photo is never sent).
+        You always check the answer before anything is saved.
       </p>
       <p>
         If you live in the European Union, the United Kingdom or a country with similar law, we
@@ -146,6 +150,11 @@ export function PrivacyPolicyPage() {
           <strong>Google Fonts</strong> (Google LLC) supplies the app&rsquo;s fonts. Your browser
           downloads them from Google, which receives your IP address and browser details when it
           does.
+        </li>
+        <li>
+          <strong>Anthropic</strong>, which provides the AI service for the two optional features
+          above. It receives only the text described there, and only when you have turned the
+          feature on.
         </li>
         <li>
           <strong>jsDelivr</strong> supplies the text recognition engine for scanning bills. Your

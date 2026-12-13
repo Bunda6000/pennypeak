@@ -27,6 +27,7 @@ model User {
   /// Set once when the default categories were created; never seeded again after that.
   categoriesSeededAt DateTime? @map("categories_seeded_at")
 
+  aiUsage             AiUsage[]
   refreshTokens       RefreshToken[]
   passwordResetTokens PasswordResetToken[]
   categoryGroups      CategoryGroup[]
@@ -598,4 +599,18 @@ model IdeaDismissal {
 
   @@id([userId, ideaId])
   @@map("idea_dismissals")
+}
+
+/// How many times the AI helped with an unclear receipt for a person on a calendar day.
+model AiUsage {
+  userId String @map("user_id") @db.Uuid
+  /// The person's own day, "YYYY-MM-DD".
+  day    String
+  kind   String
+  count  Int    @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day, kind])
+  @@map("ai_usage")
 }

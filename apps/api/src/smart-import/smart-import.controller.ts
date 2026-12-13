@@ -11,6 +11,9 @@ import {
   type CommitImportResponse,
   commitImportSchema,
   type MerchantRulesResponse,
+  type ReadBillData,
+  type ReadBillResponse,
+  readBillSchema,
 } from '@pennypeak/shared';
 import { type AuthenticatedUser, CurrentUser } from '../auth/current-user.decorator.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
@@ -37,6 +40,14 @@ export class SmartImportController {
     @Body(new ZodValidationPipe<ClassifyNamesData>(classifyNamesSchema)) body: ClassifyNamesData,
   ): Promise<ClassifyNamesResponse> {
     return this.smartImport.classify(user.id, body.names);
+  }
+
+  @Post('bill')
+  readBill(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe<ReadBillData>(readBillSchema)) body: ReadBillData,
+  ): Promise<ReadBillResponse> {
+    return this.smartImport.readBill(user.id, body);
   }
 
   @Post('layout')

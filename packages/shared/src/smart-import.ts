@@ -137,3 +137,39 @@ export interface DetectLayoutResponse {
   failed: boolean;
   layout: LayoutGuess | null;
 }
+
+/** Unclear receipts the AI may be asked about, per person per day (a plan setting later). */
+export const BILL_AI_DAILY_LIMIT = 3;
+export const MAX_BILL_TEXT = 4000;
+
+/** Long digit runs (card, account and ID numbers) are hidden before any receipt text leaves. */
+export function maskLongNumbers(text: string): string {
+  return text.replace(/\d{6,}/g, (run) => '#'.repeat(run.length));
+}
+
+export const readBillSchema = z.object({
+  text: z.string().trim().min(8).max(MAX_BILL_TEXT),
+  /** The person's own calendar day, which decides when the daily count starts over. */
+  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+export type ReadBillData = z.infer<typeof readBillSchema>;
+
+export interface BillGuess {
+  merchant: string | null;
+  /** The total in whole units with a dot for decimals, such as 1240.5. */
+  total: number | null;
+  /** "YYYY-MM-DD" */
+  date: string | null;
+}
+
+export interface ReadBillResponse {
+  available: boolean;
+  /** True when the provider could not be reached or answered badly; it did not use up a check. */
+  failed: boolean;
+  /** True when today's checks are already used; nothing was sent. */
+  limitReached: boolean;
+  /** Checks left today after this one. */
+  left: number;
+  limit: number;
+  guess: BillGuess | null;
+}
