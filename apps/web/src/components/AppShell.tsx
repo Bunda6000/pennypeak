@@ -80,7 +80,8 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
  * a fixed side menu, so every screen is one click away and the content gets the rest of the width.
  */
 export function AppShell({ children }: { children: ReactNode }) {
-  const { state, logout, authedSend } = useAuth();
+  const { state, logout, authedSend, mode } = useAuth();
+  const onDevice = mode === 'device';
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const [customising, setCustomising] = useState(false);
@@ -217,7 +218,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Logo size={28} />
           <span className="font-display text-base font-bold tracking-tight">PennyPeak</span>
         </span>
-        {feedbackLink}
+        {!onDevice && feedbackLink}
       </header>
 
       {open && (
@@ -236,7 +237,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <span className="font-display text-[21px] font-bold tracking-tight">PennyPeak</span>
         </p>
         {/* Phones show the button in the top bar; here it sits under the name. */}
-        <div className="hidden px-2 lg:mt-4 lg:block">{feedbackLink}</div>
+        {!onDevice && <div className="hidden px-2 lg:mt-4 lg:block">{feedbackLink}</div>}
         <nav aria-label={t('nav.main')} className="mt-1 flex flex-col gap-1 lg:mt-6">
           {customising ? (
             <>
@@ -286,15 +287,18 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
         <div className="mt-4 flex flex-col gap-3 border-t pt-4 lg:mt-auto">
-          <p className="truncate px-3 text-xs text-gray-600">{name}</p>
+          {!onDevice && <p className="truncate px-3 text-xs text-gray-600">{name}</p>}
           <div className="flex items-center justify-between gap-2 px-3">
-            <button
-              type="button"
-              onClick={() => void logout()}
-              className="rounded-xl border border-gray-300 bg-white px-3 py-1.5 text-sm hover:bg-gray-50"
-            >
-              {t('common.logOut')}
-            </button>
+            {/* A device has no account to log out of; Settings can erase or move the data. */}
+            {!onDevice && (
+              <button
+                type="button"
+                onClick={() => void logout()}
+                className="rounded-xl border border-gray-300 bg-white px-3 py-1.5 text-sm hover:bg-gray-50"
+              >
+                {t('common.logOut')}
+              </button>
+            )}
             <LanguageSwitch />
           </div>
         </div>

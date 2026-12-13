@@ -4,6 +4,7 @@ import { AppShell } from '../../components/AppShell';
 import { SplashScreen } from '../../components/SplashScreen';
 import { DailyQuote } from '../quotes/DailyQuote';
 import { setCurrency } from '../../money';
+import { DeviceProblem } from './DeviceProblem';
 import { useAuth } from './AuthContext';
 
 /**
@@ -18,6 +19,9 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     return <SplashScreen />;
   }
   // Remember where the user was, so logging in again (e.g. after the session expired) returns there.
+  if (state.status === 'anonymous' && state.deviceFailed !== undefined) {
+    return <DeviceProblem detail={state.deviceFailed} />;
+  }
   if (state.status === 'anonymous') {
     // Someone who simply opens the app without an account meets the welcome screen first; a session
     // that ended, or a deep link, goes straight to the login form.

@@ -34,6 +34,19 @@ export function PrivacyPolicyPage() {
 
       <H2 id="collect">What we collect</H2>
       <p>
+        <strong>Where your data lives.</strong> You choose when you start. In the PennyPeak cloud,
+        everything below is stored on our server under your account. On this device, PennyPeak keeps
+        your financial information in a private database inside your browser on that phone or
+        computer and sends none of it to us: there is no account, no email address and no password,
+        and we cannot see, recover or delete that data. If you clear your browser data or lose the
+        device, it is gone unless you saved a backup file from Settings. The backup file holds all
+        your data unencrypted, so keep it somewhere safe. You can move your data between the two
+        places in Settings at any time. Moving to the cloud sends a copy to our server; moving to
+        the device copies it down and can delete the cloud account. The features that need our
+        server (reading bill emails, AI help, coach notifications, feedback and password reset) are
+        not available when your data stays on the device.
+      </p>
+      <p>
         <strong>Your account.</strong> Your email address and password when you sign up, and an
         optional display name. We never store your password itself, only a one-way scrambled form of
         it (an Argon2id hash) that cannot be turned back into the password. We also store the

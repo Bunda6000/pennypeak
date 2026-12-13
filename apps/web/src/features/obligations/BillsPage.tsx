@@ -52,7 +52,7 @@ const EMPTY: Record<BillStatus, MessageKey> = {
  * should exist, so a month you skipped still shows its unpaid bills as overdue), then shows a tab.
  */
 export function BillsPage() {
-  const { authedGet, authedSend } = useAuth();
+  const { authedGet, authedSend, mode } = useAuth();
   const { t, language } = useT();
   const today = localDay();
   const [params, setParams] = useSearchParams();
@@ -211,7 +211,7 @@ export function BillsPage() {
         <AddMenu />
       </div>
 
-      {!listed && <InboxBanner />}
+      {!listed && mode !== 'device' && <InboxBanner />}
 
       {!listed && (
         <div className="mt-4 flex items-center justify-between rounded-2xl border border-gray-200 bg-white px-2 py-1 shadow-sm">

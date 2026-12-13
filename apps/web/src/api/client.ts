@@ -1,4 +1,6 @@
 import type { ApiErrorBody } from '@pennypeak/shared';
+import { deviceRequest } from '../device/deviceClient';
+import { getStorageMode } from '../device/storageMode';
 
 // Same-origin by default: Vercel (production) and the Vite dev server (local) forward /api to the API.
 const BASE_URL = import.meta.env.VITE_API_URL ?? '/api/v1';
@@ -27,7 +29,22 @@ const UPLOAD_TIMEOUT_MS = 90_000;
 
 export type ApiMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 
+/**
+ * Every screen asks through here. On a device the question is answered by the on-device API
+ * (docs/adr/060-storage-modes.md); otherwise it goes to the server. Same paths, same answers.
+ */
 async function request<T>(method: ApiMethod, path: string, options: RequestOptions): Promise<T> {
+  if (getStorageMode() === 'device') {
+    return deviceRequest<T>(method, path, options.body);
+  }
+  return cloudRequest<T>(method, path, options);
+}
+
+async function cloudRequest<T>(
+  method: ApiMethod,
+  path: string,
+  options: RequestOptions,
+): Promise<T> {
   const headers: Record<string, string> = {};
   const isForm = options.body instanceof FormData;
   // A form (file upload) sets its own Content-Type with the multipart boundary.
@@ -94,4 +111,20 @@ export function apiSend<T>(
 
 export function apiPost<T>(path: string, body: unknown = {}, token?: string): Promise<T> {
   return apiSend<T>('POST', path, body, token);
+}
+
+/**
+ * Always the PennyPeak server, whatever this device is set to. Moving data between a device and
+ * the cloud needs to talk to the cloud while the app is still in device mode.
+ */
+export function cloudApi<T>(
+  method: ApiMethod,
+  path: string,
+  body?: unknown,
+  token?: string,
+): Promise<T> {
+  return cloudRequest<T>(method, path, {
+    ...(body !== undefined ? { body } : {}),
+    ...(token ? { token } : {}),
+  });
 }

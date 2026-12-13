@@ -4,6 +4,7 @@ export const fr: Partial<Record<MessageKey, string>> = {
   'home.greet.morning': 'Bonjour, {name}',
   'home.greet.afternoon': 'Bon après-midi, {name}',
   'home.greet.evening': 'Bonsoir, {name}',
+  'home.deviceName': 'ami',
   'home.stands': 'Voici où en est {month}.',
   'home.left': 'Reste à dépenser ce mois-ci',
   'home.leftOver': 'Au-dessus du plan de',
@@ -1137,6 +1138,69 @@ export const fr: Partial<Record<MessageKey, string>> = {
   'fb.thanks': 'Merci ! Votre avis a bien été envoyé.',
   'fb.another': 'Envoyer un autre avis',
   'fb.failed': 'Impossible d’envoyer votre avis. Veuillez réessayer.',
+  'welcome.start': 'Commencer',
+  'store.title': 'Où vos données doivent-elles être stockées ?',
+  'store.intro': 'Vous pourrez changer plus tard dans les Réglages, et vos données vous suivent.',
+  'store.device': 'Sur cet appareil',
+  'store.deviceText':
+    "Privé. Pas de compte ni de mot de passe. Vos chiffres restent sur ce téléphone ou cet ordinateur et n'atteignent jamais nos serveurs.",
+  'store.deviceNote':
+    'Si vous effacez les données du navigateur ou perdez le téléphone, rien ne pourra récupérer vos données : téléchargez donc une sauvegarde de temps en temps.',
+  'store.cloud': 'Dans le cloud PennyPeak',
+  'store.cloudText':
+    "Nécessite un compte. Vos données sont à l'abri si vous changez de téléphone et vous les retrouvez sur chaque appareil.",
+  'store.cloudAction': 'Continuer avec un compte',
+  'store.start': 'Commencer sur cet appareil',
+  'store.starting': 'Préparation…',
+  'store.startFailed':
+    "Ce navigateur n'a pas pu créer de stockage privé sur l'appareil. Vous pouvez utiliser le cloud à la place.",
+  'store.restore': 'Restaurer depuis un fichier de sauvegarde',
+  'store.restoreFailed': "Ce fichier n'est pas une sauvegarde PennyPeak, ou il n'a pas pu être lu.",
+  'reg.orDevice': 'Vous préférez tout garder sur cet appareil ? Commencer sans compte',
+  'store.settingsTitle': 'Où se trouvent vos données',
+  'store.nowDevice':
+    'Vos données sont stockées uniquement sur cet appareil. Pas de compte, pas de serveur.',
+  'store.nowCloud': 'Vos données sont stockées dans le cloud PennyPeak, sous votre compte.',
+  'store.toDevice': 'Déplacer mes données vers cet appareil',
+  'store.toDeviceText':
+    "Copie tout sur cet appareil et passe PennyPeak en stockage privé sur l'appareil.",
+  'store.deleteCloud': 'Supprimer aussi mon compte cloud et ses données',
+  'store.password': 'Votre mot de passe (pour supprimer le compte cloud)',
+  'store.replace':
+    'Cet appareil contient déjà des données PennyPeak. Les remplacer par la copie du cloud.',
+  'store.move': 'Déplacer',
+  'store.moving': 'Déplacement…',
+  'store.moved': 'Terminé. Vos données sont maintenant stockées sur cet appareil.',
+  'store.movedCloudLeft':
+    "Vos données sont maintenant sur cet appareil, mais la copie dans le cloud n'a pas pu être supprimée. Reconnectez-vous plus tard pour la supprimer.",
+  'store.toCloud': 'Déplacer mes données vers le cloud PennyPeak',
+  'store.toCloudText':
+    'Connectez-vous ou créez un compte et vos données y seront copiées, pour vous suivre sur tous vos appareils.',
+  'store.failed': "Impossible de déplacer vos données. Rien n'a été modifié.",
+  'store.backupTitle': 'Fichier de sauvegarde',
+  'store.backupText':
+    "Un seul fichier avec tout PennyPeak. Gardez-le en lieu sûr : quiconque l'a peut lire vos finances.",
+  'store.backupDownload': 'Télécharger une sauvegarde',
+  'move.title': 'Passer au cloud PennyPeak',
+  'move.intro':
+    'Vos données sont copiées dans votre compte cloud. Utilisez un compte qui ne contient pas encore de données.',
+  'move.new': 'Créer un compte',
+  'move.existing': "J'ai un compte",
+  'move.eraseDevice': 'Effacer ensuite la copie sur cet appareil',
+  'move.go': 'Déplacer mes données',
+  'move.accountUsed': 'Ce compte contient déjà des données. Utilisez un compte vide.',
+  'del.deviceTitle': 'Effacer les données de cet appareil',
+  'del.deviceText':
+    "Supprime tout ce que PennyPeak conserve sur cet appareil. Téléchargez d'abord une sauvegarde si vous voulez la garder. Cette action est irréversible.",
+  'del.deviceStart': 'Effacer les données de cet appareil',
+  'del.deviceConfirm': 'Tout effacer',
+  'dev.failedTitle': "Vos données sur cet appareil n'ont pas pu être ouvertes",
+  'dev.failedText':
+    "Cela peut arriver en navigation privée ou quand le navigateur n'a plus d'espace. Vos données n'ont pas été modifiées.",
+  'dev.retry': 'Réessayer',
+  'dev.cloud': 'Utiliser le cloud à la place',
+  'set.deviceSecurity':
+    "Il n'y a pas de mot de passe sur cet appareil : quiconque peut ouvrir ce téléphone ou ce navigateur peut ouvrir PennyPeak.",
 };
 
 export const frCategoryNames: Readonly<Record<string, string>> = {

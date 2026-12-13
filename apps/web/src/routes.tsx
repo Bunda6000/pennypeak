@@ -23,6 +23,8 @@ import { LedgerPage } from './features/obligations/LedgerPage';
 import { AddExpensePage } from './features/spending/AddExpensePage';
 import { ScanBillPage } from './features/smartimport/ScanBillPage';
 import { BankImportPage } from './features/smartimport/BankImportPage';
+import { MoveToCloudPage } from './features/auth/MoveToCloudPage';
+import { StartPage } from './features/welcome/StartPage';
 import { WelcomePage } from './features/welcome/WelcomePage';
 
 const appRoutes: RouteObject[] = [
@@ -79,6 +81,14 @@ const appRoutes: RouteObject[] = [
     element: (
       <RequireAuth>
         <InboxPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/move-to-cloud',
+    element: (
+      <RequireAuth>
+        <MoveToCloudPage />
       </RequireAuth>
     ),
   },
@@ -171,6 +181,7 @@ const appRoutes: RouteObject[] = [
     ),
   },
   { path: '/welcome', element: <WelcomePage /> },
+  { path: '/start', element: <StartPage /> },
   { path: '/login', element: <LoginPage /> },
   { path: '/register', element: <RegisterPage /> },
   { path: '/forgot-password', element: <ForgotPasswordPage /> },

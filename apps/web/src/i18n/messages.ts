@@ -7,6 +7,7 @@ export const en = {
   'home.greet.morning': 'Good morning, {name}',
   'home.greet.afternoon': 'Good afternoon, {name}',
   'home.greet.evening': 'Good evening, {name}',
+  'home.deviceName': 'friend',
   'home.stands': 'Here is where {month} stands.',
   'home.left': 'Left to spend this month',
   'home.leftOver': 'Over the plan by',
@@ -1111,6 +1112,66 @@ export const en = {
   'fb.attach.remove': 'Remove picture {n}',
   'fb.attach.alt': 'Picture {n}',
   'fb.attach.failed': 'That picture could not be read. Please try another one.',
+  'welcome.start': 'Get started',
+  'store.title': 'Where should your data live?',
+  'store.intro': 'You can change this later in Settings, and your data moves with you.',
+  'store.device': 'On this device',
+  'store.deviceText':
+    'Private. No account and no password. Your numbers stay on this phone or computer and never reach our servers.',
+  'store.deviceNote':
+    'If you clear the browser data or lose the phone, nothing can bring your data back, so download a backup now and then.',
+  'store.cloud': 'In the PennyPeak cloud',
+  'store.cloudText':
+    'Needs an account. Your data is safe if you change phone, and you can use it on every device.',
+  'store.cloudAction': 'Continue with an account',
+  'store.start': 'Start on this device',
+  'store.starting': 'Setting up…',
+  'store.startFailed':
+    'This browser could not set up private storage on the device. You can use the cloud instead.',
+  'store.restore': 'Restore from a backup file',
+  'store.restoreFailed': 'That file is not a PennyPeak backup, or it could not be read.',
+  'reg.orDevice': 'Rather keep everything on this device? Start without an account',
+  'store.settingsTitle': 'Where your data lives',
+  'store.nowDevice': 'Your data is stored on this device only. No account, no server.',
+  'store.nowCloud': 'Your data is stored in the PennyPeak cloud, under your account.',
+  'store.toDevice': 'Move my data to this device',
+  'store.toDeviceText':
+    'Copies everything to this device and switches PennyPeak to private, on-device storage.',
+  'store.deleteCloud': 'Also delete my cloud account and its data',
+  'store.password': 'Your password (to delete the cloud account)',
+  'store.replace': 'This device already has PennyPeak data. Replace it with the cloud copy.',
+  'store.move': 'Move',
+  'store.moving': 'Moving…',
+  'store.moved': 'Done. Your data is now stored on this device.',
+  'store.movedCloudLeft':
+    'Your data is now on this device, but the cloud copy could not be deleted. Sign in again later to delete it.',
+  'store.toCloud': 'Move my data to the PennyPeak cloud',
+  'store.toCloudText':
+    'Sign in or create an account and your data is copied there, so it follows you to every device.',
+  'store.failed': 'Could not move your data. Nothing was changed.',
+  'store.backupTitle': 'Backup file',
+  'store.backupText':
+    'One file with everything in PennyPeak. Keep it safe: anyone who has it can read your finances.',
+  'store.backupDownload': 'Download a backup',
+  'move.title': 'Move to the PennyPeak cloud',
+  'move.intro': 'Your data is copied to your cloud account. Use an account that has no data yet.',
+  'move.new': 'Create an account',
+  'move.existing': 'I have an account',
+  'move.eraseDevice': 'Erase the copy on this device afterwards',
+  'move.go': 'Move my data',
+  'move.accountUsed': 'That account already has data. Use an empty account.',
+  'del.deviceTitle': 'Erase the data on this device',
+  'del.deviceText':
+    'Deletes everything PennyPeak keeps on this device. Download a backup first if you want to keep it. This cannot be undone.',
+  'del.deviceStart': 'Erase data on this device',
+  'del.deviceConfirm': 'Erase everything',
+  'dev.failedTitle': 'Your data on this device could not be opened',
+  'dev.failedText':
+    'This can happen in private browsing, or when the browser has no space left. Your data has not been changed.',
+  'dev.retry': 'Try again',
+  'dev.cloud': 'Use the cloud instead',
+  'set.deviceSecurity':
+    'There is no password on this device: anyone who can open this phone or browser can open PennyPeak.',
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -1119,6 +1180,7 @@ export const mk: Partial<Record<MessageKey, string>> = {
   'home.greet.morning': 'Добро утро, {name}',
   'home.greet.afternoon': 'Добар ден, {name}',
   'home.greet.evening': 'Добра вечер, {name}',
+  'home.deviceName': 'пријателе',
   'home.stands': 'Вака стои {month}.',
   'home.left': 'Остануваат за трошење овој месец',
   'home.leftOver': 'Над планот за',
@@ -2231,6 +2293,68 @@ export const mk: Partial<Record<MessageKey, string>> = {
   'fb.attach.remove': 'Отстрани слика {n}',
   'fb.attach.alt': 'Слика {n}',
   'fb.attach.failed': 'Сликата не можеше да се прочита. Обидете се со друга.',
+  'welcome.start': 'Започни',
+  'store.title': 'Каде да се чуваат вашите податоци?',
+  'store.intro': 'Можете да го промените подоцна во Поставки, а податоците ве следат.',
+  'store.device': 'На овој уред',
+  'store.deviceText':
+    'Приватно. Без профил и лозинка. Вашите бројки остануваат на овој телефон или компјутер и никогаш не стигнуваат до нашите сервери.',
+  'store.deviceNote':
+    'Ако ги избришете податоците на прелистувачот или го изгубите телефонот, ништо не може да ги врати податоците, па повремено преземете резервна копија.',
+  'store.cloud': 'Во облакот на PennyPeak',
+  'store.cloudText':
+    'Бара профил. Податоците се безбедни ако го смените телефонот и можете да ги користите на секој уред.',
+  'store.cloudAction': 'Продолжи со профил',
+  'store.start': 'Започни на овој уред',
+  'store.starting': 'Се подготвува…',
+  'store.startFailed':
+    'Овој прелистувач не можеше да подготви приватно чување на уредот. Можете да го користите облакот.',
+  'store.restore': 'Врати од резервна копија',
+  'store.restoreFailed':
+    'Таа датотека не е резервна копија на PennyPeak или не може да се прочита.',
+  'reg.orDevice': 'Повеќе сакате сè да остане на овој уред? Започнете без профил',
+  'store.settingsTitle': 'Каде се чуваат вашите податоци',
+  'store.nowDevice': 'Вашите податоци се чуваат само на овој уред. Без профил, без сервер.',
+  'store.nowCloud': 'Вашите податоци се чуваат во облакот на PennyPeak, под вашиот профил.',
+  'store.toDevice': 'Префрли ги моите податоци на овој уред',
+  'store.toDeviceText':
+    'Сè се копира на овој уред и PennyPeak преминува на приватно чување на уредот.',
+  'store.deleteCloud': 'Избриши го и мојот профил во облакот со податоците',
+  'store.password': 'Вашата лозинка (за бришење на профилот во облакот)',
+  'store.replace': 'Овој уред веќе има податоци од PennyPeak. Замени ги со копијата од облакот.',
+  'store.move': 'Префрли',
+  'store.moving': 'Се префрла…',
+  'store.moved': 'Готово. Вашите податоци сега се чуваат на овој уред.',
+  'store.movedCloudLeft':
+    'Вашите податоци сега се на овој уред, но копијата во облакот не можеше да се избрише. Најавете се подоцна за да ја избришете.',
+  'store.toCloud': 'Префрли ги моите податоци во облакот на PennyPeak',
+  'store.toCloudText':
+    'Најавете се или направете профил и податоците се копираат таму, па ве следат на секој уред.',
+  'store.failed': 'Податоците не можеа да се префрлат. Ништо не е променето.',
+  'store.backupTitle': 'Резервна копија',
+  'store.backupText':
+    'Една датотека со сè од PennyPeak. Чувајте ја безбедно: секој што ја има може да ги прочита вашите финансии.',
+  'store.backupDownload': 'Преземи резервна копија',
+  'move.title': 'Префрлање во облакот на PennyPeak',
+  'move.intro':
+    'Вашите податоци се копираат во профилот во облакот. Користете профил без податоци.',
+  'move.new': 'Направи профил',
+  'move.existing': 'Имам профил',
+  'move.eraseDevice': 'Потоа избриши ја копијата од овој уред',
+  'move.go': 'Префрли ги моите податоци',
+  'move.accountUsed': 'Тој профил веќе има податоци. Користете празен профил.',
+  'del.deviceTitle': 'Избриши ги податоците на овој уред',
+  'del.deviceText':
+    'Се брише сè што PennyPeak чува на овој уред. Прво преземете резервна копија ако сакате да ја задржите. Ова не може да се врати.',
+  'del.deviceStart': 'Избриши ги податоците на овој уред',
+  'del.deviceConfirm': 'Избриши сè',
+  'dev.failedTitle': 'Податоците на овој уред не можеа да се отворат',
+  'dev.failedText':
+    'Ова може да се случи во приватно прелистување или кога прелистувачот нема простор. Податоците не се променети.',
+  'dev.retry': 'Обидете се повторно',
+  'dev.cloud': 'Користи го облакот',
+  'set.deviceSecurity':
+    'На овој уред нема лозинка: секој што може да го отвори телефонот или прелистувачот може да го отвори PennyPeak.',
 };
 
 /**

@@ -23,3 +23,4 @@ export * from './auth/delete-account.js';
 export * from './smart-import.js';
 export * from './inbox.js';
 export * from './bill-reader.js';
+export * from './backup.js';

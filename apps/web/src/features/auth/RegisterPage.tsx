@@ -122,7 +122,12 @@ export function RegisterPage() {
             {submitting ? t('reg.creating') : t('reg.create')}
           </button>
         </form>
-        <p className="mt-6 text-sm text-gray-600">
+        <p className="mt-6 text-sm">
+          <Link to="/start" className="text-emerald-700 underline">
+            {t('reg.orDevice')}
+          </Link>
+        </p>
+        <p className="mt-3 text-sm text-gray-600">
           {t('reg.haveAccount')}{' '}
           <Link to="/login" className="text-emerald-700 underline">
             {t('auth.logIn')}

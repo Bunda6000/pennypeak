@@ -16,5 +16,5 @@ export const POLICY = {
   /** The web address of the app. */
   appUrl: 'https://pennypeak.vercel.app',
   /** Shown at the top of the policy. Change it whenever the policy changes. */
-  lastUpdated: '10 December 2026',
+  lastUpdated: '13 December 2026',
 } as const;

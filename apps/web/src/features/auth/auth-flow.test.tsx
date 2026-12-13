@@ -37,9 +37,7 @@ describe('login flow', () => {
 
     expect(await screen.findByRole('heading', { name: 'PennyPeak' })).toBeTruthy();
     expect(router.state.location.pathname).toBe('/welcome');
-    expect(screen.getByRole('link', { name: 'Create account' }).getAttribute('href')).toBe(
-      '/register',
-    );
+    expect(screen.getByRole('link', { name: 'Get started' }).getAttribute('href')).toBe('/start');
     expect(
       screen.getByRole('link', { name: 'I already have an account' }).getAttribute('href'),
     ).toBe('/login');

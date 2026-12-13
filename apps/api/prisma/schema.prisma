@@ -7,6 +7,14 @@ generator client {
   importFileExtension = "js"
 }
 
+generator localClient {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma-local"
+  runtime             = "workerd"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
 datasource db {
   provider = "postgresql"
 }

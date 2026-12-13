@@ -7,10 +7,11 @@
     "build": "nest build",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run && vitest run --config vitest.device.config.ts",
     "prisma:generate": "prisma generate",
     "prisma:deploy": "node scripts/migrate-deploy.mjs",
-    "prisma:diff": "prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script"
+    "prisma:diff": "prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script",
+    "build:device": "prisma generate && vite build --config vite.device.config.ts"
   },
   "dependencies": {
     "@nestjs/common": "12.4.0",
@@ -30,6 +31,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@nestjs/cli": "12.0.12",
     "@nestjs/testing": "12.4.0",
     "@swc/core": "1.16.22",
@@ -39,9 +41,15 @@
     "@types/pg": "8.23.1",
     "@types/supertest": "6.0.3",
     "@types/web-push": "^3.6.4",
+    "buffer": "^6.0.3",
+    "events": "^3.3.0",
+    "path-browserify": "^1.0.1",
+    "pglite-prisma-adapter": "^0.7.2",
     "prisma": "7.10.1",
     "supertest": "7.3.2",
     "unplugin-swc": "2.0.0",
+    "util": "^0.12.5",
+    "vite": "8.3.6",
     "vitest": "5.1.0"
   },
   "type": "module"

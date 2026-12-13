@@ -4,6 +4,7 @@ import type { MonthSummaryResponse } from '@pennypeak/shared';
 import { useEffect, useRef, useState } from 'react';
 import { formatRate } from '../../format';
 import { useT } from '../../i18n/translate';
+import { getStorageMode } from '../../device/storageMode';
 import { useAuth } from '../auth/AuthContext';
 import { ChartsSection } from '../charts/ChartsSection';
 import { currentMonth, formatMonth, shiftMonth } from '../spending/months';
@@ -45,7 +46,11 @@ function greetingKey() {
 export function HomePage() {
   const { state, authedGet } = useAuth();
   const { t } = useT();
-  const name = state.status === 'authenticated' ? (state.user.displayName ?? state.user.email) : '';
+  const onDevice = getStorageMode() === 'device';
+  const name =
+    state.status === 'authenticated'
+      ? (state.user.displayName ?? (onDevice ? t('home.deviceName') : state.user.email))
+      : '';
 
   const thisMonth = currentMonth();
   const [month, setMonth] = useState(thisMonth);

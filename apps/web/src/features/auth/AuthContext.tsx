@@ -12,9 +12,12 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { ApiError, apiGet, apiPost, apiSend } from '../../api/client';
+import { deviceRequest, deviceWipe, openDevice } from '../../device/deviceClient';
+import { getStorageMode, setStorageMode, type StorageMode } from '../../device/storageMode';
 import { announceMutation } from '../../api/mutated';
 import { localDay } from '../../format';
 import { QUOTE_SEEN_KEY } from '../quotes/DailyQuote';
@@ -25,11 +28,26 @@ type AuthState =
    * `expired`: the user was logged in and the server ended their session (not a normal logout).
    * `deleted`: the user just deleted their account.
    */
-  | { status: 'anonymous'; expired?: boolean; deleted?: boolean }
+  | { status: 'anonymous'; expired?: boolean; deleted?: boolean; deviceFailed?: string }
   | { status: 'authenticated'; user: UserResponse; accessToken: string };
+
+/** The token a device session carries: nothing is checked, but the screens expect one. */
+const DEVICE_TOKEN = 'device';
 
 interface AuthContextValue {
   state: AuthState;
+  /** Where this device keeps the person's data (ADR-060). */
+  mode: StorageMode;
+  /** Starts using PennyPeak with everything kept on this device: no account, no password. */
+  startOnDevice: (input: { currency: CurrencyCode; displayName?: string }) => Promise<void>;
+  /** Makes a cloud session (from a login or sign-up) the current one and switches to the cloud. */
+  adoptCloudSession: (session: SessionResponse) => void;
+  /** Switches to the data on this device, signing the cloud session out of the app. */
+  adoptDevice: () => Promise<void>;
+  /** Tries to open the data on this device again after it failed to start. */
+  retryDevice: () => void;
+  /** Gives up on the device and goes back to the cloud sign-in. */
+  chooseCloud: () => void;
   login: (input: LoginInput) => Promise<void>;
   /** Creates the account and logs the new user in at once (ADR-042). */
   register: (input: RegisterInput) => Promise<void>;
@@ -84,6 +102,7 @@ function restoreSession(): Promise<SessionResponse | null> {
  * ideas and the day's quote. Theme and language are about the device, not the account, and stay.
  */
 const ACCOUNT_KEYS = [
+  'pennypeak.storage',
   'pennypeak-bar',
   'pennypeak.dismissedIdeas',
   'pennypeak.quote.seen',
@@ -105,9 +124,37 @@ function toAuthenticated(session: SessionResponse): AuthState {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: 'loading' });
+  const [mode, setMode] = useState<StorageMode>(getStorageMode);
+  const [attempt, setAttempt] = useState(0);
+  const stateRef = useRef(state);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
 
   useEffect(() => {
     let active = true;
+    // A session that was just started (sign-up on a device, a move between places) is already set.
+    if (stateRef.current.status === 'authenticated') return;
+    if (mode === 'device') {
+      // No server, no cookie: the person is whoever holds this device.
+      openDevice()
+        .then(() => deviceRequest<UserResponse>('GET', '/me'))
+        .then(
+          (user) =>
+            active && setState({ status: 'authenticated', user, accessToken: DEVICE_TOKEN }),
+        )
+        .catch(
+          (error: unknown) =>
+            active &&
+            setState({
+              status: 'anonymous',
+              deviceFailed: error instanceof Error ? error.message : 'unknown',
+            }),
+        );
+      return () => {
+        active = false;
+      };
+    }
     restoreSession()
       .then(
         (session) =>
@@ -117,6 +164,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
+    // `attempt` lets "Try again" run this again; the mode never changes without a reload of state.
+  }, [mode, attempt]);
+
+  const startOnDevice = useCallback(
+    async (input: { currency: CurrencyCode; displayName?: string }) => {
+      await openDevice();
+      setStorageMode('device');
+      await deviceRequest<UserResponse>('PUT', '/me/currency', { currency: input.currency });
+      const user = await deviceRequest<UserResponse>('GET', '/me');
+      try {
+        window.localStorage.setItem(QUOTE_SEEN_KEY, localDay());
+      } catch {
+        // Storage blocked: the quote may show today, nothing else changes.
+      }
+      setMode('device');
+      setState({ status: 'authenticated', user, accessToken: DEVICE_TOKEN });
+    },
+    [],
+  );
+
+  const adoptCloudSession = useCallback((session: SessionResponse) => {
+    setStorageMode('cloud');
+    setMode('cloud');
+    setState(toAuthenticated(session));
+  }, []);
+
+  const adoptDevice = useCallback(async () => {
+    await openDevice();
+    setStorageMode('device');
+    const user = await deviceRequest<UserResponse>('GET', '/me');
+    setMode('device');
+    setState({ status: 'authenticated', user, accessToken: DEVICE_TOKEN });
+  }, []);
+
+  const retryDevice = useCallback(() => {
+    setState({ status: 'loading' });
+    setAttempt((n) => n + 1);
+  }, []);
+
+  const chooseCloud = useCallback(() => {
+    setStorageMode('cloud');
+    setMode('cloud');
+    setState({ status: 'loading' });
   }, []);
 
   const login = useCallback(async (input: LoginInput) => {
@@ -191,11 +281,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const deleteAccount = useCallback(
     async (password: string) => {
+      if (mode === 'device') {
+        // Erasing a device has no password to check: the phone itself is the key.
+        await deviceRequest<null>('DELETE', '/me');
+        await deviceWipe();
+        forgetAccountOnThisDevice();
+        setStorageMode('cloud');
+        setMode('cloud');
+        setState({ status: 'anonymous', deleted: true });
+        return;
+      }
       await authedSend<null>('DELETE', '/me', { password });
       forgetAccountOnThisDevice();
       setState({ status: 'anonymous', deleted: true });
     },
-    [authedSend],
+    [authedSend, mode],
   );
 
   const changeCurrency = useCallback(
@@ -209,6 +309,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       state,
+      mode,
+      startOnDevice,
+      adoptCloudSession,
+      adoptDevice,
+      retryDevice,
+      chooseCloud,
       login,
       register,
       logout,
@@ -220,6 +326,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }),
     [
       state,
+      mode,
+      startOnDevice,
+      adoptCloudSession,
+      adoptDevice,
+      retryDevice,
+      chooseCloud,
       login,
       register,
       logout,

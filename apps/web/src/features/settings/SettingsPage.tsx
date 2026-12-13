@@ -13,6 +13,7 @@ import { CoachNotifications } from './CoachNotifications';
 import { BillAiSetting } from './BillAiSetting';
 import { DownloadData } from './DownloadData';
 import { DeleteAccount } from './DeleteAccount';
+import { StorageSection } from './StorageSection';
 
 interface ThemeOption {
   value: ThemePreference;
@@ -58,7 +59,8 @@ const STYLE_OPTIONS: ThemeOption[] = [
 
 /** Currency (ADR-038): which currency amounts are shown in. Never converts anything. */
 export function SettingsPage() {
-  const { changeCurrency, logoutEverywhere } = useAuth();
+  const { changeCurrency, logoutEverywhere, mode } = useAuth();
+  const onDevice = mode === 'device';
   const { t } = useT();
   const [loggingOut, setLoggingOut] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -163,43 +165,52 @@ export function SettingsPage() {
         <p className="mt-2 text-sm text-gray-600">{t('set.themeNote')}</p>
       </fieldset>
 
+      <StorageSection />
+
       <CoachIdeasSettings />
 
-      <CoachNotifications />
+      {/* Notifications, the AI reader and feedback need a server, so a device has none of them. */}
+      {!onDevice && <CoachNotifications />}
 
-      <BillAiSetting />
+      {!onDevice && <BillAiSetting />}
 
       <DownloadData />
 
       <h2 className="mt-6 font-display text-xl font-semibold text-gray-900">{t('set.security')}</h2>
-      <p className="mt-1 text-sm text-gray-600">{t('set.securityText')}</p>
+      <p className="mt-1 text-sm text-gray-600">
+        {onDevice ? t('set.deviceSecurity') : t('set.securityText')}
+      </p>
       {problem && (
         <p role="alert" className="mt-2 text-sm text-red-700">
           {problem}
         </p>
       )}
-      <button
-        type="button"
-        disabled={loggingOut}
-        onClick={() => {
-          setLoggingOut(true);
-          logoutEverywhere().catch(() => {
-            setLoggingOut(false);
-            setProblem(t('set.logoutFailed'));
-          });
-        }}
-        className="mt-3 rounded-xl border border-gray-300 bg-white px-4 py-2 hover:bg-gray-50 disabled:opacity-60"
-      >
-        {t('set.logoutAll')}
-      </button>
+      {!onDevice && (
+        <button
+          type="button"
+          disabled={loggingOut}
+          onClick={() => {
+            setLoggingOut(true);
+            logoutEverywhere().catch(() => {
+              setLoggingOut(false);
+              setProblem(t('set.logoutFailed'));
+            });
+          }}
+          className="mt-3 rounded-xl border border-gray-300 bg-white px-4 py-2 hover:bg-gray-50 disabled:opacity-60"
+        >
+          {t('set.logoutAll')}
+        </button>
+      )}
 
       <DeleteAccount />
 
-      <p className="mt-8 text-sm">
-        <Link to="/feedback" state={{ from: '/settings' }} className="text-emerald-700 underline">
-          {t('fb.link')}
-        </Link>
-      </p>
+      {!onDevice && (
+        <p className="mt-8 text-sm">
+          <Link to="/feedback" state={{ from: '/settings' }} className="text-emerald-700 underline">
+            {t('fb.link')}
+          </Link>
+        </p>
+      )}
       <p className="mt-3 text-sm">
         <Link to="/privacy" className="text-emerald-700 underline">
           {t('legal.privacy')}

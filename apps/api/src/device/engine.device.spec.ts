@@ -1,0 +1,86 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DeviceEngine, type Migration } from './engine.js';
+
+const migrationsDir = fileURLToPath(new URL('../../prisma/migrations/', import.meta.url));
+
+function migrations(): Migration[] {
+  return readdirSync(migrationsDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => ({
+      name: entry.name,
+      sql: readFileSync(`${migrationsDir}${entry.name}/migration.sql`, 'utf8'),
+    }));
+}
+
+describe('the API on a device', () => {
+  let engine: DeviceEngine;
+  beforeAll(async () => {
+    engine = await DeviceEngine.start({ migrations: migrations() });
+  });
+  afterAll(async () => {
+    await engine.close();
+  });
+
+  const get = (path: string) => engine.handle({ method: 'GET', path });
+  const send = (method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown) =>
+    engine.handle({ method, path, ...(body === undefined ? {} : { body }) });
+
+  it('has one person who is always signed in', async () => {
+    const me = await get('/me');
+    expect(me.status).toBe(200);
+    expect(me.body).toMatchObject({ email: 'this-device@pennypeak.local', currency: 'USD' });
+  });
+
+  it('keeps settings', async () => {
+    const changed = await send('PUT', '/me/currency', { currency: 'EUR' });
+    expect(changed.body).toMatchObject({ currency: 'EUR' });
+  });
+
+  it('answers unknown routes and bad input in the server error shape', async () => {
+    expect((await get('/nope')).status).toBe(404);
+    const invalid = await send('POST', '/categories/groups', { name: '' });
+    expect(invalid.status).toBe(400);
+    expect(invalid.body).toMatchObject({ error: { code: 'VALIDATION_FAILED' } });
+    expect((await send('PATCH', '/categories/groups/not-a-uuid', { name: 'x' })).status).toBe(404);
+  });
+
+  it('adds an expense and shows it in the month summary', async () => {
+    const categories = (await get('/categories')).body as {
+      groups: { categories: { id: string }[] }[];
+    };
+    const categoryId = categories.groups.flatMap((g) => g.categories)[0]?.id;
+    expect(categoryId).toBeTruthy();
+    const day = new Date().toISOString().slice(0, 10);
+    const added = await send('POST', '/transactions', {
+      categoryId,
+      amountMinor: 1250,
+      occurredOn: day,
+      note: 'Lunch',
+    });
+    expect(added.status).toBe(201);
+    const summary = await get(`/summary?month=${day.slice(0, 7)}`);
+    expect(summary.status).toBe(200);
+  });
+
+  it('moves everything out and back in as a backup', async () => {
+    const backup = await engine.exportBackup();
+    expect(backup.tables.transaction).toHaveLength(1);
+    expect(backup.user.baseCurrency).toBe('EUR');
+
+    await engine.wipe();
+    expect(((await get('/me')).body as { currency: string }).currency).toBe('USD');
+
+    const restored = await engine.importBackup(JSON.parse(JSON.stringify(backup)));
+    expect(restored.rows).toBeGreaterThan(1);
+    const again = await engine.exportBackup();
+    expect(again.tables.transaction).toEqual(backup.tables.transaction);
+    expect(again.tables.category).toHaveLength(backup.tables.category?.length ?? -1);
+  });
+
+  it('refuses to restore into an account that already has data', async () => {
+    const backup = await engine.exportBackup();
+    await expect(engine.importBackup(backup)).rejects.toMatchObject({ status: 409 });
+  });
+});

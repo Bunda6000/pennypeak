@@ -39,10 +39,10 @@ export function WelcomePage() {
       </ul>
       <div className="mt-auto flex flex-col gap-3 pt-10 md:mt-10">
         <Link
-          to="/register"
+          to="/start"
           className="flex min-h-12 items-center justify-center rounded-xl bg-emerald-700 px-4 py-2 font-medium text-white shadow-sm hover:bg-emerald-800"
         >
-          {t('reg.create')}
+          {t('welcome.start')}
         </Link>
         <Link
           to="/login"

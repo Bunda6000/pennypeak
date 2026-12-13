@@ -25,6 +25,10 @@ Based on what the app does today (ADR-038..051, the privacy page). Re-check each
 | App interactions / analytics / crash logs                          | **No** (no analytics SDK today; revisit if Sentry is added) | —      | —        | —                                  |
 | Location, contacts, calendar, messages, health, audio, web history | No                                                          | —      | —        | —                                  |
 
+## On-device storage mode
+
+A person can choose to keep all data on their own phone or computer (ADR-060). In that mode nothing in the table above is sent to PennyPeak: no account, email or financial data reaches the server, and the AI, bill-email, push and feedback features are off. Data in the table is collected only for people who choose the cloud. When someone moves their data to the cloud, a copy of the backup is uploaded once, as normal account data. The in-app delete for device users erases the local database; there is nothing on the server to delete.
+
 ## Other declarations
 
 - Ads: **No ads.**

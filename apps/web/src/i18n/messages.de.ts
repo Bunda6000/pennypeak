@@ -4,6 +4,7 @@ export const de: Partial<Record<MessageKey, string>> = {
   'home.greet.morning': 'Guten Morgen, {name}',
   'home.greet.afternoon': 'Guten Tag, {name}',
   'home.greet.evening': 'Guten Abend, {name}',
+  'home.deviceName': 'Freund',
   'home.stands': 'So steht {month} da.',
   'home.left': 'Diesen Monat noch übrig',
   'home.leftOver': 'Über dem Plan um',
@@ -1135,6 +1136,67 @@ export const de: Partial<Record<MessageKey, string>> = {
   'fb.thanks': 'Danke! Dein Feedback wurde gesendet.',
   'fb.another': 'Weiteres Feedback senden',
   'fb.failed': 'Dein Feedback konnte nicht gesendet werden. Bitte versuche es erneut.',
+  'welcome.start': 'Loslegen',
+  'store.title': 'Wo sollen deine Daten liegen?',
+  'store.intro': 'Du kannst das später in den Einstellungen ändern, deine Daten ziehen mit um.',
+  'store.device': 'Auf diesem Gerät',
+  'store.deviceText':
+    'Privat. Kein Konto und kein Passwort. Deine Zahlen bleiben auf diesem Handy oder Computer und erreichen nie unsere Server.',
+  'store.deviceNote':
+    'Wenn du die Browserdaten löschst oder das Handy verlierst, kann nichts deine Daten zurückbringen. Lade deshalb ab und zu ein Backup herunter.',
+  'store.cloud': 'In der PennyPeak-Cloud',
+  'store.cloudText':
+    'Braucht ein Konto. Deine Daten sind bei einem Handywechsel sicher und du kannst sie auf jedem Gerät nutzen.',
+  'store.cloudAction': 'Mit einem Konto fortfahren',
+  'store.start': 'Auf diesem Gerät starten',
+  'store.starting': 'Wird eingerichtet …',
+  'store.startFailed':
+    'Dieser Browser konnte keinen privaten Speicher auf dem Gerät einrichten. Du kannst stattdessen die Cloud nutzen.',
+  'store.restore': 'Aus einer Backup-Datei wiederherstellen',
+  'store.restoreFailed': 'Diese Datei ist kein PennyPeak-Backup oder konnte nicht gelesen werden.',
+  'reg.orDevice': 'Lieber alles auf diesem Gerät behalten? Ohne Konto starten',
+  'store.settingsTitle': 'Wo deine Daten liegen',
+  'store.nowDevice': 'Deine Daten liegen nur auf diesem Gerät. Kein Konto, kein Server.',
+  'store.nowCloud': 'Deine Daten liegen in der PennyPeak-Cloud, unter deinem Konto.',
+  'store.toDevice': 'Meine Daten auf dieses Gerät verschieben',
+  'store.toDeviceText':
+    'Kopiert alles auf dieses Gerät und stellt PennyPeak auf privaten Speicher auf dem Gerät um.',
+  'store.deleteCloud': 'Auch mein Cloud-Konto und dessen Daten löschen',
+  'store.password': 'Dein Passwort (um das Cloud-Konto zu löschen)',
+  'store.replace': 'Dieses Gerät hat bereits PennyPeak-Daten. Durch die Cloud-Kopie ersetzen.',
+  'store.move': 'Verschieben',
+  'store.moving': 'Wird verschoben …',
+  'store.moved': 'Fertig. Deine Daten liegen jetzt auf diesem Gerät.',
+  'store.movedCloudLeft':
+    'Deine Daten sind jetzt auf diesem Gerät, aber die Cloud-Kopie konnte nicht gelöscht werden. Melde dich später erneut an, um sie zu löschen.',
+  'store.toCloud': 'Meine Daten in die PennyPeak-Cloud verschieben',
+  'store.toCloudText':
+    'Melde dich an oder erstelle ein Konto, dann werden deine Daten dorthin kopiert und folgen dir auf jedes Gerät.',
+  'store.failed': 'Deine Daten konnten nicht verschoben werden. Es wurde nichts geändert.',
+  'store.backupTitle': 'Backup-Datei',
+  'store.backupText':
+    'Eine Datei mit allem in PennyPeak. Bewahre sie sicher auf: Wer sie hat, kann deine Finanzen lesen.',
+  'store.backupDownload': 'Backup herunterladen',
+  'move.title': 'In die PennyPeak-Cloud verschieben',
+  'move.intro':
+    'Deine Daten werden in dein Cloud-Konto kopiert. Nutze ein Konto, das noch keine Daten hat.',
+  'move.new': 'Konto erstellen',
+  'move.existing': 'Ich habe ein Konto',
+  'move.eraseDevice': 'Danach die Kopie auf diesem Gerät löschen',
+  'move.go': 'Meine Daten verschieben',
+  'move.accountUsed': 'Dieses Konto hat bereits Daten. Nutze ein leeres Konto.',
+  'del.deviceTitle': 'Die Daten auf diesem Gerät löschen',
+  'del.deviceText':
+    'Löscht alles, was PennyPeak auf diesem Gerät speichert. Lade zuerst ein Backup herunter, wenn du es behalten willst. Das lässt sich nicht rückgängig machen.',
+  'del.deviceStart': 'Daten auf diesem Gerät löschen',
+  'del.deviceConfirm': 'Alles löschen',
+  'dev.failedTitle': 'Deine Daten auf diesem Gerät konnten nicht geöffnet werden',
+  'dev.failedText':
+    'Das kann im privaten Modus passieren oder wenn der Browser keinen Speicherplatz mehr hat. Deine Daten wurden nicht verändert.',
+  'dev.retry': 'Erneut versuchen',
+  'dev.cloud': 'Stattdessen die Cloud nutzen',
+  'set.deviceSecurity':
+    'Auf diesem Gerät gibt es kein Passwort: Wer dieses Handy oder diesen Browser öffnen kann, kann PennyPeak öffnen.',
 };
 
 export const deCategoryNames: Readonly<Record<string, string>> = {

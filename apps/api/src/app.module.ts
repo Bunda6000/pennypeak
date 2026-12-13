@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { Clock } from './common/clock.js';
 import { RequestRateLimitGuard } from './common/request-rate-limit.guard.js';
 import { AuthModule } from './auth/auth.module.js';
+import { BackupModule } from './backup/backup.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { CoachModule } from './coach/coach.module.js';
 import { ExportModule } from './export/export.module.js';
@@ -47,6 +48,7 @@ import { TransactionsModule } from './transactions/transactions.module.js';
     ForecastModule,
     CoachModule,
     ExportModule,
+    BackupModule,
     PushModule,
     IdeaDismissalsModule,
     FeedbackModule,
