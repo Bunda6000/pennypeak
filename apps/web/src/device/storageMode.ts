@@ -1,3 +1,5 @@
+import { syncOfflineShell } from '../serviceWorker';
+
 /**
  * Where a person's data lives (docs/adr/060-storage-modes.md): the PennyPeak cloud (a server and
  * an account) or this device (a private database inside the browser, no account). It is a fact
@@ -23,4 +25,5 @@ export function setStorageMode(mode: StorageMode): void {
   } catch {
     // Storage blocked (private mode): the choice lasts until the page closes at most.
   }
+  void syncOfflineShell(mode);
 }

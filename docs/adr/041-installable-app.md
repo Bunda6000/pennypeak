@@ -1,6 +1,6 @@
 # ADR-041: Installable app with an offline screen
 
-**Status:** Accepted · **Date:** 2026-12-10
+**Status:** Accepted · **Date:** 2026-12-10 · Amended by ADR-061: people who keep their data on their device also get a stored copy of the app.
 
 **Context:** PennyPeak is going to Google Play as a Trusted Web Activity (a thin Android shell that opens the live site). Phones and the shell need the site to be an installable web app: a manifest, icons and a service worker. Service workers that store pages and scripts keep showing an old version of the app after a deploy, and every change to the app must show up straight away.
 

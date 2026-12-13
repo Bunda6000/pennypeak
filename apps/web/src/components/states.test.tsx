@@ -51,6 +51,14 @@ describe('offline banner', () => {
     });
     expect(screen.queryByRole('status')).toBeNull();
   });
+
+  it('stays hidden when the data lives on this device, where everything works offline', () => {
+    window.localStorage.setItem('pennypeak.storage', 'device');
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    render(<OfflineBanner />);
+    expect(screen.queryByRole('status')).toBeNull();
+    window.localStorage.removeItem('pennypeak.storage');
+  });
 });
 
 describe('slow loading', () => {

@@ -13,7 +13,7 @@
       ]
     },
     {
-      "source": "/(manifest.webmanifest|offline.html)",
+      "source": "/(manifest.webmanifest|offline.html|offline-manifest.json)",
       "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
     }
   ],

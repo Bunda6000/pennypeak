@@ -47,9 +47,7 @@ cloud, behind an account (ADR-006).
 - **Data loss is the user's risk on the device.** Clearing browser data or losing the phone loses
   everything; we cannot recover it. The start screen, Settings and the privacy policy say so, and
   the app asks the browser for persistent storage. Backups are manual.
-- **Not fully offline yet.** The service worker deliberately caches only `offline.html`
-  (ADR-041), so the app shell and the engine still load over the network. The data is local, but
-  opening the app with no connection needs a shell cache first. Follow-up.
+- **Offline.** In device mode a service worker keeps a copy of the app so it opens without a network (ADR-061, which amends ADR-041 for these people).
 - First start on a device takes about 6 s (database set-up), later starts about 1 s. The engine
   adds about 20 MB of static files (PGlite, query compiler) that load only in device mode.
 - Backups travel as one JSON request: the API body limit is 4 MB, below Vercel's 4.5 MB cap.

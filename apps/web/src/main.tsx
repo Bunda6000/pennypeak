@@ -2,7 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import './index.css';
-import { registerServiceWorker } from './serviceWorker';
+import { getStorageMode } from './device/storageMode';
+import { registerServiceWorker, syncOfflineShell } from './serviceWorker';
 import { startTheme } from './theme';
 
 startTheme();
@@ -16,4 +17,7 @@ createRoot(root).render(
   </StrictMode>,
 );
 
-window.addEventListener('load', () => void registerServiceWorker());
+window.addEventListener(
+  'load',
+  () => void registerServiceWorker().then(() => syncOfflineShell(getStorageMode())),
+);
