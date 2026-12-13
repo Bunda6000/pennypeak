@@ -76,6 +76,7 @@ export function ScanBillPage() {
   const [progress, setProgress] = useState(0);
   /** Everything the reader found on the bill, kept so the category can be guessed from its items. */
   const [scanText, setScanText] = useState('');
+  const [scanParsed, setScanParsed] = useState('');
   // Help from the AI for fields the reader could not find (opt-in, a few checks a day).
   const [marks, setMarks] = useState<Marks>(NO_MARKS);
   const marksRef = useRef<Marks>(NO_MARKS);
@@ -135,6 +136,7 @@ export function ScanBillPage() {
       const text = await (isPdf ? readPdf(file, setProgress) : readPhoto(file, setProgress));
       setScanText(text);
       const bill = readInvoiceText(text);
+      setScanParsed(JSON.stringify(bill, null, 2));
       setMerchant(bill.merchant);
       setAmount(bill.amount === null ? '' : String(bill.amount).replace('.', ','));
       // An expense cannot be in the future, and an invoice's own date is often its due date.
@@ -635,6 +637,17 @@ export function ScanBillPage() {
               alt={t('scan.photoAlt')}
               className="mb-4 max-h-48 w-full rounded-xl object-contain"
             />
+          )}
+          {scanText && (
+            <details className="mb-4 text-xs text-gray-600" data-testid="scan-debug">
+              <summary className="cursor-pointer">Show what was read</summary>
+              <p className="mt-2 font-medium">Raw text from the photo</p>
+              <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-black/10 p-2">
+                {scanText}
+              </pre>
+              <p className="mt-2 font-medium">What the app took from it</p>
+              <pre className="mt-1 whitespace-pre-wrap rounded-lg bg-black/10 p-2">{scanParsed}</pre>
+            </details>
           )}
           <p className="text-sm font-medium text-gray-800">{t('scan.check')}</p>
 
