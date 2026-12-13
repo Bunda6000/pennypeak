@@ -53,13 +53,21 @@ function biggestAmount(text: string): number {
  * today. Pass the bill's text to also catch a total that is far too small.
  */
 export function unsureOf(
-  bill: { merchant: string; amount: number | null; date: string | null },
+  bill: {
+    merchant: string;
+    amount: number | null;
+    date: string | null;
+    amountDoubt?: boolean;
+  },
   today: string,
   text = '',
 ): Unsure {
   return {
     merchant: bill.merchant.trim() === '' || looksGarbled(bill.merchant),
-    amount: bill.amount === null || (text !== '' && biggestAmount(text) > bill.amount * 2),
+    amount:
+      bill.amount === null ||
+      bill.amountDoubt === true ||
+      (text !== '' && biggestAmount(text) > bill.amount * 2),
     day: bill.date === null || bill.date > today,
   };
 }

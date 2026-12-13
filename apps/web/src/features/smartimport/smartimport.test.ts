@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { detectColumns, hasNoSigns, parseAmount, parseDate, readBankRows } from './bankStatement';
 import { readBillText } from './billText';
+import { unsureOf } from './billAi';
 import { parseCsv } from './csv';
 import { looksLikeCashWithdrawal, merchantKey } from './merchant';
 
@@ -182,6 +183,7 @@ describe('readBillText', () => {
       amount: 1245,
       currency: 'MKD',
       date: '2026-11-05',
+      amountDoubt: false,
     });
   });
 
@@ -271,5 +273,13 @@ describe('readBillText on a dot-matrix fiscal receipt', () => {
       'aE NY ov I oF Sa TR: LL ER.\nГРИЛБАР Д.О.О.Е.Л. СКОПЈЕ\nВО ГОТОВО 2550,00',
     );
     expect(bill.merchant).toBe('ГРИЛБАР');
+  });
+});
+
+describe('unsureOf with a doubtful total', () => {
+  it('marks the amount unsure when the reader could not confirm it', () => {
+    const bill = { merchant: 'ТОП ДРИНКС', amount: 548, date: '2026-12-09', amountDoubt: true };
+    expect(unsureOf(bill, '2026-12-13').amount).toBe(true);
+    expect(unsureOf({ ...bill, amountDoubt: false }, '2026-12-13').amount).toBe(false);
   });
 });

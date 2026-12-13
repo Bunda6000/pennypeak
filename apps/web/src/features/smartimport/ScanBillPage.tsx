@@ -20,6 +20,14 @@ import { suggestCategory } from './suggestCategory';
 import { CategorySelect } from './CategorySelect';
 import { LiveCamera, liveCameraSupported } from './LiveCamera';
 import { merchantKey } from './merchant';
+import {
+  knownShop,
+  receiptKey,
+  rememberReceipt,
+  rememberShop,
+  seenReceipt,
+  taxNumbers,
+} from './scanMemory';
 import { useSmartData } from './useSmartData';
 
 /** Who filled a field: amber still to answer, blue the AI's suggestion, green the person's own. */
@@ -77,6 +85,11 @@ export function ScanBillPage() {
   /** Everything the reader found on the bill, kept so the category can be guessed from its items. */
   const [scanText, setScanText] = useState('');
   const [scanParsed, setScanParsed] = useState('');
+  // This receipt was already saved on this phone (same fiscal number, date and minute).
+  const [duplicate, setDuplicate] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
+  const receiptRef = useRef<string | null>(null);
+  const taxRef = useRef<string[]>([]);
   // Help from the AI for fields the reader could not find (opt-in, a few checks a day).
   const [marks, setMarks] = useState<Marks>(NO_MARKS);
   const marksRef = useRef<Marks>(NO_MARKS);
@@ -135,7 +148,14 @@ export function ScanBillPage() {
     try {
       const text = await (isPdf ? readPdf(file, setProgress) : readPhoto(file, setProgress));
       setScanText(text);
-      const bill = readInvoiceText(text);
+      const read = readInvoiceText(text);
+      // A shop the person already confirmed is recognised by its tax number, which OCR reads far
+      // more reliably than a name; its name is then theirs, not the reader's guess.
+      taxRef.current = taxNumbers(text);
+      const known = knownShop(taxRef.current);
+      const bill = known ? { ...read, merchant: known } : read;
+      receiptRef.current = receiptKey(text);
+      setDuplicate(receiptRef.current !== null && seenReceipt(receiptRef.current));
       setScanParsed(JSON.stringify(bill, null, 2));
       setMerchant(bill.merchant);
       setAmount(bill.amount === null ? '' : String(bill.amount).replace('.', ','));
@@ -257,6 +277,8 @@ export function ScanBillPage() {
       ],
       rules: remember && key.length >= 2 ? [{ key, type: 'expense', categoryId }] : [],
     };
+    if (receiptRef.current) rememberReceipt(receiptRef.current);
+    rememberShop(taxRef.current, merchant);
     const what = [merchant.trim() || t('scan.billFallback'), formatMoney(minor)].join(' · ');
     nextSave.current += 1;
     setLastSaved(t('scan.saved', { what }));
@@ -309,6 +331,10 @@ export function ScanBillPage() {
     changeMarks(NO_MARKS);
     setAi(AI_IDLE);
     waiting.current = null;
+    receiptRef.current = null;
+    taxRef.current = [];
+    setDuplicate(false);
+    setZoomed(false);
     scanId.current += 1;
     setStep({ name: 'pick' });
   }
@@ -323,7 +349,8 @@ export function ScanBillPage() {
     minor >= 1 &&
     remembered &&
     marks.merchant !== 'suggested' &&
-    marks.amount !== 'suggested';
+    marks.amount !== 'suggested' &&
+    marks.amount !== 'empty';
   const liveCamera = liveCameraSupported() && !cameraFailed;
   const bar = 'absolute inset-x-0 top-0 flex h-16 items-center justify-between px-2';
   const barButton = 'flex min-h-12 min-w-12 items-center justify-center rounded-xl px-3 text-white';
@@ -461,11 +488,6 @@ export function ScanBillPage() {
               </span>
             </p>
           )}
-          <p className="absolute inset-x-0 bottom-44 flex justify-center px-6">
-            <span className="rounded-full bg-black/60 px-4 py-2 text-center text-sm">
-              {t('scan.frameHint')}
-            </span>
-          </p>
           <div className="absolute inset-x-0 bottom-0 flex h-40 items-center justify-between px-6">
             <div className="flex min-w-28 flex-col text-sm font-medium">
               <button
@@ -550,6 +572,11 @@ export function ScanBillPage() {
             />
           )}
           <div className="absolute inset-x-0 bottom-0 mx-auto max-w-md rounded-t-3xl border-t border-gray-200 bg-white p-5 pb-[max(20px,env(safe-area-inset-bottom))]">
+            {duplicate && (
+              <p role="status" className="mb-3 rounded-xl bg-amber-100 p-3 text-sm text-amber-900">
+                {t('scan.duplicate')}
+              </p>
+            )}
             <p className="text-sm text-gray-600">{t('scan.readFromBill')}</p>
             <p className="mt-1 font-display text-xl font-semibold">{merchant.trim()}</p>
             <p className="mt-1 font-display text-4xl font-bold">{formatMoney(minor ?? 0)}</p>
@@ -615,6 +642,11 @@ export function ScanBillPage() {
               {t('scan.readFailed')}
             </p>
           )}
+          {duplicate && (
+            <p role="status" className="mb-3 rounded-xl bg-amber-100 p-3 text-sm text-amber-900">
+              {t('scan.duplicate')}
+            </p>
+          )}
           <AiNote ai={ai} t={t} />
           {fileName && (
             <p className="mb-4 truncate rounded-xl bg-gray-100 p-3 text-sm text-gray-800">
@@ -632,11 +664,42 @@ export function ScanBillPage() {
             </p>
           )}
           {preview && (
-            <img
-              src={preview}
-              alt={t('scan.photoAlt')}
-              className="mb-4 max-h-48 w-full rounded-xl object-contain"
-            />
+            <button
+              type="button"
+              onClick={() => setZoomed(true)}
+              aria-label={t('scan.zoom')}
+              className="mb-4 block w-full"
+            >
+              <img
+                src={preview}
+                alt={t('scan.photoAlt')}
+                className="max-h-48 w-full rounded-xl object-contain"
+              />
+            </button>
+          )}
+          {preview && zoomed && (
+            <div className="fixed inset-0 z-50 overflow-auto bg-black" data-testid="photo-zoom">
+              <button
+                type="button"
+                onClick={() => setZoomed(false)}
+                aria-label={t('scan.zoomClose')}
+                className="fixed top-3 right-3 z-10 flex size-12 items-center justify-center rounded-full bg-white text-black"
+              >
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+              <img src={preview} alt={t('scan.photoAlt')} className="block w-[220%] max-w-none" />
+            </div>
           )}
           {scanText && (
             <details className="mb-4 text-xs text-gray-600" data-testid="scan-debug">

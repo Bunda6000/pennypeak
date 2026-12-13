@@ -1,5 +1,6 @@
 import { getLanguage, type Language } from '../../i18n/language';
-import { type Area, findPaper } from './paper';
+import { type Area, type Corners, findPaper, findPaperCorners } from './paper';
+import { cornersInPixels, straightSize, warpQuad, widened, worthStraightening } from './straighten';
 
 /** Longest side a whole photo is scaled to before reading: sharp enough for small print, small enough to be quick. */
 const MAX_SIDE = 2000;
@@ -9,10 +10,14 @@ const PAPER_SHORT_SIDE = 1100;
 const PAPER_LONG_SIDE = 3600;
 const MAX_UPSCALE = 2.5;
 const WHOLE: Area = { x0: 0, y0: 0, x1: 1, y1: 1 };
+/** A photo is shrunk to at most this on its long side before a tilted bill is straightened. */
+const WORK_SIDE = 3000;
 /** The side used to tell which way up the photo is: only the amount of readable text matters there. */
 const PROBE_SIDE = 1400;
 /** Below this, a pass found hardly any readable words. */
 const MIN_SCORE = 600;
+/** A straightened bill must read this much better than the plain crop to be used. */
+const STRAIGHT_GAIN = 1.03;
 /** Surroundings darker than this share of the paper's brightness are not paper. */
 const PAPER_BACKGROUND = 0.68;
 
@@ -32,7 +37,7 @@ function scaleFor(width: number, height: number, cut: boolean, longest: number):
 }
 
 /** Looks for the paper of the bill in the photo; the whole photo when it is mostly paper already. */
-function paperOf(bitmap: ImageBitmap): { area: Area; cut: boolean } {
+function paperOf(bitmap: ImageBitmap): { area: Area; cut: boolean; corners: Corners | null } {
   const scale = 300 / Math.max(bitmap.width, bitmap.height);
   const w = Math.max(1, Math.round(bitmap.width * scale));
   const h = Math.max(1, Math.round(bitmap.height * scale));
@@ -47,7 +52,9 @@ function paperOf(bitmap: ImageBitmap): { area: Area; cut: boolean } {
     grey[i] = (px[i * 4]! * 299 + px[i * 4 + 1]! * 587 + px[i * 4 + 2]! * 114) / 1000;
   }
   const area = findPaper(grey, w, h);
-  return area ? { area, cut: true } : { area: WHOLE, cut: false };
+  return area
+    ? { area, cut: true, corners: findPaperCorners(grey, w, h) }
+    : { area: WHOLE, cut: false, corners: null };
 }
 
 /** The `area` of the photo as grey, contrast-stretched pixels on a canvas, turned `quarter` × 90° clockwise. */
@@ -68,6 +75,12 @@ function draw(bitmap: ImageBitmap, area: Area, scale: number, quarter: number): 
   ctx.drawImage(bitmap, sx, sy, sw, sh, -w / 2, -h / 2, w, h);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 
+  return binarize(canvas);
+}
+
+/** Black and white print on a white page: ink only where a pixel is clearly darker than around it. */
+function binarize(canvas: HTMLCanvasElement): HTMLCanvasElement {
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const px = image.data;
   const { width, height } = canvas;
@@ -114,6 +127,52 @@ function draw(bitmap: ImageBitmap, area: Area, scale: number, quarter: number): 
   }
   ctx.putImageData(image, 0, 0);
   return canvas;
+}
+
+/**
+ * The bill cut out along its four `corners` and stretched flat, turned `quarter` × 90° clockwise,
+ * as black and white print. For a bill photographed at an angle this gives straight lines of text,
+ * which the reader handles far better than tilted ones.
+ */
+function drawStraight(
+  bitmap: ImageBitmap,
+  corners: Corners,
+  longest: number,
+  quarter: number,
+): HTMLCanvasElement {
+  // Work on a copy no bigger than needed: a phone photo can be 12 megapixels or more.
+  const k = Math.min(1, WORK_SIDE / Math.max(bitmap.width, bitmap.height));
+  const work = document.createElement('canvas');
+  work.width = Math.max(1, Math.round(bitmap.width * k));
+  work.height = Math.max(1, Math.round(bitmap.height * k));
+  const workCtx = work.getContext('2d', { willReadFrequently: true })!;
+  workCtx.drawImage(bitmap, 0, 0, work.width, work.height);
+  const source = workCtx.getImageData(0, 0, work.width, work.height);
+  const quad = widened(cornersInPixels(corners, work.width, work.height));
+  const size = straightSize(quad);
+  const scale = scaleFor(size.width, size.height, true, longest);
+  const flat = warpQuad(
+    source,
+    quad,
+    Math.max(1, Math.round(size.width * scale)),
+    Math.max(1, Math.round(size.height * scale)),
+  );
+  const straight = document.createElement('canvas');
+  straight.width = flat.width;
+  straight.height = flat.height;
+  const image = new ImageData(flat.width, flat.height);
+  image.data.set(flat.data);
+  straight.getContext('2d')!.putImageData(image, 0, 0);
+  if (quarter === 0) return binarize(straight);
+  const turned = document.createElement('canvas');
+  const sideways = quarter % 2 === 1;
+  turned.width = sideways ? flat.height : flat.width;
+  turned.height = sideways ? flat.width : flat.height;
+  const ctx = turned.getContext('2d', { willReadFrequently: true })!;
+  ctx.translate(turned.width / 2, turned.height / 2);
+  ctx.rotate((quarter * Math.PI) / 2);
+  ctx.drawImage(straight, -flat.width / 2, -flat.height / 2);
+  return binarize(turned);
 }
 
 /**
@@ -250,7 +309,7 @@ export async function readPhoto(
   try {
     const bitmap = await load(file);
     // A bill photographed on a table is a thin strip of paper in the frame; cut the paper out first.
-    const { area, cut } = paperOf(bitmap);
+    const { area, cut, corners } = paperOf(bitmap);
     const sw = (area.x1 - area.x0) * bitmap.width;
     const sh = (area.y1 - area.y0) * bitmap.height;
     let best = 0;
@@ -277,10 +336,26 @@ export async function readPhoto(
     await tryTurns(likely);
     // Little readable text: the line direction guess was probably wrong, so try the other turns too.
     if (bestScore < MIN_SCORE) await tryTurns(unlikely);
+    // A bill photographed at an angle is straightened first, but only kept when it reads better.
+    const tilted =
+      cut && corners && worthStraightening(cornersInPixels(corners, bitmap.width, bitmap.height));
+    let straight = false;
+    if (tilted) {
+      from = Math.min(shown, 0.37);
+      to = Math.min(from + 0.03, 0.4);
+      const { data } = await worker.recognize(
+        drawStraight(bitmap, corners, PROBE_SIDE, best),
+        {},
+        { blocks: true },
+      );
+      straight = score(data) > bestScore * STRAIGHT_GAIN;
+    }
     from = 0.4;
     to = 0.98;
     const { data } = await worker.recognize(
-      draw(bitmap, area, scaleFor(sw, sh, cut, cut ? PAPER_LONG_SIDE : MAX_SIDE), best),
+      straight && corners
+        ? drawStraight(bitmap, corners, PAPER_LONG_SIDE, best)
+        : draw(bitmap, area, scaleFor(sw, sh, cut, cut ? PAPER_LONG_SIDE : MAX_SIDE), best),
       {},
       { blocks: true },
     );

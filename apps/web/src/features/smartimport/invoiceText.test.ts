@@ -48,3 +48,13 @@ describe('readInvoiceText', () => {
     expect(r.amount).toBe(120);
   });
 });
+
+describe('readInvoiceText amount doubt', () => {
+  it('does not doubt the labelled amount due of an invoice', () => {
+    const bill = readInvoiceText(
+      'Фактура бр. 2026-118\nРок за плаќање: 20.12.2026\nИзнос за плаќање: 1.250,00 ден',
+    );
+    expect(bill.isInvoice).toBe(true);
+    expect(bill.amountDoubt).toBe(false);
+  });
+});

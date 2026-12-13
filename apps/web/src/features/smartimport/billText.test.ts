@@ -242,3 +242,35 @@ gif CMETK,`;
     expect(bill.merchant).toBe('ТОП ДРИНКС');
   });
 });
+
+describe('amountDoubt: when the total could not be confirmed', () => {
+  it('is false for a clean receipt whose cash line and VAT agree', () => {
+    const text = 'ВКУПЕН ПРОМЕТ 719,00\nВКУПНО ДДВ 85,76\nНА КРЕДИТ 719,00';
+    expect(readBillText(text).amountDoubt).toBe(false);
+  });
+
+  it('is false when a total with cents has a cash line that agrees but no VAT to check', () => {
+    expect(readBillText('ВКУПЕН ПРОМЕТ 300,00\nВО ГОТОВО 300,00').amountDoubt).toBe(false);
+  });
+
+  it('is false when the VAT confirms a total that the zeros had misled', () => {
+    const bill = readBillText('ВКУПЕН ПРОМЕТ 548,88\nВКУПНО ДДВ 82,37');
+    expect(bill.amount).toBe(540);
+    expect(bill.amountDoubt).toBe(false);
+  });
+
+  it('is true when the total line was cut off and nothing confirms it', () => {
+    const bill = readBillText('ВКУПЕН ПРОМЕТ 548,\nВКУПНО ДДВ 8,88');
+    expect(bill.amount).toBe(548);
+    expect(bill.amountDoubt).toBe(true);
+  });
+
+  it('is true when the cash line says something else than the total line', () => {
+    const bill = readBillText('ВКУПЕН ПРОМЕТ 300,00\nВО ГОТОВО 450,00');
+    expect(bill.amountDoubt).toBe(true);
+  });
+
+  it('is true when the total had to be taken from somewhere other than its own line', () => {
+    expect(readBillText('Shop\n12,00\n45,50\n8,00').amountDoubt).toBe(true);
+  });
+});

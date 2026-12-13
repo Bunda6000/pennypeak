@@ -7,6 +7,12 @@ export interface ReadBill {
   currency: 'MKD' | 'EUR';
   /** "YYYY-MM-DD" or null when no date was found. */
   date: string | null;
+  /**
+   * True when the total could not be confirmed: it came from somewhere other than the "total" line,
+   * the line was cut off, or the cash or card line says something else. The person should look at
+   * it twice, and the AI may be asked.
+   */
+  amountDoubt?: boolean;
 }
 
 const TOTAL =
@@ -68,19 +74,29 @@ const VAT_RATES = [0.18, 0.05, 0.1];
  * the amount as read does not fit any VAT figure on the receipt but exactly one version with some
  * 8s turned back into 0s does, that version is the total.
  */
-function fixZerosByVat(amount: number, lines: string[]): number {
-  const vats: number[] = [];
+/** Every amount with cents on the receipt: the printed VAT figures are among them. */
+function vatFigures(lines: string[]): number[] {
+  const figures: number[] = [];
   for (const line of lines) {
     for (const m of line.matchAll(/\d{1,6}[.,]\d{2}(?!\d)/g)) {
       const v = parseAmount(m[0]);
-      if (v !== null && v > 0) vats.push(v);
+      if (v !== null && v > 0) figures.push(v);
     }
   }
-  const fits = (total: number) =>
-    VAT_RATES.some((r) => {
-      const expected = (total * r) / (1 + r);
-      return vats.some((v) => Math.abs(v - expected) <= 0.011);
-    });
+  return figures;
+}
+
+/** True when a printed figure is the VAT of `total` at one of the rates. */
+function vatFits(total: number, figures: number[]): boolean {
+  return VAT_RATES.some((r) => {
+    const expected = (total * r) / (1 + r);
+    return figures.some((v) => Math.abs(v - expected) <= 0.011);
+  });
+}
+
+function fixZerosByVat(amount: number, lines: string[]): number {
+  const vats = vatFigures(lines);
+  const fits = (total: number) => vatFits(total, vats);
   if (fits(amount)) return amount;
   const whole = Math.trunc(amount);
   const cents = Math.round((amount - whole) * 100);
@@ -153,6 +169,8 @@ export function readBillText(text: string): ReadBill {
   let amount: number | null = null;
   // Whether the line the total came from has proper cents ("540,00"); a cut-off one ("28,8") is a guess.
   let totalHasCents = true;
+  // Whether the total was read from a "total" line, as opposed to a card line or a guess.
+  let fromTotalLine = false;
   // Macedonian fiscal receipts print the grand total as "ВКУПЕН ПРОМЕТ". It beats every other line,
   // including a "ВКУПНО ДДВ" tax line whose word for tax OCR garbled so that it looks like a total.
   // "ПРОМЕТ ОД МАКЕДОНСКИ ПР." is the turnover of Macedonian products, not the total.
@@ -163,6 +181,7 @@ export function readBillText(text: string): ReadBill {
     if (found.length) {
       amount = Math.max(...found);
       totalHasCents = hasCents(line);
+      fromTotalLine = true;
     }
   }
   for (let i = lines.length - 1; i >= 0 && amount === null; i--) {
@@ -179,6 +198,7 @@ export function readBillText(text: string): ReadBill {
     if (candidates.length) {
       amount = Math.max(...candidates);
       totalHasCents = hasCents(here.length ? line : lines[i + 1]!);
+      fromTotalLine = true;
     }
   }
   // Paying by card charges exactly the total, and that line is short and clean even when the lines
@@ -190,7 +210,10 @@ export function readBillText(text: string): ReadBill {
     // A real card amount always has cents ("719,00"); a long run of digits without them is a misread.
     if (!hasCents(line)) continue;
     const paid = Math.max(0, ...fiscalAmountsIn(line));
-    if (paid > (amount ?? 0)) amount = paid;
+    if (paid > (amount ?? 0)) {
+      amount = paid;
+      fromTotalLine = false;
+    }
   }
   // The same total is printed again on the payment line (card or cash). When the two disagree only in
   // the cents, one of them was misread; whole denars are what shops almost always charge.
@@ -238,6 +261,18 @@ export function readBillText(text: string): ReadBill {
   }
   if (amount !== null) amount = fixZerosByVat(amount, lines);
 
+  // Is the total confirmed? A printed VAT figure that fits it is proof. Without one, a total read from
+  // its own line with cents, that the cash or card line does not contradict, is good enough.
+  let amountDoubt = false;
+  if (amount !== null && !vatFits(amount, vatFigures(lines))) {
+    const total = amount;
+    const paid = lines
+      .filter((l) => PAYMENT.test(l) && hasCents(l))
+      .flatMap((l) => fiscalAmountsIn(l));
+    const contradicted = paid.length > 0 && !paid.some((p) => Math.trunc(p) === Math.trunc(total));
+    amountDoubt = !fromTotalLine || !totalHasCents || contradicted;
+  }
+
   const date = findDate(lines);
 
   /** OCR noise reads like "aE NY ov I oF": mostly one or two letter scraps, or capitals inside words. */
@@ -270,5 +305,5 @@ export function readBillText(text: string): ReadBill {
   const merchantLine = top.find((l) => usable(l) && isCompany(l)) ?? top.find(usable) ?? '';
   const merchant = merchantLine.replace(/\s+/g, ' ').replace(LEGAL_FORM, '').trim().slice(0, 60);
 
-  return { merchant, amount, currency, date };
+  return { merchant, amount, currency, date, amountDoubt };
 }

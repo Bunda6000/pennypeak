@@ -27,5 +27,7 @@ export function readInvoiceText(text: string): ReadInvoice {
     reference: invoice.reference,
     dueDate: invoice.dueDate,
     isInvoice,
+    // An invoice's labelled "amount due" is not a guess.
+    amountDoubt: isInvoice ? false : receipt.amountDoubt,
   };
 }

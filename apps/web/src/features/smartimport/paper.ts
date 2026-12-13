@@ -46,6 +46,59 @@ function splitLevel(grey: ArrayLike<number>): number {
  * Returns null when the photo is mostly paper already, or no clear patch of paper is found.
  */
 export function findPaper(grey: ArrayLike<number>, width: number, height: number): Area | null {
+  const found = locatePaper(grey, width, height);
+  if (!found) return null;
+  const { box } = found;
+  const margin = 0.04;
+  return {
+    x0: Math.max(0, box.x0 / width - margin),
+    y0: Math.max(0, box.y0 / height - margin),
+    x1: Math.min(1, (box.x1 + 1) / width + margin),
+    y1: Math.min(1, (box.y1 + 1) / height + margin),
+  };
+}
+
+/** A point as fractions of the photo: 0 to 1 from the top left. */
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/** The four corners of the paper, as fractions of the photo. */
+export interface Corners {
+  tl: Point;
+  tr: Point;
+  br: Point;
+  bl: Point;
+}
+
+/**
+ * The corners of the paper (see `findPaper`), for straightening a bill photographed at an angle.
+ * Null in the same cases as `findPaper`.
+ */
+export function findPaperCorners(
+  grey: ArrayLike<number>,
+  width: number,
+  height: number,
+): Corners | null {
+  const found = locatePaper(grey, width, height);
+  if (!found) return null;
+  const at = (p: number): Point => ({
+    x: ((p % width) + 0.5) / width,
+    y: (Math.floor(p / width) + 0.5) / height,
+  });
+  const { corners } = found;
+  return { tl: at(corners.tl), tr: at(corners.tr), br: at(corners.br), bl: at(corners.bl) };
+}
+
+function locatePaper(
+  grey: ArrayLike<number>,
+  width: number,
+  height: number,
+): {
+  box: { x0: number; y0: number; x1: number; y1: number };
+  corners: { tl: number; tr: number; br: number; bl: number };
+} | null {
   const level = splitLevel(grey);
   const bright = new Uint8Array(width * height);
   for (let i = 0; i < bright.length; i++) bright[i] = grey[i]! > level * 0.9 ? 1 : 0;
@@ -55,6 +108,7 @@ export function findPaper(grey: ArrayLike<number>, width: number, height: number
   const stack: number[] = [];
   let bestSize = 0;
   let box = { x0: 0, y0: 0, x1: 0, y1: 0 };
+  let best = { tl: 0, tr: 0, br: 0, bl: 0 };
   for (let start = 0; start < bright.length; start++) {
     if (!bright[start] || seen[start]) continue;
     let size = 0;
@@ -62,6 +116,11 @@ export function findPaper(grey: ArrayLike<number>, width: number, height: number
     let y0 = height;
     let x1 = 0;
     let y1 = 0;
+    // The corners of a patch are its points furthest along each diagonal.
+    let tl = start;
+    let tr = start;
+    let br = start;
+    let bl = start;
     stack.push(start);
     seen[start] = 1;
     while (stack.length) {
@@ -73,6 +132,10 @@ export function findPaper(grey: ArrayLike<number>, width: number, height: number
       if (x > x1) x1 = x;
       if (y < y0) y0 = y;
       if (y > y1) y1 = y;
+      if (x + y < (tl % width) + Math.floor(tl / width)) tl = p;
+      if (x + y > (br % width) + Math.floor(br / width)) br = p;
+      if (x - y > (tr % width) - Math.floor(tr / width)) tr = p;
+      if (x - y < (bl % width) - Math.floor(bl / width)) bl = p;
       const next: number[] = [];
       if (x > 0) next.push(p - 1);
       if (x < width - 1) next.push(p + 1);
@@ -91,6 +154,7 @@ export function findPaper(grey: ArrayLike<number>, width: number, height: number
     if (size > bestSize) {
       bestSize = size;
       box = { x0, y0, x1, y1 };
+      best = { tl, tr, br, bl };
     }
   }
 
@@ -98,11 +162,5 @@ export function findPaper(grey: ArrayLike<number>, width: number, height: number
   const share = ((box.x1 - box.x0 + 1) * (box.y1 - box.y0 + 1)) / (width * height);
   if (bestSize === 0 || share < MIN_SHARE || share > MAX_SHARE) return null;
 
-  const margin = 0.04;
-  return {
-    x0: Math.max(0, box.x0 / width - margin),
-    y0: Math.max(0, box.y0 / height - margin),
-    x1: Math.min(1, (box.x1 + 1) / width + margin),
-    y1: Math.min(1, (box.y1 + 1) / height + margin),
-  };
+  return { box, corners: best };
 }
