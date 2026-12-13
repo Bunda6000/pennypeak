@@ -16,6 +16,8 @@ const WORK_SIDE = 3000;
 const PROBE_SIDE = 1400;
 /** Below this, a pass found hardly any readable words. */
 const MIN_SCORE = 600;
+/** A first look this sure is the right way up: reads the wrong way round never got past about 250. */
+const EARLY_SCORE = 800;
 /** A straightened bill must read this much better than the plain crop to be used. */
 const STRAIGHT_GAIN = 1.03;
 /** Surroundings darker than this share of the paper's brightness are not paper. */
@@ -282,6 +284,52 @@ export function ocrLanguages(language: Language): string {
   return `mkd+eng${extra}`;
 }
 
+type Progress = { status: string; progress: number };
+let progressTo: ((m: Progress) => void) | null = null;
+let reader: { languages: string; ready: Promise<Worker> } | null = null;
+let parkTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** How long the engine stays loaded after a read; it holds tens of megabytes of language data. */
+const PARK_AFTER_MS = 3 * 60 * 1000;
+
+/**
+ * The reading engine, started once and kept for the next bill. Starting it means downloading and
+ * compiling the language packs, which on a phone takes longer than reading the photo itself.
+ */
+function readerWorker(): Promise<Worker> {
+  clearTimeout(parkTimer);
+  const languages = ocrLanguages(getLanguage());
+  if (reader && reader.languages === languages) return reader.ready;
+  const old = reader;
+  if (old) void old.ready.then((w) => w.terminate()).catch(() => undefined);
+  const ready = (async () => {
+    const { createWorker } = (await import('tesseract.js')).default;
+    return (await createWorker(languages, 1, {
+      logger: (m: Progress) => progressTo?.(m),
+    })) as unknown as Worker;
+  })();
+  // A failed start must not be remembered, or every later bill would fail the same way.
+  ready.catch(() => {
+    if (reader?.ready === ready) reader = null;
+  });
+  reader = { languages, ready };
+  return ready;
+}
+
+function parkReader() {
+  clearTimeout(parkTimer);
+  parkTimer = setTimeout(() => {
+    const current = reader;
+    reader = null;
+    void current?.ready.then((w) => w.terminate()).catch(() => undefined);
+  }, PARK_AFTER_MS);
+}
+
+/** Starts the engine ahead of time, e.g. when the scan page opens, so the first bill is not slower. */
+export function warmUpReader(): void {
+  void readerWorker().then(parkReader, () => undefined);
+}
+
 /**
  * Reads the text of a bill photo on this device. Phones often hand over a photo lying on its side,
  * so the direction of the text lines is measured first, then the two turns that fit are tried and the better one is read at full size.
@@ -299,12 +347,10 @@ export async function readPhoto(
     shown = Math.max(shown, Math.min(fraction, 0.99));
     onProgress?.(shown);
   };
-  const { createWorker } = (await import('tesseract.js')).default;
-  const worker = (await createWorker(ocrLanguages(getLanguage()), 1, {
-    logger: (m: { status: string; progress: number }) => {
-      if (m.status === 'recognizing text') report(from + (to - from) * m.progress);
-    },
-  })) as unknown as Worker;
+  progressTo = (m) => {
+    if (m.status === 'recognizing text') report(from + (to - from) * m.progress);
+  };
+  const worker = await readerWorker();
   report(0.08);
   try {
     const bitmap = await load(file);
@@ -333,7 +379,9 @@ export async function readPhoto(
         }
       }
     };
-    await tryTurns(likely);
+    await tryTurns(likely.slice(0, 1));
+    // The first look is clearly upright: the upside-down check would only cost time.
+    if (bestScore < EARLY_SCORE) await tryTurns(likely.slice(1));
     // Little readable text: the line direction guess was probably wrong, so try the other turns too.
     if (bestScore < MIN_SCORE) await tryTurns(unlikely);
     // A bill photographed at an angle is straightened first, but only kept when it reads better.
@@ -362,6 +410,7 @@ export async function readPhoto(
     bitmap.close();
     return sureText(data);
   } finally {
-    void worker.terminate();
+    progressTo = null;
+    parkReader();
   }
 }

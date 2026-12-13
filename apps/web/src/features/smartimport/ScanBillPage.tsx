@@ -15,7 +15,7 @@ import { parseMinor } from '../spending/amount';
 import { anyUnsure, readBillAiChoice, unsureOf, writeBillAiChoice, type Unsure } from './billAi';
 import { readInvoiceText } from './invoiceText';
 import { readPdf } from './readPdf';
-import { readPhoto } from './readPhoto';
+import { readPhoto, warmUpReader } from './readPhoto';
 import { suggestCategory } from './suggestCategory';
 import { CategorySelect } from './CategorySelect';
 import { LiveCamera, liveCameraSupported } from './LiveCamera';
@@ -108,6 +108,8 @@ export function ScanBillPage() {
     setFileName(null);
   };
   useEffect(() => discard, []);
+  // Load the reading engine while the person is still framing the bill.
+  useEffect(() => warmUpReader(), []);
 
   const key = merchantKey(merchant);
   const rule = data.status === 'ready' && key ? data.rules.get(key) : undefined;
