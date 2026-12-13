@@ -57,7 +57,7 @@ const session = await signup.json();
 const token = session.accessToken ?? session.token;
 if (!token) fail(`sign-up gave no token: ${JSON.stringify(Object.keys(session))}`);
 const goals = await fetch(`${base}/goals`, { headers: { authorization: `Bearer ${token}` } });
-if (!goals.ok) fail(`reading goals answered ${summary.status}`);
+if (!goals.ok) fail(`reading goals answered ${goals.status}`);
 console.log('sign-up and an authenticated read: ok');
 
 child.kill();

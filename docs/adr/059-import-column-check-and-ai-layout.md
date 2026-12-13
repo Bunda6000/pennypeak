@@ -3,12 +3,14 @@
 Status: accepted
 
 ## Context
+
 The bank import guessed the columns silently and failed with an error on files it did not
 recognise. Statements also carry the other side's account under each payment: private people have
 a 13-digit ID number there, and their names were shown, saved as shop rules and could be sent to
 the AI shop step (ADR-057).
 
 ## Decision
+
 1. After a file is read, a **column check** screen shows which column was read as date, shop,
    money out, money in or one amount column, with a three-line preview. The person confirms or
    changes it. A layout confirmed once is remembered in the browser (keyed by the heading rows) and
@@ -23,6 +25,7 @@ the AI shop step (ADR-057).
    to a person", are never sent to the AI and never saved as a named shop rule.
 
 ## Consequences
+
 - Other banks work after one confirmation instead of failing.
 - Personal names from statements are no longer stored or sent anywhere.
 - PDF statements still need a separate reader (later; needs a redacted sample).
