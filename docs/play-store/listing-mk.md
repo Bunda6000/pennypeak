@@ -34,4 +34,4 @@ PennyPeak дава општи совети за буџетирање, а не ф
 
 **Категорија:** Финансии
 **Е-пошта за контакт:** TODO
-**Политика за приватност:** https://TODO-DOMAIN/privacy
+**Политика за приватност:** https://pennypeak.mijakforge.com/privacy

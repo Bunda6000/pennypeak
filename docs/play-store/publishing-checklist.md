@@ -4,17 +4,17 @@ PennyPeak is an installable web app (manifest, service worker, maskable icons). 
 
 ## Needs from the owner first
 
-1. **A domain.** The TWA is tied to one web address. Use the final one from the start: changing it later means a new verification and a new package.
+1. **A domain.** Decided: `pennypeak.mijakforge.com`. The TWA is tied to one web address, so keep it: changing it later means a new verification and a new package.
 2. **A Google Play developer account** (one-time fee; personal accounts must complete identity checks, and new personal accounts must run a closed test with at least 12 testers for 14 days before production access. Check the current rule in Play Console).
 3. **A contact mailbox on the domain**, for the listing and the privacy policy.
 
 ## Steps
 
-1. Point the domain at the Vercel web project; set the API URL variable if the API moves to a domain too.
-2. Generate the Android package with Bubblewrap (`npx @bubblewrap/cli init --manifest https://TODO-DOMAIN/manifest.webmanifest`) or PWABuilder. Package id suggestion: `app.pennypeak` (decide once; it can never change).
+1. Point the domain at the Vercel web project (done: https://pennypeak.mijakforge.com is live); set the API URL variable if the API moves to a domain too.
+2. Generate the Android package with Bubblewrap (`npx @bubblewrap/cli init --manifest https://pennypeak.mijakforge.com/manifest.webmanifest`) or PWABuilder. Package id suggestion: `app.pennypeak` (decide once; it can never change).
 3. Create an upload key; enrol in **Play App Signing** (Play keeps the real signing key).
 4. In Play Console → Setup → App signing, copy the **SHA-256 certificate fingerprint of the app signing key**.
-5. Fill `assetlinks.template.json` with the package id and that fingerprint, and publish it at `https://TODO-DOMAIN/.well-known/assetlinks.json` (a file in `apps/web/public/.well-known/`). Without it the app opens with a browser bar. Verify with Google's Digital Asset Links tester.
+5. Fill `assetlinks.template.json` with the package id and that fingerprint, and publish it at `https://pennypeak.mijakforge.com/.well-known/assetlinks.json` (a file in `apps/web/public/.well-known/`). Without it the app opens with a browser bar. Verify with Google's Digital Asset Links tester.
 6. Store listing: text from `listing-en.md` and `listing-mk.md`; Data safety from `data-safety.md`; privacy policy and account-deletion URLs.
 7. Graphics: icon 512×512 (use `icons/icon-512.png`), feature graphic 1024×500, 2–8 phone screenshots (see plan below), optional 7-inch tablet shots.
 8. Internal test → closed test → production.

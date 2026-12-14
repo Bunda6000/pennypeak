@@ -14,7 +14,7 @@ export const POLICY = {
   /** Where people send privacy questions and deletion requests. */
   contactEmail: '[CONTACT EMAIL]',
   /** The web address of the app. */
-  appUrl: 'https://pennypeak.vercel.app',
+  appUrl: 'https://pennypeak.mijakforge.com',
   /** Shown at the top of the policy. Change it whenever the policy changes. */
   lastUpdated: '13 December 2026',
 } as const;

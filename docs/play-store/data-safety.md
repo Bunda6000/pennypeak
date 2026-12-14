@@ -35,5 +35,6 @@ A person can choose to keep all data on their own phone or computer (ADR-060). I
 - Financial features: PennyPeak does not move money, hold funds or connect to bank accounts. It is not a loan or banking app. Answer the "financial features" questions with "none of these" unless that changes.
 - Target audience: **18 and over** (not designed for children).
 - Government apps: No.
-- Account deletion URL: https://TODO-DOMAIN/delete-account
+- Privacy policy URL: https://pennypeak.mijakforge.com/privacy
+- Account deletion URL: https://pennypeak.mijakforge.com/delete-account
 - Content rating questionnaire: no violence, sexual content, gambling or user-to-user chat; expected rating: everyone.
