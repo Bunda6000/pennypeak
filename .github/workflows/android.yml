@@ -23,7 +23,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      # The runner image already has the Android SDK; only the licences need accepting.
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+        working-directory: .
       - uses: gradle/actions/setup-gradle@v4
       - name: Build release bundle and debug APK
         run: ./gradlew --no-daemon -PversionCode=${{ github.run_number }} bundleRelease assembleDebug
