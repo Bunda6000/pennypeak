@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Ivory: the app's own background and theme colour, so the shell and the first paint match. -->
+    <color name="colorPrimary">#FAF6EA</color>
+    <!-- Graphite, behind the launcher icon. -->
+    <color name="iconBackground">#36332E</color>
+</resources>

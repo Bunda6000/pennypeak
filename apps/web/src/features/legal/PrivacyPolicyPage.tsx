@@ -39,12 +39,14 @@ export function PrivacyPolicyPage() {
         your financial information in a private database inside your browser on that phone or
         computer and sends none of it to us: there is no account, no email address and no password,
         and we cannot see, recover or delete that data. If you clear your browser data or lose the
-        device, it is gone unless you saved a backup file from Settings. The backup file holds all
-        your data unencrypted, so keep it somewhere safe. You can move your data between the two
-        places in Settings at any time. Moving to the cloud sends a copy to our server; moving to
-        the device copies it down and can delete the cloud account. The features that need our
-        server (reading bill emails, AI help, coach notifications, feedback and password reset) are
-        not available when your data stays on the device.
+        device, it is gone unless you saved a backup file from Settings. In the Android app this
+        database lives in the storage of the browser that powers the app (Chrome), so clearing
+        Chrome&rsquo;s data for PennyPeak removes it too. The backup file holds all your data
+        unencrypted, so keep it somewhere safe. You can move your data between the two places in
+        Settings at any time. Moving to the cloud sends a copy to our server; moving to the device
+        copies it down and can delete the cloud account. The features that need our server (reading
+        bill emails, AI help, coach notifications, feedback and password reset) are not available
+        when your data stays on the device.
       </p>
       <p>
         <strong>Your account.</strong> Your email address and password when you sign up, and an

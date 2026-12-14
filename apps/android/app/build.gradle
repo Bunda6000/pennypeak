@@ -1,0 +1,36 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The release number Play sees. CI passes -PversionCode=<run number>; bump it by hand for a local build.
+def appVersionCode = (project.findProperty('versionCode') ?: '1').toInteger()
+
+android {
+    namespace 'com.mijakforge.pennypeak'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.mijakforge.pennypeak'
+        minSdk 23
+        targetSdk 36
+        versionCode appVersionCode
+        versionName '1.0.0'
+    }
+
+    buildTypes {
+        release {
+            // No signingConfig on purpose: the upload key never leaves the owner's computer.
+            // CI builds an unsigned bundle; the owner signs it (see docs/play-store/android-build.md).
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.6.2'
+}

@@ -11,7 +11,7 @@ PennyPeak is an installable web app (manifest, service worker, maskable icons). 
 ## Steps
 
 1. Point the domain at the Vercel web project (done: https://pennypeak.mijakforge.com is live); set the API URL variable if the API moves to a domain too.
-2. Generate the Android package with Bubblewrap (`npx @bubblewrap/cli init --manifest https://pennypeak.mijakforge.com/manifest.webmanifest`) or PWABuilder. Package id suggestion: `app.pennypeak` (decide once; it can never change).
+2. Generate the Android package with Bubblewrap (`npx @bubblewrap/cli init --manifest https://pennypeak.mijakforge.com/manifest.webmanifest`) or PWABuilder. The Android project is in `apps/android` with package id `com.mijakforge.pennypeak` (decide once; it can never change). See `android-build.md`.
 3. Create an upload key; enrol in **Play App Signing** (Play keeps the real signing key).
 4. In Play Console → Setup → App signing, copy the **SHA-256 certificate fingerprint of the app signing key**.
 5. Fill `assetlinks.template.json` with the package id and that fingerprint, and publish it at `https://pennypeak.mijakforge.com/.well-known/assetlinks.json` (a file in `apps/web/public/.well-known/`). Without it the app opens with a browser bar. Verify with Google's Digital Asset Links tester.

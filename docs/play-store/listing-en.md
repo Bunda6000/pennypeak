@@ -4,7 +4,7 @@ Limits: name 30, short description 80, full description 4000 characters.
 
 **App name (30):** PennyPeak: Budget Coach
 
-**Short description (80):** Plan bills and savings, and get a coach that shows where your money can go further.
+**Short description (80):** Plan your budget, bills, loans and savings in one place.
 
 **Full description:**
 
@@ -33,6 +33,9 @@ YOURS TO KEEP
 PennyPeak gives general budgeting guidance, not financial, tax or legal advice.
 
 **Category:** Finance
-**Contact email:** TODO (a mailbox on the new domain)
+**Contact email:** contact@mijakforge.com
+**Developer name:** Mijak Forge (must match the Play Console account name)
 **Privacy policy URL:** https://pennypeak.mijakforge.com/privacy
 **Account deletion URL (required):** https://pennypeak.mijakforge.com/delete-account
+
+**Graphics:** `assets/icon-512.png`, `assets/feature-graphic-1024x500.png`, `assets/screenshots/phone-*.png` (1080x1920, real app, invented demo data, English).
