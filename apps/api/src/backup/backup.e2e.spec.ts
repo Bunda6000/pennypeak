@@ -303,7 +303,8 @@ describe.skipIf(!process.env.DATABASE_URL)('backup', () => {
       expect(response.status).toBe(201);
       expect((JSON.parse(response.text) as BackupImportResponse).rows).toBeGreaterThan(9_000);
       expect(await e2e.prisma.transaction.count({ where: { userId: bob.id } })).toBe(9_000);
-    });
+      // Writing 9,000 rows takes about 4 seconds on the CI machine, close to the 5 second default.
+    }, 30_000);
 
     it('still refuses an ordinary request that is too big', async () => {
       const bob = await e2e.newUser();
