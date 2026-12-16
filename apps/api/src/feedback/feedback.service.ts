@@ -10,8 +10,8 @@ import { ApiException } from '../common/api.exception.js';
 import { Clock } from '../common/clock.js';
 import { FEEDBACK_REPOSITORY, type FeedbackRepository } from './feedback.repository.js';
 
-/** Until the app has its own domain, feedback goes to the owner's mailbox. Change it with FEEDBACK_EMAIL_TO. */
-export const DEFAULT_FEEDBACK_EMAIL = 'Filip.bundovski@outlook.com';
+/** Until the app has its own domain, feedback goes to the Mijak Forge contact mailbox. Change it with FEEDBACK_EMAIL_TO. */
+export const DEFAULT_FEEDBACK_EMAIL = 'contact@mijakforge.com';
 
 /** A person can send this many in an hour: plenty for real feedback, too few to flood a mailbox. */
 export const FEEDBACK_PER_HOUR = 5;
