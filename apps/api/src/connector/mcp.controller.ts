@@ -39,7 +39,10 @@ export class McpController {
         .json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid request.' } });
       return;
     }
-    const answer = await this.mcp.handle(grant.userId, body as JsonRpcRequest);
+    const answer = await this.mcp.handle(
+      { userId: grant.userId, scope: grant.scope, appName: grant.clientName },
+      body as JsonRpcRequest,
+    );
     if (!answer) {
       res.status(HttpStatus.ACCEPTED).end();
       return;

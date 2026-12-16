@@ -10,7 +10,7 @@ const CHALLENGE = createHash('sha256').update(VERIFIER).digest('base64url');
 beforeAll(() => e2e.start());
 afterAll(() => e2e.stop());
 
-async function connect(user: Awaited<ReturnType<typeof e2e.newUser>>) {
+async function connect(user: Awaited<ReturnType<typeof e2e.newUser>>, scope?: string) {
   const registered = await e2e
     .http()
     .post('/api/v1/oauth/register')
@@ -24,6 +24,7 @@ async function connect(user: Awaited<ReturnType<typeof e2e.newUser>>) {
       codeChallenge: CHALLENGE,
       codeChallengeMethod: 'S256',
       state: 's1',
+      ...(scope ? { scope } : {}),
     })
     .expect(200);
   const code = new URL(approved.body.redirectTo).searchParams.get('code')!;
@@ -120,5 +121,49 @@ describe('connecting Claude or ChatGPT', () => {
         codeChallengeMethod: 'S256',
       })
       .expect(400);
+  });
+
+  it('lets a full-access app add, delete and restore, and a read-only one do nothing', async () => {
+    const user = await e2e.newUser();
+    const { groups } = (await e2e.get('/categories', user).expect(200)).body as {
+      groups: { categories: { id: string; name: string }[] }[];
+    };
+    const categoryId = groups[0]!.categories[0]!.id;
+    const call = (token: string, name: string, args: unknown) =>
+      mcp(token, 'tools/call', { name, arguments: args }).expect(200);
+
+    const readOnly = await connect(user);
+    const refused = await call(readOnly.access_token, 'add_expense', {
+      categoryId,
+      amountMinor: 1200,
+      occurredOn: '2026-12-10',
+    });
+    expect(refused.body.result.isError).toBe(true);
+
+    const full = await connect(user, 'full');
+    const added = await call(full.access_token, 'add_expense', {
+      categoryId,
+      amountMinor: 1200,
+      occurredOn: '2026-12-10',
+      note: 'Coffee',
+    });
+    expect(added.body.result.isError).toBe(false);
+    const expense = JSON.parse(added.body.result.content[0].text) as { id: string; note: string };
+    expect(expense.note).toBe('Coffee · Added by Claude');
+
+    const deleted = await call(full.access_token, 'delete_expense', { id: expense.id });
+    expect(deleted.body.result.isError).toBe(false);
+
+    const trash = await e2e.get('/oauth/trash', user).expect(200);
+    expect(trash.body.items).toHaveLength(1);
+    expect(trash.body.items[0].deletedBy).toBe('Claude');
+
+    await e2e.post(`/oauth/trash/${trash.body.items[0].id}/restore`, user, {}).expect(201);
+    expect((await e2e.get('/oauth/trash', user).expect(200)).body.items).toHaveLength(0);
+    const list = await call(full.access_token, 'list_transactions', { month: '2026-12' });
+    expect(list.body.result.content[0].text).toContain(expense.id);
+
+    const other = await e2e.newUser();
+    expect((await e2e.get('/oauth/trash', other).expect(200)).body.items).toHaveLength(0);
   });
 });

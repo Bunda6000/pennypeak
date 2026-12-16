@@ -18,16 +18,37 @@ vi.mock('../auth/AuthContext', () => ({ useAuth: () => auth }));
 const MCP = 'https://pennypeak.mijakforge.com/api/v1/mcp';
 const grants = {
   mcpUrl: MCP,
-  grants: [{ id: 'g1', clientName: 'Claude', createdAt: '2026-12-10T10:00:00Z', lastUsedAt: null }],
+  grants: [
+    {
+      id: 'g1',
+      clientName: 'Claude',
+      createdAt: '2026-12-10T10:00:00Z',
+      lastUsedAt: null,
+      scope: 'write',
+    },
+  ],
+};
+const trashed = {
+  items: [
+    {
+      id: 't1',
+      kind: 'expense',
+      label: 'Lunch',
+      deletedBy: 'Claude',
+      deletedAt: '2026-12-16T09:00:00Z',
+    },
+  ],
 };
 const query =
   '?client_id=c1&redirect_uri=https%3A%2F%2Fclaude.ai%2Fcb&code_challenge=x&code_challenge_method=S256&state=s1';
 
 beforeEach(() => {
   auth.mode = 'cloud';
-  auth.authedGet.mockImplementation(async (path: string) =>
-    path.startsWith('/oauth/authorize-info') ? { clientName: 'Claude' } : grants,
-  );
+  auth.authedGet.mockImplementation(async (path: string) => {
+    if (path.startsWith('/oauth/authorize-info')) return { clientName: 'Claude' };
+    if (path === '/oauth/trash') return trashed;
+    return grants;
+  });
   auth.authedSend.mockResolvedValue(null);
 });
 afterEach(() => {
@@ -99,7 +120,7 @@ describe('AuthorizePage', () => {
     vi.stubGlobal('location', { ...window.location, assign });
     auth.authedSend.mockResolvedValue({ redirectTo: 'https://claude.ai/cb?code=abc&state=s1' });
     renderPage();
-    expect(await screen.findByText('Claude wants to read your PennyPeak data')).toBeTruthy();
+    expect(await screen.findByText('Claude wants to connect to PennyPeak')).toBeTruthy();
     expect(screen.getByText('Signed in as a@b.test')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Allow read-only access' }));
     await waitFor(() =>
@@ -109,10 +130,33 @@ describe('AuthorizePage', () => {
         codeChallenge: 'x',
         codeChallengeMethod: 'S256',
         state: 's1',
+        scope: 'read',
       }),
     );
     await waitFor(() =>
       expect(assign).toHaveBeenCalledWith('https://claude.ai/cb?code=abc&state=s1'),
+    );
+    vi.unstubAllGlobals();
+  });
+
+  it('lets the person pick another level, and sends it', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    auth.authedSend.mockResolvedValue({ redirectTo: 'https://claude.ai/cb?code=abc' });
+    renderPage();
+    await screen.findByText('Claude wants to connect to PennyPeak');
+    expect((screen.getByRole('radio', { name: /Read only/ }) as HTMLInputElement).checked).toBe(
+      true,
+    );
+    await userEvent.click(screen.getByRole('radio', { name: /Full access/ }));
+    expect(screen.getByText(/Deleted items stay in Trash for 30 days/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Allow full access' }));
+    await waitFor(() =>
+      expect(auth.authedSend).toHaveBeenCalledWith(
+        'POST',
+        '/oauth/authorize',
+        expect.objectContaining({ scope: 'full' }),
+      ),
     );
     vi.unstubAllGlobals();
   });

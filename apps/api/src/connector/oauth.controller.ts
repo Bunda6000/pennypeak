@@ -17,6 +17,7 @@ import { Public } from '../auth/public.decorator.js';
 import { ApiException } from '../common/api.exception.js';
 import { UuidParamPipe } from '../common/uuid-param.pipe.js';
 import { ErrorCode } from '@pennypeak/shared';
+import { ConnectorTrashService } from './connector-trash.service.js';
 import { ConnectorService, OAuthError } from './connector.service.js';
 import {
   authorizationServerMetadata,
@@ -30,6 +31,7 @@ const approveSchema = z.object({
   redirectUri: z.string().max(2000),
   codeChallenge: z.string().max(200),
   codeChallengeMethod: z.string().max(20),
+  scope: z.enum(['read', 'write', 'full']).optional(),
   state: z.string().max(2000).optional(),
 });
 
@@ -50,7 +52,10 @@ async function oauth(
 
 @Controller('oauth')
 export class OAuthController {
-  constructor(private readonly connectors: ConnectorService) {}
+  constructor(
+    private readonly connectors: ConnectorService,
+    private readonly trash: ConnectorTrashService,
+  ) {}
 
   @Public()
   @Get('metadata/authorization-server')
@@ -117,6 +122,7 @@ export class OAuthController {
         id: g.id,
         clientName: g.clientName,
         createdAt: g.createdAt.toISOString(),
+        scope: g.scope,
         lastUsedAt: g.lastUsedAt?.toISOString() ?? null,
       })),
     };
@@ -135,5 +141,16 @@ export class OAuthController {
         'That connection was not found.',
       );
     }
+  }
+
+  /** What apps deleted for this person in the last 30 days, which can be put back. */
+  @Get('trash')
+  async listTrash(@CurrentUser() user: AuthenticatedUser) {
+    return { items: await this.trash.list(user.id) };
+  }
+
+  @Post('trash/:id/restore')
+  async restore(@CurrentUser() user: AuthenticatedUser, @Param('id', UuidParamPipe) id: string) {
+    return this.trash.restore(user.id, id);
   }
 }

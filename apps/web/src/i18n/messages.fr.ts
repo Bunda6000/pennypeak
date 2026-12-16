@@ -1254,7 +1254,8 @@ export const fr: Partial<Record<MessageKey, string>> = {
   'conn.see.forecast': 'Prévisions',
   'conn.see.bills': 'Factures',
   'conn.see.health': 'Score de santé',
-  'conn.seesNot': 'Pas votre mot de passe. Rien ne peut être ajouté, modifié ou supprimé.',
+  'conn.seesNot':
+    'Pas votre mot de passe. Lecture seule, sauf si vous choisissez plus à la connexion.',
   'conn.connected': 'Applications connectées',
   'conn.none': 'Aucune application connectée pour l’instant.',
   'conn.meta': 'Connectée le {date}',
@@ -1295,15 +1296,8 @@ export const fr: Partial<Record<MessageKey, string>> = {
     'ChatGPT peut avertir que PennyPeak n’est pas vérifié. C’est normal pour un connecteur privé. Il peut seulement lire, jamais modifier. Les noms des boutons dans ChatGPT peuvent légèrement différer.',
   'conn.copy': 'Copier',
   'conn.copied': 'Copié',
-  'conn.auth.title': '{app} souhaite lire vos données PennyPeak',
+  'conn.auth.title': '{app} souhaite se connecter à PennyPeak',
   'conn.auth.as': 'Connecté en tant que {email}',
-  'conn.auth.can': 'Elle pourra voir',
-  'conn.auth.can1': 'Revenus, dépenses et catégories',
-  'conn.auth.can2': 'Objectifs, prévisions et score de santé',
-  'conn.auth.can3': 'Factures et idées d’économies',
-  'conn.auth.cannot': 'Elle ne pourra pas',
-  'conn.auth.cannot1': 'Ajouter, modifier ou supprimer quoi que ce soit',
-  'conn.auth.cannot2': 'Voir votre mot de passe',
   'conn.auth.warn':
     'N’autorisez que si vous avez lancé la connexion depuis {app}. Vous pouvez déconnecter à tout moment dans les réglages.',
   'conn.auth.allow': 'Autoriser l’accès en lecture seule',
@@ -1312,6 +1306,43 @@ export const fr: Partial<Record<MessageKey, string>> = {
     'Cette demande de connexion n’est pas valide. Retournez dans l’application et réessayez.',
   'conn.auth.failed': 'Impossible de terminer la connexion. Réessayez.',
   'conn.auth.app': 'cette application',
+  'conn.auth.cannotPrefix': 'Ne peut pas : {text}',
+  'conn.auth.pick': 'Que peut-elle faire ?',
+  'conn.auth.level.read': 'Lecture seule',
+  'conn.auth.level.read.can':
+    'Voir revenus, dépenses, objectifs, factures, prévision et score de santé',
+  'conn.auth.level.read.cannot': 'Ajouter, modifier ou supprimer quoi que ce soit',
+  'conn.auth.level.write': 'Lire et ajouter',
+  'conn.auth.level.write.can':
+    'Ajouter aussi des dépenses et des revenus et marquer des factures comme payées',
+  'conn.auth.level.write.cannot': 'Modifier ou supprimer quoi que ce soit',
+  'conn.auth.level.full': 'Accès complet',
+  'conn.auth.level.full.can':
+    'Ajouter, modifier et supprimer aussi dépenses, revenus, factures et objectifs',
+  'conn.auth.level.full.cannot': 'Modifier votre compte, votre e-mail ou votre mot de passe',
+  'conn.auth.tag.recommended': 'Recommandé',
+  'conn.auth.tag.careful': 'Prudence',
+  'conn.auth.warn.write':
+    'Les entrées qu’elle ajoute sont marquées « Ajouté par {app} ». N’autorisez que si vous avez lancé la connexion depuis {app}.',
+  'conn.auth.warn.full':
+    'Les éléments supprimés restent 30 jours dans la corbeille. Ne choisissez ceci que si vous faites confiance aux changements proposés par {app}.',
+  'conn.auth.allowWrite': 'Autoriser lire et ajouter',
+  'conn.auth.allowFull': 'Autoriser l’accès complet',
+  'conn.level.read': 'Lecture seule',
+  'conn.level.write': 'Lire et ajouter',
+  'conn.level.full': 'Accès complet',
+  'conn.levels.title': 'Vous choisissez à la connexion',
+  'conn.levels.note':
+    'Pour changer ce qu’une application peut faire, déconnectez-la puis reconnectez-la.',
+  'conn.trash.title': 'Supprimé par des applications',
+  'conn.trash.intro': 'Les éléments restent ici 30 jours, puis disparaissent.',
+  'conn.trash.meta': '{kind} · {app} · {date}',
+  'conn.trash.kind.expense': 'Dépense',
+  'conn.trash.kind.income': 'Revenu',
+  'conn.trash.kind.goal': 'Objectif',
+  'conn.trash.restore': 'Restaurer',
+  'conn.trash.restoreLabel': 'Restaurer {name}',
+  'conn.trash.failed': 'Impossible de restaurer. Sa catégorie a peut-être été supprimée.',
 };
 
 export const frCategoryNames: Readonly<Record<string, string>> = {

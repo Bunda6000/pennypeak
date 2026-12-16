@@ -1,3 +1,7 @@
+/** What an app may do: read only, read and add, or full (also edit and delete). */
+export type ConnectorScope = 'read' | 'write' | 'full';
+export const CONNECTOR_SCOPES: readonly ConnectorScope[] = ['read', 'write', 'full'];
+
 export const CONNECTOR_REPOSITORY = Symbol('CONNECTOR_REPOSITORY');
 
 export interface CodeRecord {
@@ -5,6 +9,7 @@ export interface CodeRecord {
   userId: string;
   clientId: string;
   clientName: string;
+  scope: ConnectorScope;
   redirectUri: string;
   codeChallenge: string;
 }
@@ -14,6 +19,7 @@ export interface GrantRecord {
   userId: string;
   clientId: string;
   clientName: string;
+  scope: ConnectorScope;
   accessExpiresAt: Date;
   refreshExpiresAt: Date;
   createdAt: Date;
@@ -35,7 +41,7 @@ export interface ConnectorRepository {
   consumeCode(codeHash: string, now: Date): Promise<CodeRecord | null>;
   createGrant(
     userId: string,
-    client: { id: string; name: string },
+    client: { id: string; name: string; scope: ConnectorScope },
     tokens: TokenHashes,
   ): Promise<void>;
   findGrantByAccessHash(hash: string): Promise<GrantRecord | null>;

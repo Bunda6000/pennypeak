@@ -4,7 +4,9 @@ import { Clock } from '../common/clock.js';
 import { CLIENT_REGISTRY, type ClientRegistry } from './client-registry.js';
 import {
   CONNECTOR_REPOSITORY,
+  CONNECTOR_SCOPES,
   type ConnectorRepository,
+  type ConnectorScope,
   type GrantRecord,
   type TokenHashes,
 } from './connector.repository.js';
@@ -47,7 +49,7 @@ export interface TokenResponse {
   token_type: 'Bearer';
   expires_in: number;
   refresh_token: string;
-  scope: 'read';
+  scope: ConnectorScope;
 }
 
 export const hashSecret = (secret: string): string =>
@@ -68,7 +70,7 @@ export function isAllowedRedirect(uri: string): boolean {
 }
 
 /**
- * Lets apps such as Claude and ChatGPT ask a person for read-only access (ADR-062): OAuth 2.1
+ * Lets apps such as Claude and ChatGPT ask a person for access (ADR-062): read only, read and add, or full: OAuth 2.1
  * authorization code with PKCE (S256), apps register themselves, tokens are random and only their
  * hashes are stored.
  */
@@ -128,10 +130,14 @@ export class ConnectorService {
       redirectUri: string;
       codeChallenge: string;
       codeChallengeMethod: string;
+      /** What the person chose to allow. Missing means read only. */
+      scope?: string;
       state?: string;
     },
   ): Promise<{ redirectTo: string }> {
     const client = this.findClientFor(input.clientId, input.redirectUri);
+    const scope = CONNECTOR_SCOPES.find((s) => s === (input.scope ?? 'read'));
+    if (!scope) throw new OAuthError('invalid_request', 'Unknown access level.');
     if (
       input.codeChallengeMethod !== 'S256' ||
       !/^[A-Za-z0-9_-]{43,128}$/.test(input.codeChallenge)
@@ -143,6 +149,7 @@ export class ConnectorService {
       userId,
       clientId: input.clientId,
       clientName: client.name,
+      scope,
       redirectUri: input.redirectUri,
       codeChallenge: input.codeChallenge,
       codeHash: hashSecret(code),
@@ -216,10 +223,10 @@ export class ConnectorService {
     ) {
       throw new OAuthError('invalid_grant', 'The code does not match this request.');
     }
-    const { response, hashes } = this.mintTokens();
+    const { response, hashes } = this.mintTokens(record.scope);
     await this.repo.createGrant(
       record.userId,
-      { id: record.clientId, name: record.clientName },
+      { id: record.clientId, name: record.clientName, scope: record.scope },
       hashes,
     );
     return response;
@@ -237,12 +244,12 @@ export class ConnectorService {
     ) {
       throw new OAuthError('invalid_grant', 'The refresh token is wrong, revoked or expired.');
     }
-    const { response, hashes } = this.mintTokens();
+    const { response, hashes } = this.mintTokens(grant.scope);
     await this.repo.rotate(grant.id, hashes);
     return response;
   }
 
-  private mintTokens(): { response: TokenResponse; hashes: TokenHashes } {
+  private mintTokens(scope: ConnectorScope): { response: TokenResponse; hashes: TokenHashes } {
     const now = this.clock.now().getTime();
     const access = newSecret();
     const refresh = newSecret();
@@ -252,7 +259,7 @@ export class ConnectorService {
         token_type: 'Bearer',
         expires_in: ACCESS_TTL_MS / 1000,
         refresh_token: refresh,
-        scope: 'read',
+        scope,
       },
       hashes: {
         accessHash: hashSecret(access),

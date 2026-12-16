@@ -1,11 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
+import type { ConnectorLevel } from './levels';
 
 export interface ConnectedApp {
   id: string;
   clientName: string;
   createdAt: string;
   lastUsedAt: string | null;
+  scope: ConnectorLevel;
+}
+
+export interface TrashItem {
+  id: string;
+  kind: 'expense' | 'income' | 'goal';
+  label: string;
+  deletedBy: string;
+  deletedAt: string;
 }
 
 interface GrantsResponse {
@@ -18,6 +28,7 @@ export function useConnector() {
   const { authedGet, authedSend } = useAuth();
   const [data, setData] = useState<GrantsResponse | null>(null);
   const [failed, setFailed] = useState(false);
+  const [trash, setTrash] = useState<TrashItem[]>([]);
 
   const [reloads, setReloads] = useState(0);
 
@@ -30,6 +41,9 @@ export function useConnector() {
         setFailed(false);
       })
       .catch(() => active && setFailed(true));
+    authedGet<{ items: TrashItem[] }>('/oauth/trash')
+      .then((result) => active && setTrash(result.items))
+      .catch(() => undefined);
     return () => {
       active = false;
     };
@@ -45,5 +59,13 @@ export function useConnector() {
     [authedSend, load],
   );
 
-  return { data, failed, disconnect, reload: load };
+  const restore = useCallback(
+    async (id: string) => {
+      await authedSend<unknown>('POST', `/oauth/trash/${encodeURIComponent(id)}/restore`, {});
+      await load();
+    },
+    [authedSend, load],
+  );
+
+  return { data, failed, trash, disconnect, restore, reload: load };
 }

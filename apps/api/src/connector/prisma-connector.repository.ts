@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { CONNECTOR_SCOPES, type ConnectorScope } from './connector.repository.js';
 import type {
   CodeRecord,
   ConnectorRepository,
@@ -7,11 +8,15 @@ import type {
   TokenHashes,
 } from './connector.repository.js';
 
+const toScope = (value: string): ConnectorScope =>
+  CONNECTOR_SCOPES.find((s) => s === value) ?? 'read';
+
 const toGrant = (row: {
   id: string;
   userId: string;
   clientId: string;
   clientName: string;
+  scope: string;
   accessExpiresAt: Date;
   refreshExpiresAt: Date;
   createdAt: Date;
@@ -22,6 +27,7 @@ const toGrant = (row: {
   userId: row.userId,
   clientId: row.clientId,
   clientName: row.clientName,
+  scope: toScope(row.scope),
   accessExpiresAt: row.accessExpiresAt,
   refreshExpiresAt: row.refreshExpiresAt,
   createdAt: row.createdAt,
@@ -39,6 +45,7 @@ export class PrismaConnectorRepository implements ConnectorRepository {
         userId: code.userId,
         clientId: code.clientId,
         clientName: code.clientName,
+        scope: code.scope,
         codeHash: code.codeHash,
         redirectUri: code.redirectUri,
         codeChallenge: code.codeChallenge,
@@ -60,6 +67,7 @@ export class PrismaConnectorRepository implements ConnectorRepository {
       userId: row.userId,
       clientId: row.clientId,
       clientName: row.clientName,
+      scope: toScope(row.scope),
       redirectUri: row.redirectUri,
       codeChallenge: row.codeChallenge,
     };
@@ -67,11 +75,17 @@ export class PrismaConnectorRepository implements ConnectorRepository {
 
   async createGrant(
     userId: string,
-    client: { id: string; name: string },
+    client: { id: string; name: string; scope: ConnectorScope },
     tokens: TokenHashes,
   ): Promise<void> {
     await this.prisma.connectorGrant.create({
-      data: { userId, clientId: client.id, clientName: client.name, ...tokens },
+      data: {
+        userId,
+        clientId: client.id,
+        clientName: client.name,
+        scope: client.scope,
+        ...tokens,
+      },
     });
   }
 

@@ -13,6 +13,6 @@ import { PrismaCategoriesRepository } from './prisma-categories.repository.js';
     { provide: CATEGORIES_REPOSITORY, useClass: PrismaCategoriesRepository },
   ],
   // Other features check that a category exists, is the user's and is not archived.
-  exports: [CATEGORIES_REPOSITORY],
+  exports: [CATEGORIES_REPOSITORY, CategoriesService],
 })
 export class CategoriesModule {}

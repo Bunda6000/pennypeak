@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { SessionService } from '../auth/session.service.js';
 import { BillsService } from '../bills/bills.service.js';
+import { ConnectorTrashService } from '../connector/connector-trash.service.js';
 import { ConnectorService } from '../connector/connector.service.js';
 import { USERS_REPOSITORY, type UsersRepository } from '../users/users.repository.js';
 
@@ -22,6 +23,7 @@ export class MonthlyJobService {
     private readonly bills: BillsService,
     private readonly sessions: SessionService,
     private readonly connectors: ConnectorService,
+    private readonly connectorTrash: ConnectorTrashService,
   ) {}
 
   /**
@@ -50,6 +52,7 @@ export class MonthlyJobService {
     }
     try {
       await this.connectors.deleteStale();
+      await this.connectorTrash.purge();
     } catch (error) {
       failed += 1;
       this.logger.error(`Connector cleanup failed: ${(error as Error).message}`);

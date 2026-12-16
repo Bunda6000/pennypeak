@@ -1,10 +1,18 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
+import type { MessageKey } from '../../i18n/messages';
 import { useT } from '../../i18n/translate';
 import { useAuth } from '../auth/AuthContext';
 import { denyLink, readAuthorizeRequest } from './connectLinks';
+import { CONNECTOR_LEVELS, type ConnectorLevel } from './levels';
 
-/** The Allow page: the chat app sends the person here, and Allow hands it a read-only code. */
+const ALLOW_LABEL: Record<ConnectorLevel, MessageKey> = {
+  read: 'conn.auth.allow',
+  write: 'conn.auth.allowWrite',
+  full: 'conn.auth.allowFull',
+};
+
+/** The Allow page: the chat app sends the person here; they pick what it may do, then Allow. */
 export function AuthorizePage() {
   const { t } = useT();
   const { state, authedGet, authedSend } = useAuth();
@@ -14,6 +22,7 @@ export function AuthorizePage() {
   const [invalid, setInvalid] = useState(request === null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [level, setLevel] = useState<ConnectorLevel>('read');
 
   useEffect(() => {
     if (!request) return;
@@ -43,6 +52,7 @@ export function AuthorizePage() {
         codeChallenge: request.codeChallenge,
         codeChallengeMethod: request.codeChallengeMethod,
         state: request.state,
+        scope: level,
       });
       window.location.assign(redirectTo);
     } catch {
@@ -71,21 +81,57 @@ export function AuthorizePage() {
       </h1>
       <p className="mt-1 text-sm text-gray-600">{t('conn.auth.as', { email })}</p>
 
-      <div className="mt-4 rounded-2xl border border-gray-200 bg-white p-4">
-        <h2 className="font-medium text-gray-900">{t('conn.auth.can')}</h2>
-        <ul className="mt-1 list-disc pl-5 text-sm text-gray-800">
-          <li>{t('conn.auth.can1')}</li>
-          <li>{t('conn.auth.can2')}</li>
-          <li>{t('conn.auth.can3')}</li>
-        </ul>
-        <h2 className="mt-3 font-medium text-gray-900">{t('conn.auth.cannot')}</h2>
-        <ul className="mt-1 list-disc pl-5 text-sm text-gray-800">
-          <li>{t('conn.auth.cannot1')}</li>
-          <li>{t('conn.auth.cannot2')}</li>
-        </ul>
-      </div>
+      <fieldset className="mt-4">
+        <legend className="font-medium text-gray-900">{t('conn.auth.pick')}</legend>
+        <div className="mt-2 flex flex-col gap-2">
+          {CONNECTOR_LEVELS.map((item) => {
+            const key = `conn.auth.level.${item}` as const;
+            const chosen = level === item;
+            return (
+              <label
+                key={item}
+                className={`block cursor-pointer rounded-2xl border p-3 ${
+                  chosen ? 'border-amber-400 bg-amber-50' : 'border-gray-200 bg-white'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <input
+                    type="radio"
+                    name="level"
+                    value={item}
+                    checked={chosen}
+                    onChange={() => setLevel(item)}
+                    className="size-4"
+                  />
+                  <span className="font-medium text-gray-900">{t(key)}</span>
+                  {item === 'read' && (
+                    <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800">
+                      {t('conn.auth.tag.recommended')}
+                    </span>
+                  )}
+                  {item === 'full' && (
+                    <span className="rounded-full bg-amber-200 px-2 py-0.5 text-xs text-amber-900">
+                      {t('conn.auth.tag.careful')}
+                    </span>
+                  )}
+                </span>
+                <span className="mt-1 block pl-6 text-sm text-gray-800">
+                  {t(`${key}.can` as MessageKey)}
+                </span>
+                <span className="block pl-6 text-sm text-gray-600">
+                  {t('conn.auth.cannotPrefix', {
+                    text: t(`${key}.cannot` as MessageKey),
+                  })}
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
 
-      <p className="mt-3 text-sm text-gray-600">{t('conn.auth.warn', { app })}</p>
+      <p className="mt-3 text-sm text-gray-600">
+        {level === 'read' ? t('conn.auth.warn', { app }) : t(`conn.auth.warn.${level}`, { app })}
+      </p>
       {failed && (
         <p role="alert" className="mt-2 text-sm text-red-700">
           {t('conn.auth.failed')}
@@ -97,7 +143,7 @@ export function AuthorizePage() {
         onClick={() => void allow()}
         className="mt-4 flex min-h-12 w-full items-center justify-center rounded-xl bg-amber-300 px-4 font-medium text-gray-900 hover:bg-amber-200 disabled:opacity-60"
       >
-        {t('conn.auth.allow')}
+        {t(ALLOW_LABEL[level])}
       </button>
       <a
         href={denyLink(request)}

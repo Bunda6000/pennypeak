@@ -62,6 +62,7 @@ model User {
   ideaDismissals      IdeaDismissal[]
   connectorGrants     ConnectorGrant[]
   connectorCodes      ConnectorCode[]
+  connectorTrash      ConnectorTrash[]
 
   @@map("users")
 }
@@ -633,6 +634,8 @@ model ConnectorGrant {
   userId           String    @map("user_id") @db.Uuid
   clientId         String    @map("client_id")
   clientName       String    @map("client_name")
+  /// What the app may do: "read", "write" (read and add) or "full" (also edit and delete).
+  scope            String    @default("read")
   accessHash       String    @unique @map("access_hash")
   accessExpiresAt  DateTime  @map("access_expires_at")
   refreshHash      String    @unique @map("refresh_hash")
@@ -653,6 +656,7 @@ model ConnectorCode {
   userId        String    @map("user_id") @db.Uuid
   clientId      String    @map("client_id")
   clientName    String    @map("client_name")
+  scope         String    @default("read")
   codeHash      String    @unique @map("code_hash")
   redirectUri   String    @map("redirect_uri")
   codeChallenge String    @map("code_challenge")
@@ -662,4 +666,24 @@ model ConnectorCode {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("connector_codes")
+}
+
+/// Something an app deleted for a person, kept for 30 days so it can be put back. `payload` is a
+/// copy of the row (and, for a goal, its contributions).
+model ConnectorTrash {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  /// "expense", "income" or "goal".
+  kind      String
+  /// A short description to show in the list, such as "Groceries 12.50".
+  label     String
+  payload   Json
+  /// The name of the app that deleted it.
+  deletedBy String   @map("deleted_by")
+  deletedAt DateTime @default(now()) @map("deleted_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, deletedAt])
+  @@map("connector_trash")
 }

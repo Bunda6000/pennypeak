@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ClientRegistry } from './client-registry.js';
 import { Clock } from '../common/clock.js';
 import type {
+  ConnectorScope,
   CodeRecord,
   ConnectorRepository,
   GrantRecord,
@@ -27,13 +28,18 @@ class FakeRepo implements ConnectorRepository {
     c.used = true;
     return c;
   }
-  async createGrant(userId: string, client: { id: string; name: string }, t: TokenHashes) {
+  async createGrant(
+    userId: string,
+    client: { id: string; name: string; scope: ConnectorScope },
+    t: TokenHashes,
+  ) {
     this.grants.push({
       ...t,
       id: randomUUID(),
       userId,
       clientId: client.id,
       clientName: client.name,
+      scope: client.scope,
       createdAt: new Date(),
       lastUsedAt: null,
       revokedAt: null,
@@ -88,8 +94,9 @@ async function setup() {
     new ClientRegistry(new TextEncoder().encode('x'.repeat(40))),
   );
   const client = await service.register({ client_name: 'Claude', redirect_uris: [REDIRECT] });
-  const approve = async (userId = 'u1') => {
+  const approve = async (userId = 'u1', scope?: string) => {
     const { redirectTo } = await service.approve(userId, {
+      scope,
       clientId: client.client_id,
       redirectUri: REDIRECT,
       codeChallenge: CHALLENGE,
@@ -271,5 +278,30 @@ describe('disconnecting', () => {
     await service.revokeAllForUser('u1');
     expect(await service.authenticate(mine.access_token)).toBeNull();
     expect((await service.authenticate(other.access_token))?.userId).toBe('u2');
+  });
+});
+
+describe('access levels', () => {
+  it('defaults to read only and carries the chosen level from the code to the grant and refresh', async () => {
+    const a = await setup();
+    const plain = await a.exchange((await a.approve()).get('code')!);
+    expect(plain.scope).toBe('read');
+    expect((await a.service.authenticate(plain.access_token))?.scope).toBe('read');
+
+    const b = await setup();
+    const full = await b.exchange((await b.approve('u1', 'full')).get('code')!);
+    expect(full.scope).toBe('full');
+    expect((await b.service.authenticate(full.access_token))?.scope).toBe('full');
+    const again = await b.service.token({
+      grant_type: 'refresh_token',
+      refresh_token: full.refresh_token,
+    });
+    expect(again.scope).toBe('full');
+    expect((await b.service.authenticate(again.access_token))?.scope).toBe('full');
+  });
+
+  it('refuses a level it does not know', async () => {
+    const { approve } = await setup();
+    await expect(approve('u1', 'admin')).rejects.toMatchObject({ error: 'invalid_request' });
   });
 });
