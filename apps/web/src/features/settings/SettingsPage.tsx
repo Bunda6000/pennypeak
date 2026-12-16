@@ -174,6 +174,21 @@ export function SettingsPage() {
 
       {!onDevice && <BillAiSetting />}
 
+      {!onDevice && (
+        <Link
+          to="/connect"
+          className="mt-6 flex min-h-14 items-center gap-3 rounded-2xl border-2 border-gray-200 bg-white px-4 hover:bg-gray-50"
+        >
+          <span className="mr-auto">
+            <span className="block font-medium text-gray-900">{t('conn.link')}</span>
+            <span className="block text-sm text-gray-600">{t('conn.linkText')}</span>
+          </span>
+          <span aria-hidden="true" className="text-gray-500">
+            ›
+          </span>
+        </Link>
+      )}
+
       <DownloadData />
 
       <h2 className="mt-6 font-display text-xl font-semibold text-gray-900">{t('set.security')}</h2>

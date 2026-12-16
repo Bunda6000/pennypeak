@@ -82,6 +82,7 @@ describe('connecting Claude or ChatGPT', () => {
 
     const grants = await e2e.get('/oauth/grants', user).expect(200);
     expect(grants.body.grants).toHaveLength(1);
+    expect(grants.body.mcpUrl).toMatch(/\/api\/v1\/mcp$/);
     expect(grants.body.grants[0].clientName).toBe('Claude');
 
     await e2e.delete(`/oauth/grants/${grants.body.grants[0].id}`, user).expect(204);

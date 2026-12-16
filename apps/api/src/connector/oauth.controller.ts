@@ -20,6 +20,7 @@ import { ErrorCode } from '@pennypeak/shared';
 import { ConnectorService, OAuthError } from './connector.service.js';
 import {
   authorizationServerMetadata,
+  mcpUrl,
   protectedResourceMetadata,
   publicBase,
 } from './connector.urls.js';
@@ -106,11 +107,12 @@ export class OAuthController {
     return oauth(res, () => this.connectors.approve(user.id, parsed.data));
   }
 
-  /** Apps this person has connected, for Settings. */
+  /** Apps this person has connected, and the address to give them, for Settings. */
   @Get('grants')
   async grants(@CurrentUser() user: AuthenticatedUser) {
     const grants = await this.connectors.listGrants(user.id);
     return {
+      mcpUrl: mcpUrl(publicBase()),
       grants: grants.map((g) => ({
         id: g.id,
         clientName: g.clientName,

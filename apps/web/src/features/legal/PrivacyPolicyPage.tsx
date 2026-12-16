@@ -83,6 +83,16 @@ export function PrivacyPolicyPage() {
         notification was sent and its size, and carries the text in encrypted form.
       </p>
       <p>
+        <strong>Connecting Claude or ChatGPT.</strong> If you choose to connect PennyPeak to Claude
+        or ChatGPT in Settings, that app can read your income, spending, goals, forecast, bills and
+        health score, only to answer questions you ask it. It cannot add, change or delete anything
+        and never sees your password. We keep the name of the app, when you connected it and when it
+        was last used, plus a secret key that lets it in (stored only in scrambled form). When you
+        ask a question, the answer data is sent to that app and handled under its own terms and
+        privacy policy. You can disconnect it at any time in Settings; logging out everywhere
+        disconnects all connected apps, and they are deleted with your account.
+      </p>
+      <p>
         <strong>Your data, to take with you.</strong> In Settings you can download your expenses and
         your income as spreadsheet files at any time. The files are made on request and are not kept
         on our server.

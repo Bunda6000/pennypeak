@@ -1240,6 +1240,78 @@ export const fr: Partial<Record<MessageKey, string>> = {
   'dev.cloud': 'Utiliser le cloud à la place',
   'set.deviceSecurity':
     "Il n'y a pas de mot de passe sur cet appareil : quiconque peut ouvrir ce téléphone ou ce navigateur peut ouvrir PennyPeak.",
+  'conn.link': 'Utiliser PennyPeak dans Claude ou ChatGPT',
+  'conn.linkText': 'Posez vos questions sur votre argent dans un chat. Lecture seule.',
+  'conn.title': 'Utiliser PennyPeak dans Claude ou ChatGPT',
+  'conn.intro':
+    'Posez vos questions dans un chat : « Combien ai-je dépensé en nourriture en novembre ? » Ils peuvent lire vos données, jamais les modifier.',
+  'conn.connectClaude': 'Connecter Claude',
+  'conn.connectChatgpt': 'Connecter ChatGPT',
+  'conn.sees': 'Ce qu’ils peuvent voir',
+  'conn.see.spending': 'Dépenses',
+  'conn.see.income': 'Revenus',
+  'conn.see.goals': 'Objectifs',
+  'conn.see.forecast': 'Prévisions',
+  'conn.see.bills': 'Factures',
+  'conn.see.health': 'Score de santé',
+  'conn.seesNot': 'Pas votre mot de passe. Rien ne peut être ajouté, modifié ou supprimé.',
+  'conn.connected': 'Applications connectées',
+  'conn.none': 'Aucune application connectée pour l’instant.',
+  'conn.meta': 'Connectée le {date}',
+  'conn.lastUsed': 'Dernière utilisation le {date}',
+  'conn.neverUsed': 'Pas encore utilisée',
+  'conn.disconnect': 'Déconnecter',
+  'conn.disconnectLabel': 'Déconnecter {name}',
+  'conn.disconnectFailed': 'Impossible de déconnecter. Réessayez.',
+  'conn.loadFailed': 'Impossible de charger vos applications connectées.',
+  'conn.privacy':
+    'Quand vous posez une question, Claude ou ChatGPT reçoit les données de la réponse et les traite selon ses propres conditions. Déconnectez à tout moment ; « Se déconnecter partout » déconnecte tout.',
+  'conn.deviceOnly':
+    'Indisponible quand vos données sont stockées uniquement sur cet appareil. Passez d’abord au cloud dans les réglages.',
+  'conn.back': 'Connecter des applications',
+  'conn.stepsClaude': 'Connecter Claude',
+  'conn.stepsChatgpt': 'Connecter ChatGPT',
+  'conn.claude.1': 'Ouvrez Claude. Le nom PennyPeak et l’adresse sont déjà remplis.',
+  'conn.claude.open': 'Ouvrir Claude',
+  'conn.claude.2': 'Dans Claude, vérifiez les détails et touchez « Ajouter ».',
+  'conn.claude.3': 'Claude vous ramène dans PennyPeak. Touchez « Autoriser ».',
+  'conn.claude.4': 'Posez vos questions : « Puis-je atteindre mon objectif voiture d’ici juin ? »',
+  'conn.claude.note':
+    'Pas de copier-coller. Vous préférez le faire à la main ? Copiez plutôt l’adresse.',
+  'conn.gpt.notice':
+    'ChatGPT exige pour cela le mode développeur (Developer mode), sur le site de ChatGPT. Avec un forfait professionnel, un administrateur doit d’abord l’activer. La configuration prend environ deux minutes.',
+  'conn.gpt.1':
+    'Ouvrez ChatGPT dans votre navigateur et activez le Developer mode dans les réglages des connecteurs.',
+  'conn.gpt.open': 'Ouvrir ChatGPT',
+  'conn.gpt.2': 'Créez un nouveau connecteur et copiez-y ces valeurs :',
+  'conn.gpt.name': 'Nom',
+  'conn.gpt.address': 'Adresse (URL du serveur MCP)',
+  'conn.gpt.oauth': 'Réglez la connexion sur OAuth. Laissez l’ID client et le secret vides.',
+  'conn.gpt.3':
+    'ChatGPT vous envoie vers PennyPeak. Vérifiez les détails et touchez « Autoriser ».',
+  'conn.gpt.4':
+    'Dans un nouveau chat, touchez + et choisissez PennyPeak, puis demandez : « Combien ai-je dépensé en nourriture en novembre ? »',
+  'conn.gpt.warn':
+    'ChatGPT peut avertir que PennyPeak n’est pas vérifié. C’est normal pour un connecteur privé. Il peut seulement lire, jamais modifier. Les noms des boutons dans ChatGPT peuvent légèrement différer.',
+  'conn.copy': 'Copier',
+  'conn.copied': 'Copié',
+  'conn.auth.title': '{app} souhaite lire vos données PennyPeak',
+  'conn.auth.as': 'Connecté en tant que {email}',
+  'conn.auth.can': 'Elle pourra voir',
+  'conn.auth.can1': 'Revenus, dépenses et catégories',
+  'conn.auth.can2': 'Objectifs, prévisions et score de santé',
+  'conn.auth.can3': 'Factures et idées d’économies',
+  'conn.auth.cannot': 'Elle ne pourra pas',
+  'conn.auth.cannot1': 'Ajouter, modifier ou supprimer quoi que ce soit',
+  'conn.auth.cannot2': 'Voir votre mot de passe',
+  'conn.auth.warn':
+    'N’autorisez que si vous avez lancé la connexion depuis {app}. Vous pouvez déconnecter à tout moment dans les réglages.',
+  'conn.auth.allow': 'Autoriser l’accès en lecture seule',
+  'conn.auth.cancel': 'Annuler',
+  'conn.auth.bad':
+    'Cette demande de connexion n’est pas valide. Retournez dans l’application et réessayez.',
+  'conn.auth.failed': 'Impossible de terminer la connexion. Réessayez.',
+  'conn.auth.app': 'cette application',
 };
 
 export const frCategoryNames: Readonly<Record<string, string>> = {

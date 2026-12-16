@@ -1,8 +1,15 @@
 import { allowedOrigins } from '../common/origins.js';
 
-/** The public address people and apps use (the web app, which forwards /api/v1 to the API). */
+/** The address of the Play Store app and of the privacy policy: the one apps are told to use. */
+const PRODUCTION_PUBLIC_URL = 'https://pennypeak.mijakforge.com';
+
+/**
+ * The public address people and apps use (the web app, which forwards /api/v1 to the API). Set
+ * CONNECTOR_PUBLIC_URL to change it; locally it is the first web origin.
+ */
 export function publicBase(env: NodeJS.ProcessEnv = process.env): string {
-  return (env.CONNECTOR_PUBLIC_URL?.trim() || allowedOrigins(env)[0]!).replace(/\/+$/, '');
+  const fallback = env.NODE_ENV === 'production' ? PRODUCTION_PUBLIC_URL : allowedOrigins(env)[0]!;
+  return (env.CONNECTOR_PUBLIC_URL?.trim() || fallback).replace(/\/+$/, '');
 }
 
 export const mcpUrl = (base: string): string => `${base}/api/v1/mcp`;

@@ -7,6 +7,10 @@ import { RegisterPage } from './features/auth/RegisterPage';
 import { RequireAuth } from './features/auth/RequireAuth';
 import { BudgetGridPage } from './features/budget/BudgetGridPage';
 import { CategoriesPage } from './features/categories/CategoriesPage';
+import { AuthorizePage } from './features/connect/AuthorizePage';
+import { ConnectChatgptPage } from './features/connect/ConnectChatgptPage';
+import { ConnectClaudePage } from './features/connect/ConnectClaudePage';
+import { ConnectPage } from './features/connect/ConnectPage';
 import { CoachPage } from './features/coach/CoachPage';
 import { FeedbackPage } from './features/feedback/FeedbackPage';
 import { ForecastPage } from './features/forecast/ForecastPage';
@@ -97,6 +101,38 @@ const appRoutes: RouteObject[] = [
     element: (
       <RequireAuth>
         <SettingsPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/connect',
+    element: (
+      <RequireAuth>
+        <ConnectPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/connect/claude',
+    element: (
+      <RequireAuth>
+        <ConnectClaudePage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/connect/chatgpt',
+    element: (
+      <RequireAuth>
+        <ConnectChatgptPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/connect/authorize',
+    element: (
+      <RequireAuth>
+        <AuthorizePage />
       </RequireAuth>
     ),
   },

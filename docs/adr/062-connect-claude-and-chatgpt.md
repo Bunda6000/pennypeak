@@ -1,6 +1,6 @@
 # ADR-062: Connect PennyPeak to Claude and ChatGPT (read-only)
 
-Status: accepted. Backend built; the Settings > Connect screen and the consent page are waiting for a design approval.
+Status: accepted. Built: backend, Settings > Connect screens (Claude link, ChatGPT steps) and the Allow page at /connect/authorize. Design approved.
 
 ## Context
 
