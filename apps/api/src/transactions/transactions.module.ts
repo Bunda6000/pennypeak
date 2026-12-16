@@ -14,6 +14,6 @@ import { TransactionsService } from './transactions.service.js';
     TransactionsService,
     { provide: TRANSACTIONS_REPOSITORY, useClass: PrismaTransactionsRepository },
   ],
-  exports: [TRANSACTIONS_REPOSITORY],
+  exports: [TRANSACTIONS_REPOSITORY, TransactionsService],
 })
 export class TransactionsModule {}

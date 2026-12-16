@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { Clock } from '../common/clock.js';
+import { ConnectorModule } from '../connector/connector.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { AccessTokenService } from './access-token.service.js';
 import { AuthConfig, loadAuthConfig } from './auth.config.js';
@@ -21,7 +22,7 @@ import { REFRESH_TOKENS_REPOSITORY } from './refresh-tokens.repository.js';
 import { SessionService } from './session.service.js';
 
 @Module({
-  imports: [UsersModule],
+  imports: [UsersModule, ConnectorModule],
   controllers: [AuthController, MeController],
   providers: [
     Clock,

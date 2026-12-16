@@ -60,6 +60,8 @@ model User {
   ideaExclusions      IdeaExclusion[]
   pushSubscriptions   PushSubscription[]
   ideaDismissals      IdeaDismissal[]
+  connectorGrants     ConnectorGrant[]
+  connectorCodes      ConnectorCode[]
 
   @@map("users")
 }
@@ -621,4 +623,43 @@ model AiUsage {
 
   @@id([userId, day, kind])
   @@map("ai_usage")
+}
+
+/// What one person allowed one app (Claude, ChatGPT, ...) to read, with its current token pair as
+/// hashes only (ADR-062). The app itself is not stored: its client id is a signed note of its name
+/// and return addresses.
+model ConnectorGrant {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  clientId         String    @map("client_id")
+  clientName       String    @map("client_name")
+  accessHash       String    @unique @map("access_hash")
+  accessExpiresAt  DateTime  @map("access_expires_at")
+  refreshHash      String    @unique @map("refresh_hash")
+  refreshExpiresAt DateTime  @map("refresh_expires_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  lastUsedAt       DateTime? @map("last_used_at")
+  revokedAt        DateTime? @map("revoked_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("connector_grants")
+}
+
+/// A one-time sign-in code handed to the app's redirect address. Single use, 5 minutes.
+model ConnectorCode {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  clientId      String    @map("client_id")
+  clientName    String    @map("client_name")
+  codeHash      String    @unique @map("code_hash")
+  redirectUri   String    @map("redirect_uri")
+  codeChallenge String    @map("code_challenge")
+  expiresAt     DateTime  @map("expires_at")
+  usedAt        DateTime? @map("used_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("connector_codes")
 }

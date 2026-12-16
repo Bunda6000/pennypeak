@@ -1,6 +1,6 @@
 # ADR-062: Connect PennyPeak to Claude and ChatGPT (read-only)
 
-Status: proposed (screen design awaiting approval; nothing built yet)
+Status: accepted. Backend built; the Settings > Connect screen and the consent page are waiting for a design approval.
 
 ## Context
 
@@ -23,10 +23,16 @@ speak MCP (Model Context Protocol) over HTTPS and sign the person in with OAuth.
    Each tool has a hard row limit and returns only what the question needs.
 5. **Sign-in: OAuth 2.1 authorization code + PKCE**, with the metadata and dynamic client
    registration endpoints that Claude and ChatGPT expect. The person signs in on a PennyPeak
-   consent page that says which app asks and what it can see, then taps Allow.
+   consent page (`/connect/authorize`, a web screen) that says which app asks and what it can see,
+   then taps Allow. Metadata is served at `/.well-known/oauth-*` through web rewrites.
+   **Apps are not stored.** A client id is a signed note (HMAC with a key derived from
+   `JWT_SECRET`) of the app's name and return addresses, so strangers cannot fill a table, and
+   only https or localhost return addresses are accepted.
 6. **Tokens.** Connector access tokens are a separate kind from web sessions (ADR-004): scope
    `read`, 1 hour, with a rotating refresh token. Only hashes are stored. Table
-   `connector_grants` (user, client name, created, last used, revoked).
+   `connector_grants` (user, app, hashes, created, last used, revoked) and `connector_codes`
+   (single use, 5 minutes). Both belong to a user and are deleted with them (ADR-006, ADR-040).
+   Settings: `CONNECTOR_PUBLIC_URL` (default: the web address) is the address apps are told to use.
 7. **Control.** Settings > Connect lists connected apps with last use and a Disconnect button
    (revokes at once). "Log out everywhere" and account deletion also revoke grants (ADR-030,
    ADR-040).

@@ -1,13 +1,14 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
 import { BillsModule } from '../bills/bills.module.js';
+import { ConnectorModule } from '../connector/connector.module.js';
 import { PushModule } from '../push/push.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { JobsController } from './jobs.controller.js';
 import { MonthlyJobService } from './monthly-job.service.js';
 
 @Module({
-  imports: [AuthModule, BillsModule, PushModule, UsersModule],
+  imports: [AuthModule, BillsModule, ConnectorModule, PushModule, UsersModule],
   controllers: [JobsController],
   providers: [MonthlyJobService],
 })

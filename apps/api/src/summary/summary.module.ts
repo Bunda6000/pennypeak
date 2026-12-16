@@ -8,5 +8,6 @@ import { SummaryService } from './summary.service.js';
   imports: [IncomeModule, TransactionsModule],
   controllers: [SummaryController],
   providers: [SummaryService],
+  exports: [SummaryService],
 })
 export class SummaryModule {}

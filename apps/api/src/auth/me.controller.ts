@@ -20,6 +20,7 @@ import {
   type UserResponse,
 } from '@pennypeak/shared';
 import type { Request, Response } from 'express';
+import { ConnectorService } from '../connector/connector.service.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { AuthConfig } from './auth.config.js';
 import { clearRefreshCookie } from './refresh-cookie.js';
@@ -33,6 +34,7 @@ export class MeController {
     private readonly auth: AuthService,
     private readonly sessions: SessionService,
     private readonly config: AuthConfig,
+    private readonly connectors: ConnectorService,
   ) {}
 
   @Get()
@@ -74,7 +76,7 @@ export class MeController {
     clearRefreshCookie(res, this.config.cookieSecure);
   }
 
-  /** Log out everywhere: every refresh token of the user is revoked, this device's cookie cleared. */
+  /** Log out everywhere: every refresh token of the user and every connected app is revoked, this device's cookie cleared. */
   @Post('logout-all')
   @HttpCode(HttpStatus.NO_CONTENT)
   async logoutAll(
@@ -82,6 +84,7 @@ export class MeController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
     await this.sessions.endAll(user.id);
+    await this.connectors.revokeAllForUser(user.id);
     clearRefreshCookie(res, this.config.cookieSecure);
   }
 }

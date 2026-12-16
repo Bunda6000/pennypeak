@@ -18,5 +18,6 @@ import { ForecastService } from './forecast.service.js';
   ],
   controllers: [ForecastController],
   providers: [ForecastService, Clock],
+  exports: [ForecastService],
 })
 export class ForecastModule {}

@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { SessionService } from '../auth/session.service.js';
 import { BillsService } from '../bills/bills.service.js';
+import { ConnectorService } from '../connector/connector.service.js';
 import { USERS_REPOSITORY, type UsersRepository } from '../users/users.repository.js';
 
 export interface MonthlyJobResult {
@@ -20,6 +21,7 @@ export class MonthlyJobService {
     @Inject(USERS_REPOSITORY) private readonly users: UsersRepository,
     private readonly bills: BillsService,
     private readonly sessions: SessionService,
+    private readonly connectors: ConnectorService,
   ) {}
 
   /**
@@ -45,6 +47,12 @@ export class MonthlyJobService {
     } catch (error) {
       failed += 1;
       this.logger.error(`Token cleanup failed: ${(error as Error).message}`);
+    }
+    try {
+      await this.connectors.deleteStale();
+    } catch (error) {
+      failed += 1;
+      this.logger.error(`Connector cleanup failed: ${(error as Error).message}`);
     }
     this.logger.log(
       `Monthly job: ${ids.length} users, ${billsCreated} bills created, ${tokensDeleted} old tokens deleted, ${failed} failed`,

@@ -6,6 +6,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { BackupModule } from './backup/backup.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { CoachModule } from './coach/coach.module.js';
+import { ConnectorModule } from './connector/connector.module.js';
 import { ExportModule } from './export/export.module.js';
 import { FeedbackModule } from './feedback/feedback.module.js';
 import { ForecastModule } from './forecast/forecast.module.js';
@@ -61,6 +62,7 @@ import { TransactionsModule } from './transactions/transactions.module.js';
     BudgetModule,
     SmartImportModule,
     InboundEmailModule,
+    ConnectorModule,
   ],
   providers: [Clock, { provide: APP_GUARD, useClass: RequestRateLimitGuard }],
 })

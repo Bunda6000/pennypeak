@@ -22,6 +22,18 @@
       "source": "/api/v1/:path*",
       "destination": "https://pennypeak-app-api.vercel.app/api/v1/:path*"
     },
+    {
+      "source": "/.well-known/oauth-authorization-server",
+      "destination": "https://pennypeak-app-api.vercel.app/api/v1/oauth/metadata/authorization-server"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/:path*",
+      "destination": "https://pennypeak-app-api.vercel.app/api/v1/oauth/metadata/protected-resource"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource",
+      "destination": "https://pennypeak-app-api.vercel.app/api/v1/oauth/metadata/protected-resource"
+    },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
