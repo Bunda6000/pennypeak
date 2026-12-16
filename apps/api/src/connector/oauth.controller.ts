@@ -26,7 +26,7 @@ import {
 } from './connector.urls.js';
 
 const approveSchema = z.object({
-  clientId: z.string().max(100),
+  clientId: z.string().max(2000),
   redirectUri: z.string().max(2000),
   codeChallenge: z.string().max(200),
   codeChallengeMethod: z.string().max(20),
