@@ -11,6 +11,7 @@ export default tseslint.config(
       '**/coverage/**',
       '**/generated/**',
       'apps/web/public/device/**',
+      'apps/android/**',
     ],
   },
   js.configs.recommended,

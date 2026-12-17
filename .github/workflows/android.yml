@@ -1,0 +1,38 @@
+name: Android
+
+# Builds the Google Play Android shell (apps/android) as an UNSIGNED release bundle plus a debug APK for
+# testing. The upload key is never put here: the owner signs the .aab on their own computer
+# (docs/play-store/android-build.md). Run it by hand from the Actions tab, or it runs when the shell changes.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['apps/android/**', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['apps/android/**', '.github/workflows/android.yml']
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      # The runner image already has the Android SDK; only the licences need accepting.
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+        working-directory: .
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build release bundle and debug APK
+        run: ./gradlew --no-daemon -PversionCode=${{ github.run_number }} bundleRelease assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pennypeak-android-unsigned
+          path: |
+            apps/android/app/build/outputs/bundle/release/app-release.aab
+            apps/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

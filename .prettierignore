@@ -3,3 +3,5 @@ coverage
 pnpm-lock.yaml
 **/generated
 apps/web/public/device
+
+apps/android

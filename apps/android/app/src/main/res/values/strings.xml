@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appName">PennyPeak</string>
+    <string name="launcherName">PennyPeak</string>
+    <string name="launchUrl">https://pennypeak.mijakforge.com/</string>
+    <string name="webManifestUrl">https://pennypeak.mijakforge.com/manifest.webmanifest</string>
+    <!-- Ties the app to the site. The site side is https://pennypeak.mijakforge.com/.well-known/assetlinks.json -->
+    <string name="assetStatements">
+        [{ \"relation\": [\"delegate_permission/common.handle_all_urls\"],
+           \"target\": { \"namespace\": \"web\", \"site\": \"https://pennypeak.mijakforge.com\" } }]
+    </string>
+</resources>
