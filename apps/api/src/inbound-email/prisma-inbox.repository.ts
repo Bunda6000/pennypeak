@@ -144,6 +144,10 @@ export class PrismaInboxRepository implements InboxRepository {
     return { applied, ignored };
   }
 
+  async deletePending(userId: string): Promise<void> {
+    await this.prisma.inboundEmail.deleteMany({ where: { userId, status: 'pending' } });
+  }
+
   async listTrusted(userId: string): Promise<string[]> {
     const rows = await this.prisma.trustedSender.findMany({
       where: { userId },

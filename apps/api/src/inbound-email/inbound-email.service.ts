@@ -361,6 +361,11 @@ export class InboundEmailService {
     return fallback.id;
   }
 
+  /** Drops the emails still waiting for review (used when a mailbox is disconnected with its data). */
+  discardPending(userId: string): Promise<void> {
+    return this.inbox.deletePending(userId);
+  }
+
   async untrust(userId: string, from: string): Promise<InboxResponse> {
     await this.inbox.untrust(userId, senderAddress(from));
     return this.list(userId);

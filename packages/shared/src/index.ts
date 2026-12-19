@@ -22,5 +22,6 @@ export * from './auth/password-reset.js';
 export * from './auth/delete-account.js';
 export * from './smart-import.js';
 export * from './inbox.js';
+export * from './mailbox.js';
 export * from './bill-reader.js';
 export * from './backup.js';

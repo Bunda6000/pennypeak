@@ -3,6 +3,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { Public } from '../auth/public.decorator.js';
 import { ApiException } from '../common/api.exception.js';
 import { ErrorCode } from '@pennypeak/shared';
+import { type MailboxJobResult, MailboxService } from '../mailbox/mailbox.service.js';
 import { type PushJobResult, PushService } from '../push/push.service.js';
 import { type MonthlyJobResult, MonthlyJobService } from './monthly-job.service.js';
 
@@ -25,6 +26,7 @@ export class JobsController {
   constructor(
     private readonly monthly: MonthlyJobService,
     private readonly push: PushService,
+    private readonly mailboxes: MailboxService,
   ) {}
 
   @Get('monthly')
@@ -42,5 +44,14 @@ export class JobsController {
       throw new ApiException(HttpStatus.UNAUTHORIZED, ErrorCode.Unauthorized, 'Not authorized.');
     }
     return this.push.sendDailyNotes();
+  }
+
+  /** Reads new bill emails from every connected mailbox. */
+  @Get('mailbox-sync')
+  mailboxSync(@Headers('authorization') authorization?: string): Promise<MailboxJobResult> {
+    if (!isCronAuthorized(authorization, process.env.CRON_SECRET)) {
+      throw new ApiException(HttpStatus.UNAUTHORIZED, ErrorCode.Unauthorized, 'Not authorized.');
+    }
+    return this.mailboxes.syncAll();
   }
 }

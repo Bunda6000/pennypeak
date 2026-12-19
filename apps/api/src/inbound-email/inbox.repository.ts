@@ -65,6 +65,9 @@ export interface InboxRepository {
   /** How many emails from this address the user applied and ignored, to learn what they care about. */
   senderHistory(userId: string, fromAddress: string): Promise<{ applied: number; ignored: number }>;
 
+  /** Removes every email still waiting for review (not applied or ignored ones). */
+  deletePending(userId: string): Promise<void>;
+
   listTrusted(userId: string): Promise<string[]>;
   trust(userId: string, fromAddress: string): Promise<void>;
   untrust(userId: string, fromAddress: string): Promise<void>;

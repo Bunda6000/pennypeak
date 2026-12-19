@@ -17,5 +17,6 @@ import { PrismaInboxRepository } from './prisma-inbox.repository.js';
     Clock,
     { provide: INBOX_REPOSITORY, useClass: PrismaInboxRepository },
   ],
+  exports: [InboundEmailService],
 })
 export class InboundEmailModule {}

@@ -57,6 +57,7 @@ model User {
   coachSetting        CoachSetting?
   ideaExclusions      IdeaExclusion[]
   pushSubscriptions   PushSubscription[]
+  mailboxConnection   MailboxConnection?
   ideaDismissals      IdeaDismissal[]
   connectorGrants     ConnectorGrant[]
   connectorCodes      ConnectorCode[]
@@ -684,4 +685,25 @@ model ConnectorTrash {
 
   @@index([userId, deletedAt])
   @@map("connector_trash")
+}
+
+/// A mailbox the person connected so bill emails are read without forwarding. One per user. Only the
+/// refresh token is kept, encrypted by the API; never the emails.
+model MailboxConnection {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @unique @map("user_id") @db.Uuid
+  /// outlook.
+  provider        String
+  email           String
+  refreshTokenEnc String    @map("refresh_token_enc")
+  /// active, paused or expired.
+  status          String    @default("active")
+  /// Mail received up to this time has been read. The next check starts here.
+  syncedUntil     DateTime  @map("synced_until")
+  lastSyncedAt    DateTime? @map("last_synced_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("mailbox_connections")
 }

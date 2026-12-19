@@ -94,6 +94,14 @@ export class InMemoryInbox implements InboxRepository {
 
   readonly trusted: { userId: string; fromAddress: string }[] = [];
 
+  deletePending(userId: string): Promise<void> {
+    for (let i = this.rows.length - 1; i >= 0; i--) {
+      const row = this.rows[i]!;
+      if (row.userId === userId && row.status === 'pending') this.rows.splice(i, 1);
+    }
+    return Promise.resolve();
+  }
+
   listTrusted(userId: string): Promise<string[]> {
     return Promise.resolve(
       this.trusted

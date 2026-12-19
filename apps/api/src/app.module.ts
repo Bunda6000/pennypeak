@@ -14,6 +14,7 @@ import { GoalsModule } from './goals/goals.module.js';
 import { HealthScoreModule } from './health-score/health-score.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InboundEmailModule } from './inbound-email/inbound-email.module.js';
+import { MailboxModule } from './mailbox/mailbox.module.js';
 import { IncomeModule } from './income/income.module.js';
 import { BillsModule } from './bills/bills.module.js';
 import { BudgetModule } from './budget/budget.module.js';
@@ -62,6 +63,7 @@ import { TransactionsModule } from './transactions/transactions.module.js';
     BudgetModule,
     SmartImportModule,
     InboundEmailModule,
+    MailboxModule,
     ConnectorModule,
   ],
   providers: [Clock, { provide: APP_GUARD, useClass: RequestRateLimitGuard }],
