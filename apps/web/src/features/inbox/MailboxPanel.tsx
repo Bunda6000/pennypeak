@@ -1,4 +1,9 @@
-import type { MailboxResponse, MailboxStartResponse, MailboxSyncResponse } from '@pennypeak/shared';
+import type {
+  MailboxProvider,
+  MailboxResponse,
+  MailboxStartResponse,
+  MailboxSyncResponse,
+} from '@pennypeak/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useT } from '../../i18n/translate';
@@ -68,11 +73,11 @@ export function MailboxPanel({ onChanged }: { onChanged: () => void }) {
     }
   }
 
-  const connect = () =>
+  const connect = (provider: MailboxProvider) =>
     run(async () => {
       const { url } = await authedSend<MailboxStartResponse>(
         'POST',
-        `/mailbox/outlook/start?days=${days}`,
+        `/mailbox/${provider}/start?days=${days}`,
         {},
       );
       window.location.assign(url);
@@ -107,7 +112,7 @@ export function MailboxPanel({ onChanged }: { onChanged: () => void }) {
   const { connection } = state;
 
   if (!connection) {
-    if (!state.available.includes('outlook')) return noteLine;
+    if (state.available.length === 0) return noteLine;
     return (
       <div className="mt-4 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
         <h2 className="font-display text-base font-semibold">{t('mailbox.title')}</h2>
@@ -128,11 +133,18 @@ export function MailboxPanel({ onChanged }: { onChanged: () => void }) {
             </label>
           ))}
         </fieldset>
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <button type="button" className={primary} disabled={busy} onClick={connect}>
-            {t('mailbox.connectOutlook')}
-          </button>
-          <span className="text-sm text-gray-500">{t('mailbox.gmailSoon')}</span>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {state.available.map((provider) => (
+            <button
+              key={provider}
+              type="button"
+              className={primary}
+              disabled={busy}
+              onClick={() => connect(provider)}
+            >
+              {t(provider === 'gmail' ? 'mailbox.connectGmail' : 'mailbox.connectOutlook')}
+            </button>
+          ))}
         </div>
         {noteLine}
       </div>
@@ -172,7 +184,12 @@ export function MailboxPanel({ onChanged }: { onChanged: () => void }) {
       ) : (
         <div className="mt-3 flex flex-wrap gap-2">
           {expired ? (
-            <button type="button" className={primary} disabled={busy} onClick={connect}>
+            <button
+              type="button"
+              className={primary}
+              disabled={busy}
+              onClick={() => connect(connection.provider)}
+            >
               {t('mailbox.reconnect')}
             </button>
           ) : (

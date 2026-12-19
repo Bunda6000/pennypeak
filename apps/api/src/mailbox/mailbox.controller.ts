@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Param,
   Delete,
   Get,
   HttpCode,
@@ -11,7 +12,10 @@ import {
   Redirect,
 } from '@nestjs/common';
 import {
+  ErrorCode,
   type DisconnectMailboxData,
+  MAILBOX_PROVIDERS,
+  type MailboxProvider,
   disconnectMailboxSchema,
   type MailboxResponse,
   type MailboxStartResponse,
@@ -21,9 +25,17 @@ import {
 } from '@pennypeak/shared';
 import { type AuthenticatedUser, CurrentUser } from '../auth/current-user.decorator.js';
 import { Public } from '../auth/public.decorator.js';
+import { ApiException } from '../common/api.exception.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { publicBase } from '../connector/connector.urls.js';
 import { MailboxService } from './mailbox.service.js';
+
+function providerOf(value: string): MailboxProvider {
+  if (!(MAILBOX_PROVIDERS as readonly string[]).includes(value)) {
+    throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NotFound, 'Unknown mailbox type.');
+  }
+  return value as MailboxProvider;
+}
 
 @Controller('mailbox')
 export class MailboxController {
@@ -35,24 +47,27 @@ export class MailboxController {
   }
 
   /** Where to send the person to approve read access. `days` is the first look-back: 30 or 90. */
-  @Post('outlook/start')
+  @Post(':provider/start')
   @HttpCode(HttpStatus.OK)
   start(
     @CurrentUser() user: AuthenticatedUser,
+    @Param('provider') provider: string,
     @Query('days') days?: string,
   ): MailboxStartResponse {
-    return this.mailbox.start(user.id, 'outlook', days === '90' ? 90 : 30);
+    return this.mailbox.start(user.id, providerOf(provider), days === '90' ? 90 : 30);
   }
 
   /** The provider sends the browser back here. The signed state says who it is; there is no login. */
   @Public()
-  @Get('outlook/callback')
+  @Get(':provider/callback')
   @Redirect()
   async callback(
+    @Param('provider') provider: string,
     @Query('code') code?: string,
     @Query('state') state?: string,
   ): Promise<{ url: string }> {
-    const ok = code && state ? await this.mailbox.complete('outlook', code, state) : false;
+    const ok =
+      code && state ? await this.mailbox.complete(providerOf(provider), code, state) : false;
     return { url: `${publicBase()}/inbox?mailbox=${ok ? 'connected' : 'failed'}` };
   }
 

@@ -4,6 +4,7 @@ import { FakeClock } from '../testing/fakes.js';
 import { MailAccessRevoked, type MailMessage, type MailProvider } from './mail-provider.js';
 import type { MailboxRecord, MailboxRepository, NewMailbox } from './mailbox.repository.js';
 import { MailboxService } from './mailbox.service.js';
+import { GmailProvider, bodyText } from './gmail.provider.js';
 import { OutlookProvider } from './outlook.provider.js';
 import { TokenCipher } from './token-cipher.js';
 
@@ -281,6 +282,75 @@ describe('Outlook provider', () => {
     const http = (() => json({ error: 'invalid_grant' }, 400)) as typeof fetch;
     await expect(
       new OutlookProvider(env, http).fetchSince('rt', new Date(), 10),
+    ).rejects.toBeInstanceOf(MailAccessRevoked);
+  });
+});
+
+describe('Gmail provider', () => {
+  const env = { GMAIL_CLIENT_ID: 'id', GMAIL_CLIENT_SECRET: 'sec' } as NodeJS.ProcessEnv;
+  const json = (body: unknown, status = 200) =>
+    Promise.resolve(new Response(JSON.stringify(body), { status }));
+  const b64 = (text: string) => Buffer.from(text).toString('base64url');
+
+  it('asks for read-only access and a refresh token', () => {
+    const url = new URL(new GmailProvider(env).authorizeUrl('s'));
+    expect(url.searchParams.get('scope')).toContain('gmail.readonly');
+    expect(url.searchParams.get('scope')).not.toMatch(/modify|send|mail\.google\.com/);
+    expect(url.searchParams.get('access_type')).toBe('offline');
+    expect(url.searchParams.get('redirect_uri')).toContain('/mailbox/gmail/callback');
+  });
+
+  it('is configured only with a client id and secret', () => {
+    expect(new GmailProvider({} as NodeJS.ProcessEnv).configured()).toBe(false);
+    expect(new GmailProvider(env).configured()).toBe(true);
+  });
+
+  it('prefers plain text and falls back to the HTML turned into text', () => {
+    const both = {
+      mimeType: 'multipart/alternative',
+      parts: [
+        { mimeType: 'text/html', body: { data: b64('<p>html</p>') } },
+        { mimeType: 'text/plain', body: { data: b64('plain') } },
+      ],
+    };
+    expect(bodyText(both)).toBe('plain');
+    expect(
+      bodyText({ mimeType: 'text/html', body: { data: b64('<p>Hello <b>there</b></p>') } }),
+    ).toContain('Hello');
+    expect(bodyText(undefined)).toBe('');
+  });
+
+  it('lists new mail, reads it oldest first and carries the headers', async () => {
+    const urls: string[] = [];
+    const http = ((input: RequestInfo | URL) => {
+      const url = String(input);
+      urls.push(url);
+      if (url.includes('oauth2.googleapis.com')) return json({ access_token: 'at' });
+      if (url.includes('/messages?')) return json({ messages: [{ id: 'new' }, { id: 'old' }] });
+      const id = url.includes('/old') ? 'old' : 'new';
+      return json({
+        internalDate: String(id === 'old' ? 1_000 : 2_000),
+        payload: {
+          mimeType: 'text/plain',
+          body: { data: b64(`body ${id}`) },
+          headers: [
+            { name: 'From', value: 'Bills <b@x.mk>' },
+            { name: 'Subject', value: `s ${id}` },
+          ],
+        },
+      });
+    }) as typeof fetch;
+    const out = await new GmailProvider(env, http).fetchSince('rt', new Date('2026-11-01'), 10);
+    expect(out.messages.map((m) => m.subject)).toEqual(['s old', 's new']);
+    expect(out.messages[0]).toMatchObject({ from: 'Bills <b@x.mk>', text: 'body old' });
+    expect(out.refreshToken).toBe('rt');
+    expect(urls.some((u) => u.includes('after%3A'))).toBe(true);
+  });
+
+  it('treats a refused refresh token as revoked access', async () => {
+    const http = (() => json({ error: 'invalid_grant' }, 400)) as typeof fetch;
+    await expect(
+      new GmailProvider(env, http).fetchSince('rt', new Date(), 10),
     ).rejects.toBeInstanceOf(MailAccessRevoked);
   });
 });

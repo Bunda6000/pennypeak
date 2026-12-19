@@ -633,7 +633,7 @@ export const de: Partial<Record<MessageKey, string>> = {
   'mailbox.days30': '30 Tage',
   'mailbox.days90': '3 Monate',
   'mailbox.connectOutlook': 'Outlook verbinden',
-  'mailbox.gmailSoon': 'Gmail folgt später.',
+  'mailbox.connectGmail': 'Gmail verbinden',
   'mailbox.connected': 'Verbunden: {email}',
   'mailbox.lastChecked': 'Zuletzt geprüft {when}',
   'mailbox.neverChecked': 'Noch nicht geprüft',

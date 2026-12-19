@@ -73,6 +73,24 @@ describe('Mailbox connection', () => {
     expect(api.calls('POST /mailbox/outlook/start?days=90')).toHaveLength(1);
   });
 
+  it('offers Gmail next to Outlook', async () => {
+    setLanguage('en');
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    start(
+      { available: ['outlook', 'gmail'], connection: null },
+      {
+        'POST /mailbox/gmail/start?days=30': {
+          status: 200,
+          body: { url: 'https://accounts.example/g' },
+        },
+      },
+    );
+    expect(await screen.findByRole('button', { name: 'Connect Outlook' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Connect Gmail' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://accounts.example/g'));
+  });
+
   it('shows nothing while the server has no mailbox provider set up', async () => {
     setLanguage('en');
     start({ available: [], connection: null });

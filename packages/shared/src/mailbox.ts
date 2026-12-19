@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const MAILBOX_PROVIDERS = ['outlook'] as const;
+export const MAILBOX_PROVIDERS = ['outlook', 'gmail'] as const;
 export type MailboxProvider = (typeof MAILBOX_PROVIDERS)[number];
 
 /** `active`: being read. `paused`: the person stopped it. `expired`: the provider needs a new sign-in. */

@@ -69,13 +69,13 @@ export function PrivacyPolicyPage() {
       </p>
       <p>
         <strong>Your mailbox, if you connect it.</strong> You approve read-only access on your mail
-        provider&rsquo;s own page (Microsoft for Outlook). PennyPeak then checks for new email about
-        once a day and when you press Check now. It never sends, moves or deletes mail and never
-        opens attachments. Emails that are not bills or payments are read and dropped at once. To
-        keep checking, we store an access token for your mailbox, encrypted. You can pause or
-        disconnect at any time in the Review inbox; disconnecting deletes the token, and you can
-        also remove the emails still waiting for review. You can also remove the access at your mail
-        provider.
+        provider&rsquo;s own page (Microsoft for Outlook, Google for Gmail). PennyPeak then checks
+        for new email about once a day and when you press Check now. It never sends, moves or
+        deletes mail and never opens attachments. Emails that are not bills or payments are read and
+        dropped at once. To keep checking, we store an access token for your mailbox, encrypted. You
+        can pause or disconnect at any time in the Review inbox; disconnecting deletes the token,
+        and you can also remove the emails still waiting for review. You can also remove the access
+        at your mail provider.
       </p>
       <p>
         <strong>Feedback you send.</strong> If you send a suggestion or bug report from the app, we
@@ -182,6 +182,12 @@ export function PrivacyPolicyPage() {
         <li>
           <strong>Microsoft Corporation</strong>, only if you connect an Outlook mailbox: it signs
           you in and lets PennyPeak read your mail on your behalf.
+        </li>
+        <li>
+          <strong>Google LLC</strong>, only if you connect a Gmail mailbox: it signs you in and lets
+          PennyPeak read your mail on your behalf. PennyPeak&rsquo;s use of what it receives from
+          Google follows the Google API Services User Data Policy, including its Limited Use
+          requirements: it is used only to find your bills, never for ads, and not shared or sold.
         </li>
         <li>
           <strong>Our email providers</strong>, which send the emails you ask for (such as password
