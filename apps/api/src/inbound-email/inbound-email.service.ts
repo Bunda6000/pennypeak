@@ -22,9 +22,6 @@ import {
   type NewInboxEmail,
 } from './inbox.repository.js';
 
-/** "bills-<token>@domain", also inside "Name <bills-<token>@domain>". */
-const ADDRESS = /bills-([a-z0-9]{8,64})@/i;
-
 /** "Telekom <E-Smetka@Telekom.mk>" to "e-smetka@telekom.mk": the part that stays the same from mail to mail. */
 export function senderAddress(from: string): string {
   const inside =
@@ -36,16 +33,6 @@ export function senderAddress(from: string): string {
 const IGNORED_BEFORE_HIDING = 3;
 /** Applying this many emails from an address earns the offer to apply its mail automatically. */
 const APPLIED_BEFORE_OFFER = 3;
-
-export function tokenFromAddress(to: string): string | null {
-  return ADDRESS.exec(to)?.[1]?.toLowerCase() ?? null;
-}
-
-/** The address a user forwards bills to, or null while no email domain is set up. */
-export function addressFor(token: string, domain: string | undefined): string | null {
-  const clean = domain?.trim().toLowerCase();
-  return clean ? `bills-${token}@${clean}` : null;
-}
 
 const notFound = () => new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NotFound, 'No such email.');
 const conflict = (message: string) =>
@@ -65,31 +52,6 @@ export class InboundEmailService {
     private readonly bills: BillsService,
     private readonly clock: Clock,
   ) {}
-
-  /** The forwarding address of a user; null until the email domain is configured. */
-  async address(userId: string): Promise<string | null> {
-    return addressFor(await this.inbox.tokenFor(userId), process.env.INBOX_EMAIL_DOMAIN);
-  }
-
-  /**
-   * An email arrived from the email service. Whose it is comes from the secret in the address it was
-   * sent to; mail for an unknown address is dropped without an error, so nobody can probe addresses.
-   */
-  async receive(input: {
-    to: string;
-    from: string;
-    subject: string;
-    text?: string;
-    html?: string;
-  }) {
-    const token = tokenFromAddress(input.to);
-    const userId = token ? await this.inbox.findUserIdByToken(token) : null;
-    if (!userId) {
-      this.log.warn('Email for an unknown address dropped');
-      return { accepted: false };
-    }
-    return { accepted: await this.store(userId, input) };
-  }
 
   /** An email pasted in by hand, for the signed-in user. */
   async paste(userId: string, input: PasteEmailData): Promise<{ accepted: boolean }> {
@@ -152,10 +114,9 @@ export class InboundEmailService {
   }
 
   async list(userId: string): Promise<InboxResponse> {
-    const [records, unpaid, address, trusted] = await Promise.all([
+    const [records, unpaid, trusted] = await Promise.all([
       this.inbox.listPending(userId),
       this.billRecords.listUnpaid(userId),
-      this.address(userId),
       this.inbox.listTrusted(userId),
     ]);
     const items: InboxItemResponse[] = [];
@@ -168,7 +129,7 @@ export class InboundEmailService {
           APPLIED_BEFORE_OFFER;
       items.push(toItem(record, suggested, canTrust));
     }
-    return { items, address, trustedSenders: trusted };
+    return { items, trustedSenders: trusted };
   }
 
   /** Unpaid bills an email probably belongs to: by invoice number first, then by a sender seen before. */

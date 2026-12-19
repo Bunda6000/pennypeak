@@ -28,8 +28,6 @@ model User {
   locale             String    @default("en")
   /// The screens pinned to the phone's bottom bar, in order. Empty = the default bar.
   navBar             String[]  @default([]) @map("nav_bar")
-  /// Secret part of the address bills are forwarded to ("bills-<token>@..."). Made when first needed.
-  inboxToken         String?   @unique @map("inbox_token")
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
   /// Set once when the default categories were created; never seeded again after that.

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { MAX_BULK_PAY } from './bills.js';
 
-/** What a forwarded email turned out to be. */
+/** What an email turned out to be. */
 export type InboxEmailKind = 'invoice' | 'payment' | 'unknown';
 
 /** One invoice a payment confirmation says was paid. */
@@ -12,7 +12,7 @@ export interface InboxPaidItem {
   period: string | null;
 }
 
-/** A forwarded email waiting for the person to confirm what it means. Only what was read is kept, never the email text. */
+/** An email waiting for the person to confirm what it means. Only what was read is kept, never the email text. */
 export interface InboxItemResponse {
   id: string;
   receivedAt: string;
@@ -38,8 +38,6 @@ export interface InboxItemResponse {
 
 export interface InboxResponse {
   items: InboxItemResponse[];
-  /** The address to forward bills to; null while no email domain is set up. */
-  address: string | null;
   /** Senders whose emails are applied without asking. */
   trustedSenders: string[];
 }
@@ -51,16 +49,6 @@ export const pasteEmailSchema = z.object({
   text: z.string().min(1, 'Paste the email text').max(200_000),
 });
 export type PasteEmailData = z.output<typeof pasteEmailSchema>;
-
-/** What the email service sends to PennyPeak for every forwarded email. */
-export const inboundEmailSchema = z.object({
-  to: z.string().trim().min(1).max(500),
-  from: z.string().trim().max(500).default(''),
-  subject: z.string().trim().max(500).default(''),
-  text: z.string().max(500_000).optional(),
-  html: z.string().max(2_000_000).optional(),
-});
-export type InboundEmailData = z.output<typeof inboundEmailSchema>;
 
 /** The bills the person confirmed the email belongs to. An invoice belongs to exactly one. */
 export const confirmInboxSchema = z.object({

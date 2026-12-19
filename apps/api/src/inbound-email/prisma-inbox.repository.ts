@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { PaidItem } from '@pennypeak/shared';
 import type {
@@ -53,33 +52,6 @@ function toRecord(row: Row): InboxEmailRecord {
 @Injectable()
 export class PrismaInboxRepository implements InboxRepository {
   constructor(private readonly prisma: PrismaService) {}
-
-  async tokenFor(userId: string): Promise<string> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { inboxToken: true },
-    });
-    if (user?.inboxToken) return user.inboxToken;
-    const token = randomBytes(8).toString('hex');
-    // Only set when still empty, so two requests at once end up with the same token.
-    await this.prisma.user.updateMany({
-      where: { id: userId, inboxToken: null },
-      data: { inboxToken: token },
-    });
-    const saved = await this.prisma.user.findUniqueOrThrow({
-      where: { id: userId },
-      select: { inboxToken: true },
-    });
-    return saved.inboxToken!;
-  }
-
-  async findUserIdByToken(token: string): Promise<string | null> {
-    const user = await this.prisma.user.findUnique({
-      where: { inboxToken: token },
-      select: { id: true },
-    });
-    return user?.id ?? null;
-  }
 
   async create(userId: string, email: NewInboxEmail): Promise<InboxEmailRecord> {
     const row = await this.prisma.inboundEmail.create({

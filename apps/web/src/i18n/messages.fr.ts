@@ -590,9 +590,7 @@ export const fr: Partial<Record<MessageKey, string>> = {
   'inbox.title': 'Vérifier la boîte de réception',
   'inbox.loading': 'Chargement…',
   'inbox.loadFailed': 'Impossible de charger la boîte de réception. Réessayez dans un instant.',
-  'inbox.forward': 'Transférez les factures et les e-mails de paiement à {address}.',
-  'inbox.noAddress':
-    'Votre adresse de transfert n’est pas encore configurée. Vous pouvez coller un e-mail ci-dessous.',
+  'inbox.pasteHint': 'Collez ci-dessous un e-mail de facture ou de paiement.',
   'inbox.empty': 'Rien à vérifier.',
   'inbox.invoice': 'Facture {amount}, échéance {due}',
   'inbox.payment': 'Paiement {amount}, payé le {day}',

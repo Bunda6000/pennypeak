@@ -13,7 +13,7 @@ import { KEEP_ACCOUNT_VALUES, planMerge } from './backup.merge.js';
 
 /**
  * The tables a person owns, parents before children, so a restore never meets a missing parent.
- * Sign-in tokens, notification subscriptions, forwarded emails and feedback are not data to carry
+ * Sign-in tokens, notification subscriptions, inbox emails and feedback are not data to carry
  * over: they belong to one place and are not part of "my money".
  */
 export const BACKUP_TABLES = [

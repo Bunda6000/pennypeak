@@ -152,7 +152,7 @@ function Card({
 }
 
 /**
- * Emails read from forwarded bills and payment confirmations. Nothing changes until the person
+ * Emails read from bills and payment confirmations. Nothing changes until the person
  * confirms a card; an invoice sets the real amount and number on its bill, a payment marks it paid.
  */
 export function InboxPage() {
@@ -226,11 +226,7 @@ export function InboxPage() {
       )}
       {load.status === 'ready' && (
         <>
-          <p className="mt-1 text-sm text-gray-600">
-            {load.inbox.address
-              ? t('inbox.forward', { address: load.inbox.address })
-              : t('inbox.noAddress')}
-          </p>
+          <p className="mt-1 text-sm text-gray-600">{t('inbox.pasteHint')}</p>
           {message && (
             <p role="status" className="mt-3 text-sm text-gray-800">
               {message}

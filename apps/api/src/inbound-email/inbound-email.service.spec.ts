@@ -8,13 +8,7 @@ import { FakeClock, InMemoryCategories } from '../testing/fakes.js';
 import { InMemoryInbox } from '../testing/inbox-fake.js';
 import { InMemoryObligations } from '../testing/obligations-fake.js';
 import { InMemoryTransactions } from '../testing/transactions-fake.js';
-import {
-  addressFor,
-  InboundEmailService,
-  senderAddress,
-  tokenFromAddress,
-} from './inbound-email.service.js';
-import { isInboundAuthorized } from './inbound-email.controller.js';
+import { InboundEmailService, senderAddress } from './inbound-email.service.js';
 
 const A = 'user-a';
 const B = 'user-b';
@@ -93,37 +87,11 @@ async function failure(call: Promise<unknown>): Promise<HttpException> {
   throw new Error('Expected the call to fail');
 }
 
-describe('addresses', () => {
-  it('builds the address from the domain setting and reads the token back', () => {
-    expect(addressFor('abc12345', ' Example.COM ')).toBe('bills-abc12345@example.com');
-    expect(addressFor('abc12345', undefined)).toBeNull();
-    expect(tokenFromAddress('PennyPeak <bills-abc12345@example.com>')).toBe('abc12345');
-    expect(tokenFromAddress('someone@example.com')).toBeNull();
-  });
-
-  it('checks the webhook secret in a safe way', () => {
-    const secret = 'a-long-enough-secret-value';
-    expect(isInboundAuthorized(secret, secret)).toBe(true);
-    expect(isInboundAuthorized('wrong', secret)).toBe(false);
-    expect(isInboundAuthorized(undefined, secret)).toBe(false);
-    expect(isInboundAuthorized('short', 'short')).toBe(false);
-    expect(isInboundAuthorized(secret, undefined)).toBe(false);
-  });
-});
-
-describe('receive', () => {
-  it('files a forwarded email under the owner of the address', async () => {
-    const token = await inbox.tokenFor(A);
-    const result = await service.receive({ to: `bills-${token}@x.test`, ...TELEKOM_INVOICE });
-    expect(result).toEqual({ accepted: true });
+describe('paste', () => {
+  it("keeps each user's emails apart", async () => {
+    await service.paste(A, TELEKOM_INVOICE);
     expect((await service.list(A)).items).toHaveLength(1);
     expect((await service.list(B)).items).toHaveLength(0);
-  });
-
-  it('drops mail for an unknown address without saying so', async () => {
-    const result = await service.receive({ to: 'bills-unknown0000@x.test', ...TELEKOM_INVOICE });
-    expect(result).toEqual({ accepted: false });
-    expect(inbox.rows).toHaveLength(0);
   });
 
   it('ignores mail that is not about a bill, and the same email twice', async () => {

@@ -76,11 +76,11 @@ describe('Review inbox', () => {
     const handlers: Handlers = {
       'GET /inbox': () => ({
         status: 200,
-        body: { items, address: 'bills-abc@example.test', trustedSenders: [] },
+        body: { items, trustedSenders: [] },
       }),
       'POST /inbox/e1/confirm': () => {
         items = [];
-        return { status: 200, body: { items, address: null, trustedSenders: [] } };
+        return { status: 200, body: { items, trustedSenders: [] } };
       },
     };
     const today = new Date();
@@ -94,7 +94,7 @@ describe('Review inbox', () => {
     const api = start(handlers);
 
     expect(await screen.findByText(/Set the real amount on: Phone/)).toBeTruthy();
-    expect(screen.getByText(/bills-abc@example.test/)).toBeTruthy();
+    expect(screen.getByText(/Paste a bill or payment email below/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 
     await waitFor(() => expect(screen.getByText('Nothing to review.')).toBeTruthy());
@@ -114,12 +114,12 @@ describe('Review inbox', () => {
       ].join('-');
     })();
     const api = start({
-      'GET /inbox': () => ({ status: 200, body: { items, address: null, trustedSenders: [] } }),
+      'GET /inbox': () => ({ status: 200, body: { items, trustedSenders: [] } }),
       [`GET /bills/inbox?tab=due&asOf=${asOf}`]: billsInbox('due', [bill]),
       [`GET /bills/inbox?tab=overdue&asOf=${asOf}`]: billsInbox('overdue', []),
       'POST /inbox/e1/ignore': () => {
         items = [];
-        return { status: 200, body: { items, address: null, trustedSenders: [] } };
+        return { status: 200, body: { items, trustedSenders: [] } };
       },
     });
 
@@ -150,7 +150,7 @@ describe('Review inbox', () => {
     const api = start({
       'GET /inbox': () => ({
         status: 200,
-        body: { items, address: null, trustedSenders: trusted },
+        body: { items, trustedSenders: trusted },
       }),
       [`GET /bills/inbox?tab=due&asOf=${asOf}`]: billsInbox('due', [bill]),
       [`GET /bills/inbox?tab=overdue&asOf=${asOf}`]: billsInbox('overdue', []),

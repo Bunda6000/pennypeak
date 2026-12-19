@@ -1,5 +1,5 @@
 /**
- * Reads a forwarded bill email: is it an invoice or a payment confirmation, and what are its amount,
+ * Reads a bill email: is it an invoice or a payment confirmation, and what are its amount,
  * due date and the number that identifies the bill. It only reads; nothing is saved from here, and
  * the person confirms what it found. Money is in hundredths, dates are "YYYY-MM-DD".
  */

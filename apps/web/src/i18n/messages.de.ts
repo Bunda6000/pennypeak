@@ -590,9 +590,7 @@ export const de: Partial<Record<MessageKey, string>> = {
   'inbox.loading': 'Lädt …',
   'inbox.loadFailed':
     'Der Posteingang konnte nicht geladen werden. Versuche es gleich noch einmal.',
-  'inbox.forward': 'Leite Rechnungen und Zahlungs-E-Mails an {address} weiter.',
-  'inbox.noAddress':
-    'Deine Weiterleitungsadresse ist noch nicht eingerichtet. Du kannst unten eine E-Mail einfügen.',
+  'inbox.pasteHint': 'Füge unten eine Rechnungs- oder Zahlungs-E-Mail ein.',
   'inbox.empty': 'Nichts zu prüfen.',
   'inbox.invoice': 'Rechnung {amount}, fällig {due}',
   'inbox.payment': 'Zahlung {amount}, bezahlt {day}',
