@@ -11,6 +11,7 @@ import { useT } from '../../i18n/translate';
 import { formatMoney } from '../../money';
 import { useAuth } from '../auth/AuthContext';
 import { formatDueDate } from '../obligations/obligationText';
+import { MailboxPanel } from './MailboxPanel';
 
 type Load =
   | { status: 'loading' }
@@ -285,6 +286,8 @@ export function InboxPage() {
               </ul>
             </div>
           )}
+
+          <MailboxPanel onChanged={() => void act(async () => undefined)} />
 
           <div className="mt-6">
             {!pasting ? (

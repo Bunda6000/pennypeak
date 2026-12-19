@@ -62,10 +62,20 @@ export function PrivacyPolicyPage() {
         for a shop, so it can suggest it next time.
       </p>
       <p>
-        <strong>Bill emails.</strong> If you paste an email into the app, PennyPeak reads it to find
-        the bill. It keeps only the sender&rsquo;s address, the subject and what it read (amounts,
-        dates, invoice and customer numbers), not the text of the email. It also keeps the list of
-        senders you chose to trust.
+        <strong>Bill emails.</strong> If you paste an email into the app, or connect your mailbox,
+        PennyPeak reads it to find the bill. It keeps only the sender&rsquo;s address, the subject
+        and what it read (amounts, dates, invoice and customer numbers), not the text of the email.
+        It also keeps the list of senders you chose to trust.
+      </p>
+      <p>
+        <strong>Your mailbox, if you connect it.</strong> You approve read-only access on your mail
+        provider&rsquo;s own page (Microsoft for Outlook). PennyPeak then checks for new email about
+        once a day and when you press Check now. It never sends, moves or deletes mail and never
+        opens attachments. Emails that are not bills or payments are read and dropped at once. To
+        keep checking, we store an access token for your mailbox, encrypted. You can pause or
+        disconnect at any time in the Review inbox; disconnecting deletes the token, and you can
+        also remove the emails still waiting for review. You can also remove the access at your mail
+        provider.
       </p>
       <p>
         <strong>Feedback you send.</strong> If you send a suggestion or bug report from the app, we
@@ -168,6 +178,10 @@ export function PrivacyPolicyPage() {
         <li>
           <strong>Supabase Inc.</strong> hosts our database, on servers in Frankfurt, Germany
           (European Union).
+        </li>
+        <li>
+          <strong>Microsoft Corporation</strong>, only if you connect an Outlook mailbox: it signs
+          you in and lets PennyPeak read your mail on your behalf.
         </li>
         <li>
           <strong>Our email providers</strong>, which send the emails you ask for (such as password
