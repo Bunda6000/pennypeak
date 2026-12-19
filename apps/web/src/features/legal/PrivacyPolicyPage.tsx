@@ -62,10 +62,11 @@ export function PrivacyPolicyPage() {
         for a shop, so it can suggest it next time.
       </p>
       <p>
-        <strong>Bill emails.</strong> If you paste an email into the app, or connect your mailbox,
-        PennyPeak reads it to find the bill. It keeps only the sender&rsquo;s address, the subject
-        and what it read (amounts, dates, invoice and customer numbers), not the text of the email.
-        It also keeps the list of senders you chose to trust.
+        <strong>Bill emails.</strong> If you forward bills to your personal PennyPeak address, paste
+        an email into the app, or connect your mailbox, PennyPeak reads it to find the bill. It
+        keeps only the sender&rsquo;s address, the subject and what it read (amounts, dates, invoice
+        and customer numbers), not the text of the email. It also keeps the list of senders you
+        chose to trust.
       </p>
       <p>
         <strong>Your mailbox, if you connect it.</strong> You approve read-only access on your mail
@@ -191,7 +192,7 @@ export function PrivacyPolicyPage() {
         </li>
         <li>
           <strong>Our email providers</strong>, which send the emails you ask for (such as password
-          reset links).
+          reset links) and receive the bill emails you forward to your PennyPeak address.
         </li>
         <li>
           <strong>Google Fonts</strong> (Google LLC) supplies the app&rsquo;s fonts. Your browser

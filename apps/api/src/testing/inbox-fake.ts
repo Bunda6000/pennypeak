@@ -7,7 +7,22 @@ import type {
 /** Keeps each user's inbox emails apart, like the database's user_id filter does. */
 export class InMemoryInbox implements InboxRepository {
   readonly rows: (InboxEmailRecord & { userId: string })[] = [];
+  readonly tokens = new Map<string, string>();
   private counter = 0;
+
+  tokenFor(userId: string): Promise<string> {
+    let token = this.tokens.get(userId);
+    if (!token) {
+      token = `tok${String(this.tokens.size + 1).padStart(8, '0')}`;
+      this.tokens.set(userId, token);
+    }
+    return Promise.resolve(token);
+  }
+
+  findUserIdByToken(token: string): Promise<string | null> {
+    for (const [userId, t] of this.tokens) if (t === token) return Promise.resolve(userId);
+    return Promise.resolve(null);
+  }
 
   create(userId: string, email: NewInboxEmail): Promise<InboxEmailRecord> {
     this.counter += 1;

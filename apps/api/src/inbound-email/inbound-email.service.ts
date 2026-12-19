@@ -1,6 +1,7 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   ErrorCode,
+  GMAIL_FORWARDING_SENDER,
   type InboxItemResponse,
   type InboxOutcome,
   type InboxResponse,
@@ -29,6 +30,9 @@ import {
   type NewInboxEmail,
 } from './inbox.repository.js';
 
+/** "bills-<token>@domain", also inside "Name <bills-<token>@domain>". */
+const ADDRESS = /bills-([a-z0-9]{8,64})@/i;
+
 /** "Telekom <E-Smetka@Telekom.mk>" to "e-smetka@telekom.mk": the part that stays the same from mail to mail. */
 export function senderAddress(from: string): string {
   const inside =
@@ -40,6 +44,27 @@ export function senderAddress(from: string): string {
 const IGNORED_BEFORE_HIDING = 3;
 /** Applying this many emails from an address earns the offer to apply its mail automatically. */
 const APPLIED_BEFORE_OFFER = 3;
+
+export function tokenFromAddress(to: string): string | null {
+  return ADDRESS.exec(to)?.[1]?.toLowerCase() ?? null;
+}
+
+/** The address a user forwards bills to, or null while no email domain is set up. */
+export function addressFor(token: string, domain: string | undefined): string | null {
+  const clean = domain?.trim().toLowerCase();
+  return clean ? `bills-${token}@${clean}` : null;
+}
+
+/**
+ * Gmail will not forward to a new address until its owner confirms a code, which Gmail sends to
+ * that address. Returns the code when this email is that message, else null.
+ */
+export function gmailForwardingCode(from: string, subject: string, text: string): number | null {
+  if (!/@(mail\.)?google\.com>?\s*$/i.test(from.trim()) || !/forwarding/i.test(subject))
+    return null;
+  const code = /#(\d{6,12})/.exec(subject) ?? /(?:code|код)\D{0,20}(\d{6,12})/i.exec(text);
+  return code ? Number(code[1]) : null;
+}
 
 const notFound = () => new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NotFound, 'No such email.');
 const conflict = (message: string) =>
@@ -91,6 +116,31 @@ export class InboundEmailService {
     private readonly clock: Clock,
   ) {}
 
+  /** The forwarding address of a user; null until the email domain is configured. */
+  async address(userId: string): Promise<string | null> {
+    return addressFor(await this.inbox.tokenFor(userId), process.env.INBOX_EMAIL_DOMAIN);
+  }
+
+  /**
+   * An email arrived from the email service. Whose it is comes from the secret in the address it was
+   * sent to; mail for an unknown address is dropped without an error, so nobody can probe addresses.
+   */
+  async receive(input: {
+    to: string;
+    from: string;
+    subject: string;
+    text?: string;
+    html?: string;
+  }) {
+    const token = tokenFromAddress(input.to);
+    const userId = token ? await this.inbox.findUserIdByToken(token) : null;
+    if (!userId) {
+      this.log.warn('Email for an unknown address dropped');
+      return { accepted: false };
+    }
+    return { accepted: await this.store(userId, input) };
+  }
+
   /** An email pasted in by hand, for the signed-in user. */
   async paste(userId: string, input: PasteEmailData): Promise<{ accepted: boolean }> {
     return { accepted: await this.store(userId, input) };
@@ -105,6 +155,8 @@ export class InboundEmailService {
     input: { from: string; subject: string; text?: string; html?: string },
   ): Promise<boolean> {
     const text = input.text?.trim() ? input.text : input.html ? htmlToText(input.html) : '';
+    const code = gmailForwardingCode(input.from, input.subject, text);
+    if (code !== null) return this.keepForwardingCode(userId, input.from, code);
     const read = readEmail({ from: input.from, subject: input.subject, text });
     // Mail that is not about a bill is not worth the person's attention.
     if (read.kind === 'unknown' && read.amountMinor === null) return false;
@@ -134,6 +186,26 @@ export class InboundEmailService {
     return true;
   }
 
+  /** Keeps Gmail's confirmation code so the person can see it and finish setting up forwarding. */
+  private async keepForwardingCode(userId: string, from: string, code: number): Promise<boolean> {
+    const email: NewInboxEmail = {
+      fromAddress: senderAddress(from),
+      subject: 'Gmail forwarding confirmation',
+      kind: 'unknown',
+      sender: GMAIL_FORWARDING_SENDER,
+      amountMinor: null,
+      dueDate: null,
+      paidOn: null,
+      reference: String(code),
+      customerRef: null,
+      hasInterest: false,
+      paidItems: [],
+    };
+    if (await this.inbox.existsSame(userId, email)) return false;
+    await this.inbox.create(userId, email);
+    return true;
+  }
+
   /**
    * A trusted sender's email whose outcome is clear is applied now. A payment whose amount differs
    * from the plan, and anything unclear, waits for the person.
@@ -154,10 +226,11 @@ export class InboundEmailService {
   }
 
   async list(userId: string): Promise<InboxResponse> {
-    const [records, unpaid, trusted] = await Promise.all([
+    const [records, unpaid, trusted, address] = await Promise.all([
       this.inbox.listPending(userId),
       this.billRecords.listUnpaid(userId),
       this.inbox.listTrusted(userId),
+      this.address(userId),
     ]);
     const items: InboxItemResponse[] = [];
     for (const record of records) {
@@ -169,7 +242,7 @@ export class InboundEmailService {
           APPLIED_BEFORE_OFFER;
       items.push(toItem(record, plan, canTrust));
     }
-    return { items, trustedSenders: trusted };
+    return { items, address, trustedSenders: trusted };
   }
 
   /** The unpaid bills of the obligation this sender was applied to before, soonest first. */

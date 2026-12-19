@@ -9,7 +9,14 @@ import { InMemoryInbox } from '../testing/inbox-fake.js';
 import { InMemoryObligations } from '../testing/obligations-fake.js';
 import { InMemoryTransactions } from '../testing/transactions-fake.js';
 import { TransactionsService } from '../transactions/transactions.service.js';
-import { InboundEmailService, senderAddress } from './inbound-email.service.js';
+import {
+  addressFor,
+  gmailForwardingCode,
+  InboundEmailService,
+  senderAddress,
+  tokenFromAddress,
+} from './inbound-email.service.js';
+import { isInboundAuthorized } from './inbound-email.controller.js';
 
 const A = 'user-a';
 const B = 'user-b';
@@ -341,5 +348,56 @@ describe('what an email does to the plan', () => {
     const waiting = (await service.list(A)).items;
     expect(waiting).toHaveLength(1);
     expect(waiting[0]!.outcome).toBe('paid_differs');
+  });
+});
+
+describe('forwarding', () => {
+  it('builds the address from the domain setting and reads the token back', () => {
+    expect(addressFor('abc12345', ' Example.COM ')).toBe('bills-abc12345@example.com');
+    expect(addressFor('abc12345', undefined)).toBeNull();
+    expect(tokenFromAddress('PennyPeak <bills-abc12345@example.com>')).toBe('abc12345');
+    expect(tokenFromAddress('someone@example.com')).toBeNull();
+  });
+
+  it('checks the webhook secret in a safe way', () => {
+    const secret = 'a-long-enough-secret-value';
+    expect(isInboundAuthorized(secret, secret)).toBe(true);
+    expect(isInboundAuthorized('wrong', secret)).toBe(false);
+    expect(isInboundAuthorized(undefined, secret)).toBe(false);
+    expect(isInboundAuthorized('short', 'short')).toBe(false);
+    expect(isInboundAuthorized(secret, undefined)).toBe(false);
+  });
+
+  it('files a forwarded email under the owner of the address', async () => {
+    const token = await inbox.tokenFor(A);
+    expect(await service.receive({ to: `bills-${token}@x.test`, ...TELEKOM_INVOICE })).toEqual({
+      accepted: true,
+    });
+    expect(inbox.rows[0]).toMatchObject({ userId: A });
+  });
+
+  it('drops mail for an unknown address without saying so', async () => {
+    expect(await service.receive({ to: 'bills-unknown0000@x.test', ...TELEKOM_INVOICE })).toEqual({
+      accepted: false,
+    });
+    expect(inbox.rows).toHaveLength(0);
+  });
+
+  it('keeps the code Gmail sends to confirm forwarding, so the person can read it', async () => {
+    const from = 'Gmail Team <forwarding-noreply@google.com>';
+    const subject = 'Gmail Forwarding Confirmation - Receive Mail from me@gmail.com (#123456789)';
+    expect(gmailForwardingCode(from, subject, '')).toBe(123456789);
+    expect(gmailForwardingCode('bills@telekom.mk', subject, '')).toBeNull();
+    expect(gmailForwardingCode(from, 'Security alert', '')).toBeNull();
+    const token = await inbox.tokenFor(A);
+    await service.receive({ to: `bills-${token}@x.test`, from, subject, text: 'confirm' });
+    await service.receive({ to: `bills-${token}@x.test`, from, subject, text: 'confirm' });
+    const items = (await service.list(A)).items;
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      sender: 'gmail_forwarding',
+      reference: '123456789',
+      outcome: 'review',
+    });
   });
 });

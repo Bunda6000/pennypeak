@@ -54,6 +54,8 @@ export interface InboxItemResponse {
 
 export interface InboxResponse {
   items: InboxItemResponse[];
+  /** The address to forward bills to; null while no email domain is set up. */
+  address: string | null;
   /** Senders whose emails are applied without asking. */
   trustedSenders: string[];
 }
@@ -65,6 +67,19 @@ export const pasteEmailSchema = z.object({
   text: z.string().min(1, 'Paste the email text').max(200_000),
 });
 export type PasteEmailData = z.output<typeof pasteEmailSchema>;
+
+/** What the email service sends to PennyPeak for every forwarded email. */
+export const inboundEmailSchema = z.object({
+  to: z.string().trim().min(1).max(500),
+  from: z.string().trim().max(500).default(''),
+  subject: z.string().trim().max(500).default(''),
+  text: z.string().max(500_000).optional(),
+  html: z.string().max(2_000_000).optional(),
+});
+export type InboundEmailData = z.output<typeof inboundEmailSchema>;
+
+/** The sender value of the email Gmail sends to confirm a forwarding address; `reference` holds its code. */
+export const GMAIL_FORWARDING_SENDER = 'gmail_forwarding';
 
 /**
  * Confirm an email. `billIds` is optional: left out, PennyPeak does what the email says on its own

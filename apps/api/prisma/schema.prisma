@@ -58,6 +58,8 @@ model User {
   ideaExclusions      IdeaExclusion[]
   pushSubscriptions   PushSubscription[]
   mailboxConnection   MailboxConnection?
+  /// Secret part of the address bills are forwarded to ("bills-<token>@..."). Made when first needed.
+  inboxToken          String?   @unique @map("inbox_token")
   ideaDismissals      IdeaDismissal[]
   connectorGrants     ConnectorGrant[]
   connectorCodes      ConnectorCode[]

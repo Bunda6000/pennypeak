@@ -30,6 +30,12 @@ export interface InboxEmailRecord extends NewInboxEmail {
 
 /** Every method takes the owner's id and only touches that user's rows (docs/adr/006-user-data-isolation.md). */
 export interface InboxRepository {
+  /** The secret part of the user's forwarding address; made the first time it is asked for. */
+  tokenFor(userId: string): Promise<string>;
+
+  /** Whose address the token is, or null. The one lookup that starts from the secret in an address. */
+  findUserIdByToken(token: string): Promise<string | null>;
+
   create(userId: string, email: NewInboxEmail): Promise<InboxEmailRecord>;
 
   /** The same email already waiting or handled (same kind, number and amount), so the same email twice adds nothing. */
