@@ -58,7 +58,10 @@ function Card({
         amount: item.amountMinor === null ? '?' : formatMoney(item.amountMinor),
         day: item.paidOn ? dayText(item.paidOn) : t('inbox.today'),
       });
-  const ready = !fixing && suggested.length > 0 && item.amountMinor !== null;
+  const ready = !fixing && item.outcome !== 'review' && item.amountMinor !== null;
+  const paid = item.amountMinor === null ? '?' : formatMoney(item.amountMinor);
+  const planned = item.plannedAmountMinor === null ? '?' : formatMoney(item.plannedAmountMinor);
+  const billNames = suggested.map(billLabel).join(', ');
 
   return (
     <li className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
@@ -70,10 +73,16 @@ function Card({
       {item.hasInterest && <p className="text-sm text-amber-700">{t('inbox.interest')}</p>}
 
       {ready && (
-        <p className="mt-2 text-sm text-gray-800">
-          {t(invoice ? 'inbox.setOn' : 'inbox.markPaid', {
-            bill: suggested.map(billLabel).join(', '),
-          })}
+        <p
+          className={`mt-2 text-sm ${item.outcome === 'paid_differs' ? 'text-amber-700' : 'text-gray-800'}`}
+        >
+          {item.outcome === 'update_bill' && t('inbox.setOn', { bill: billNames })}
+          {item.outcome === 'new_bill' &&
+            t('inbox.newBill', { name: item.from.split('@')[1] ?? item.from })}
+          {item.outcome === 'paid_match' && t('inbox.paidMatch', { planned, bill: billNames })}
+          {item.outcome === 'paid_differs' &&
+            t('inbox.paidDiffers', { planned, paid, bill: billNames })}
+          {item.outcome === 'add_expense' && t('inbox.addExpense')}
         </p>
       )}
       {!ready && !fixing && <p className="mt-2 text-sm text-gray-600">{t('inbox.noMatch')}</p>}

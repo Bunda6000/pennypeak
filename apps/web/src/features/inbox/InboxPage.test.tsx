@@ -44,6 +44,8 @@ const item = (over: Record<string, unknown> = {}) => ({
   hasInterest: false,
   paidItems: [],
   suggestedBillIds: ['b1'],
+  outcome: 'update_bill',
+  plannedAmountMinor: null,
   canTrust: false,
   ...over,
 });
@@ -104,7 +106,7 @@ describe('Review inbox', () => {
 
   it('lets the person pick another bill with Fix, and ignore an email', async () => {
     setLanguage('en');
-    let items: unknown[] = [item({ suggestedBillIds: [] })];
+    let items: unknown[] = [item({ suggestedBillIds: [], outcome: 'review' })];
     const asOf = (() => {
       const d = new Date();
       return [

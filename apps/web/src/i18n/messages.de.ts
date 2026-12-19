@@ -599,6 +599,11 @@ export const de: Partial<Record<MessageKey, string>> = {
   'inbox.interest': 'Die E-Mail erwähnt Zinsen.',
   'inbox.setOn': 'Tatsächlichen Betrag setzen bei: {bill}',
   'inbox.markPaid': 'Als bezahlt markieren: {bill}',
+  'inbox.newBill': 'Neue Rechnung planen: {name}',
+  'inbox.addExpense': 'Dafür ist nichts geplant. Als Ausgabe hinzufügen.',
+  'inbox.paidMatch': 'Entspricht dem Plan ({planned}). Als bezahlt markieren: {bill}',
+  'inbox.paidDiffers':
+    'Geplant waren {planned}, bezahlt wurden {paid}. Als bezahlt markieren mit {paid}: {bill}',
   'inbox.noMatch': 'Noch keine passende Rechnung. Wähle, zu welcher sie gehört.',
   'inbox.pickOne': 'Für welche Rechnung ist dieser Beleg?',
   'inbox.pickMany': 'Welche Rechnungen hat diese Zahlung abgedeckt?',

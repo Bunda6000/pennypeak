@@ -12,6 +12,6 @@ import { PrismaObligationsRepository } from './prisma-obligations.repository.js'
     ObligationsService,
     { provide: OBLIGATIONS_REPOSITORY, useClass: PrismaObligationsRepository },
   ],
-  exports: [OBLIGATIONS_REPOSITORY],
+  exports: [OBLIGATIONS_REPOSITORY, ObligationsService],
 })
 export class ObligationsModule {}

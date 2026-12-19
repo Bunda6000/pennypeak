@@ -8,6 +8,7 @@ import { FakeClock, InMemoryCategories } from '../testing/fakes.js';
 import { InMemoryInbox } from '../testing/inbox-fake.js';
 import { InMemoryObligations } from '../testing/obligations-fake.js';
 import { InMemoryTransactions } from '../testing/transactions-fake.js';
+import { TransactionsService } from '../transactions/transactions.service.js';
 import { InboundEmailService, senderAddress } from './inbound-email.service.js';
 
 const A = 'user-a';
@@ -45,6 +46,7 @@ let obligationsService: ObligationsService;
 let categories: InMemoryCategories;
 let bills: BillsService;
 let service: InboundEmailService;
+let transactions: InMemoryTransactions;
 
 beforeEach(async () => {
   categories = new InMemoryCategories();
@@ -54,12 +56,20 @@ beforeEach(async () => {
   const nameOf = (userId: string, id: string) =>
     categories.categories.find((c) => c.userId === userId && c.id === id)!.name;
   obligations = new InMemoryObligations(nameOf, () => clock.now().toISOString().slice(0, 7));
-  const transactions = new InMemoryTransactions(nameOf);
+  transactions = new InMemoryTransactions(nameOf);
   obligationsService = new ObligationsService(obligations, categories);
   const billRecords = new InMemoryBills(obligations, transactions);
   bills = new BillsService(billRecords, obligations, clock);
   inbox = new InMemoryInbox();
-  service = new InboundEmailService(inbox, billRecords, bills, clock);
+  service = new InboundEmailService(
+    inbox,
+    billRecords,
+    categories,
+    bills,
+    obligationsService,
+    new TransactionsService(transactions, categories, clock),
+    clock,
+  );
 });
 
 async function phoneBill(month = '2026-12') {
@@ -253,5 +263,83 @@ describe('learning from what the person does', () => {
   it("keeps one user's trust to themselves", async () => {
     await inbox.trust(A, 'e-smetka@smetki.telekom.mk');
     expect((await service.list(B)).trustedSenders).toEqual([]);
+  });
+});
+
+describe('what an email does to the plan', () => {
+  it('plans a new bill from an invoice that nobody planned', async () => {
+    await service.paste(A, TELEKOM_INVOICE);
+    const item = (await service.list(A)).items[0]!;
+    expect(item.outcome).toBe('new_bill');
+    await service.confirm(A, item.id);
+    const bill = (await bills.list(A, '2026-12')).bills.find(
+      (b) => b.invoiceRef === '100000000001',
+    );
+    expect(bill).toMatchObject({
+      obligationName: 'Telekom',
+      actualAmountMinor: 452_000,
+      dueDate: '2026-12-21',
+    });
+    expect(inbox.rows[0]).toMatchObject({ status: 'applied' });
+    expect(inbox.rows[0]!.obligationId).toBeTruthy();
+  });
+
+  it('keeps an invoice due far ahead for the person to decide', async () => {
+    await service.paste(A, {
+      ...TELEKOM_INVOICE,
+      text: TELEKOM_INVOICE.text.replace('21.12.2026', '21.04.2027'),
+    });
+    expect((await service.list(A)).items[0]!.outcome).toBe('review');
+  });
+
+  it('marks the planned bill paid when the payment agrees with the plan', async () => {
+    const { bill } = await phoneBill();
+    await bills.update(A, bill.id, { invoiceRef: '100000000001', actualAmountMinor: 452_000 });
+    await service.paste(A, TELEKOM_PAYMENT);
+    const item = (await service.list(A)).items[0]!;
+    expect(item).toMatchObject({ outcome: 'paid_match', plannedAmountMinor: 452_000 });
+    await service.confirm(A, item.id);
+    const paid = (await bills.list(A, '2026-12')).bills.find((b) => b.id === bill.id)!;
+    expect(paid.paidOn).toBe('2026-11-05');
+  });
+
+  it('flags a payment that differs from the plan and pays what the email says', async () => {
+    const { bill } = await phoneBill();
+    await bills.update(A, bill.id, { invoiceRef: '100000000001' });
+    await service.paste(A, TELEKOM_PAYMENT);
+    const item = (await service.list(A)).items[0]!;
+    expect(item).toMatchObject({ outcome: 'paid_differs', plannedAmountMinor: 400_000 });
+    await service.confirm(A, item.id);
+    const paid = (await bills.list(A, '2026-12')).bills.find((b) => b.id === bill.id)!;
+    expect(paid).toMatchObject({ paidOn: '2026-11-05', amountMinor: 452_000 });
+  });
+
+  it('adds a payment with no planned bill as an expense', async () => {
+    await service.paste(A, TELEKOM_PAYMENT);
+    const item = (await service.list(A)).items[0]!;
+    expect(item).toMatchObject({ outcome: 'add_expense', suggestedBillIds: [] });
+    await service.confirm(A, item.id);
+    expect(transactions.rows).toHaveLength(1);
+    expect(transactions.rows[0]).toMatchObject({ amountMinor: 452_000, occurredOn: '2026-11-05' });
+    expect(inbox.rows[0]).toMatchObject({ status: 'applied' });
+  });
+
+  it('applies a trusted sender on arrival, except a payment that differs from the plan', async () => {
+    await inbox.trust(A, 'esmetka@telekom.mk');
+    await service.paste(A, TELEKOM_PAYMENT);
+    expect(transactions.rows).toHaveLength(1);
+    expect((await service.list(A)).items).toHaveLength(0);
+
+    const { bill } = await phoneBill();
+    await bills.update(A, bill.id, { invoiceRef: '100000000009' });
+    await service.paste(A, {
+      ...TELEKOM_PAYMENT,
+      text: TELEKOM_PAYMENT.text
+        .replace('100000000001', '100000000009')
+        .replace('05.11.2026', '06.11.2026'),
+    });
+    const waiting = (await service.list(A)).items;
+    expect(waiting).toHaveLength(1);
+    expect(waiting[0]!.outcome).toBe('paid_differs');
   });
 });

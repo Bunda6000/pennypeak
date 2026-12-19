@@ -4,6 +4,18 @@ import { MAX_BULK_PAY } from './bills.js';
 /** What an email turned out to be. */
 export type InboxEmailKind = 'invoice' | 'payment' | 'unknown';
 
+/**
+ * What confirming an email will do:
+ * - `update_bill`: an invoice fills in the amount of the planned bill it belongs to.
+ * - `new_bill`: an invoice with no planned bill becomes a new planned bill.
+ * - `paid_match`: a payment matches a planned bill and the amount agrees; the bill is marked paid.
+ * - `paid_differs`: a payment matches a planned bill but the amount is different; needs a look.
+ * - `add_expense`: a payment with no planned bill is added as an expense.
+ * - `review`: not enough was read to decide; the person picks the bill or ignores it.
+ */
+export type InboxOutcome =
+  'update_bill' | 'new_bill' | 'paid_match' | 'paid_differs' | 'add_expense' | 'review';
+
 /** One invoice a payment confirmation says was paid. */
 export interface InboxPaidItem {
   reference: string;
@@ -32,6 +44,10 @@ export interface InboxItemResponse {
   paidItems: InboxPaidItem[];
   /** Unpaid bills this email probably belongs to: found by invoice number, or by a sender seen before. */
   suggestedBillIds: string[];
+  /** What confirming will do (see `InboxOutcome`). */
+  outcome: InboxOutcome;
+  /** Payments that match a planned bill: what the plan says it costs, to compare with the amount paid. */
+  plannedAmountMinor: number | null;
   /** Offer "apply automatically next time": confirmed from this sender several times and a bill matches. */
   canTrust: boolean;
 }
@@ -50,13 +66,16 @@ export const pasteEmailSchema = z.object({
 });
 export type PasteEmailData = z.output<typeof pasteEmailSchema>;
 
-/** The bills the person confirmed the email belongs to. An invoice belongs to exactly one. */
+/**
+ * Confirm an email. `billIds` is optional: left out, PennyPeak does what the email says on its own
+ * (see `InboxOutcome`); given, the person chose the bills. An invoice belongs to exactly one.
+ */
 export const confirmInboxSchema = z.object({
   billIds: z
-    .array(z.uuid('Choose bills from the list'), { error: 'Choose at least one bill' })
-    .min(1, 'Choose at least one bill')
+    .array(z.uuid('Choose bills from the list'))
     .max(MAX_BULK_PAY)
-    .refine((ids) => new Set(ids).size === ids.length, 'Each bill only once'),
+    .refine((ids) => new Set(ids).size === ids.length, 'Each bill only once')
+    .default([]),
   /** Apply emails from this sender automatically from now on. */
   trustSender: z.boolean().optional(),
 });

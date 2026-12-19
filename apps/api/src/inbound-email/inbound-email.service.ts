@@ -2,6 +2,7 @@ import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   ErrorCode,
   type InboxItemResponse,
+  type InboxOutcome,
   type InboxResponse,
   type PasteEmailData,
 } from '@pennypeak/shared';
@@ -11,9 +12,15 @@ import {
   type BillsRepository,
 } from '../bills/bills.repository.js';
 import { BillsService } from '../bills/bills.service.js';
+import {
+  CATEGORIES_REPOSITORY,
+  type CategoriesRepository,
+} from '../categories/categories.repository.js';
+import { ObligationsService } from '../obligations/obligations.service.js';
+import { TransactionsService } from '../transactions/transactions.service.js';
 import { ApiException } from '../common/api.exception.js';
 import { Clock } from '../common/clock.js';
-import { readEmail } from '@pennypeak/shared';
+import { readEmail, type EmailSender } from '@pennypeak/shared';
 import { htmlToText } from './html-text.js';
 import {
   INBOX_REPOSITORY,
@@ -42,6 +49,34 @@ const invalid = (message: string) =>
     billIds: message,
   });
 
+/** Names for suppliers the reader knows by layout; any other sender is named from its address. */
+const SENDER_LABELS: Partial<Record<EmailSender, string>> = {
+  vodovod: 'Water',
+  telekom: 'Telekom',
+};
+/** The category a new bill or expense gets when nothing is known about the sender. */
+const DEFAULT_CATEGORY = 'Miscellaneous';
+
+/** "e-smetka@telekom.mk" to "Telekom"; used as the name of a bill that was never planned. */
+export function billNameFor(email: { sender: string; fromAddress: string }): string {
+  const known = SENDER_LABELS[email.sender as EmailSender];
+  if (known) return known;
+  const domain = email.fromAddress.split('@')[1] ?? '';
+  const parts = domain.split('.').filter(Boolean);
+  const label = parts.length > 1 ? parts[parts.length - 2]! : (parts[0] ?? 'Bill');
+  return (label.charAt(0).toUpperCase() + label.slice(1)).slice(0, 60);
+}
+
+/** What the person will see, and what confirming does. `billIds` are the planned bills it belongs to. */
+interface Plan {
+  outcome: InboxOutcome;
+  billIds: string[];
+  /** Payments: what the matched plan says it costs. */
+  plannedMinor: number | null;
+}
+
+const planned = (r: BillRecord): number => r.actualAmountMinor ?? r.expectedAmountMinor;
+
 @Injectable()
 export class InboundEmailService {
   private readonly log = new Logger(InboundEmailService.name);
@@ -49,7 +84,10 @@ export class InboundEmailService {
   constructor(
     @Inject(INBOX_REPOSITORY) private readonly inbox: InboxRepository,
     @Inject(BILLS_REPOSITORY) private readonly billRecords: BillsRepository,
+    @Inject(CATEGORIES_REPOSITORY) private readonly categories: CategoriesRepository,
     private readonly bills: BillsService,
+    private readonly obligations: ObligationsService,
+    private readonly transactions: TransactionsService,
     private readonly clock: Clock,
   ) {}
 
@@ -58,7 +96,11 @@ export class InboundEmailService {
     return { accepted: await this.store(userId, input) };
   }
 
-  private async store(
+  /**
+   * Reads an email and keeps it for review (or applies it at once when the sender is trusted).
+   * Used by pasting and by the mailbox sync. Mail that is not about a bill is dropped: `false`.
+   */
+  async store(
     userId: string,
     input: { from: string; subject: string; text?: string; html?: string },
   ): Promise<boolean> {
@@ -92,19 +134,17 @@ export class InboundEmailService {
     return true;
   }
 
-  /** A trusted sender's email with one clear match is applied now; anything unclear waits for review. */
+  /**
+   * A trusted sender's email whose outcome is clear is applied now. A payment whose amount differs
+   * from the plan, and anything unclear, waits for the person.
+   */
   private async applyIfTrusted(userId: string, record: InboxEmailRecord): Promise<void> {
     const trusted = await this.inbox.listTrusted(userId);
     if (!trusted.includes(record.fromAddress)) return;
-    const suggested = await this.suggest(userId, record, await this.billRecords.listUnpaid(userId));
-    const sure =
-      (record.kind === 'invoice' && record.amountMinor !== null && suggested.length === 1) ||
-      (record.kind === 'payment' &&
-        suggested.length > 0 &&
-        suggested.length === record.paidItems.length);
-    if (!sure) return;
+    const plan = await this.plan(userId, record, await this.billRecords.listUnpaid(userId));
+    if (plan.outcome === 'review' || plan.outcome === 'paid_differs') return;
     try {
-      await this.apply(userId, record, suggested);
+      await this.apply(userId, record, plan);
     } catch (error) {
       // Leave it for the person to look at.
       this.log.warn(
@@ -121,83 +161,204 @@ export class InboundEmailService {
     ]);
     const items: InboxItemResponse[] = [];
     for (const record of records) {
-      const suggested = await this.suggest(userId, record, unpaid);
+      const plan = await this.plan(userId, record, unpaid);
       const canTrust =
-        suggested.length > 0 &&
+        plan.outcome !== 'review' &&
         !trusted.includes(record.fromAddress) &&
         (await this.inbox.senderHistory(userId, record.fromAddress)).applied >=
           APPLIED_BEFORE_OFFER;
-      items.push(toItem(record, suggested, canTrust));
+      items.push(toItem(record, plan, canTrust));
     }
     return { items, trustedSenders: trusted };
   }
 
-  /** Unpaid bills an email probably belongs to: by invoice number first, then by a sender seen before. */
-  private async suggest(
+  /** The unpaid bills of the obligation this sender was applied to before, soonest first. */
+  private async knownBills(
     userId: string,
     email: InboxEmailRecord,
     unpaid: BillRecord[],
-  ): Promise<string[]> {
-    if (email.kind === 'payment') {
-      const refs = new Set(email.paidItems.map((p) => p.reference));
-      return unpaid.filter((b) => b.invoiceRef && refs.has(b.invoiceRef)).map((b) => b.id);
-    }
-    if (email.kind !== 'invoice') return [];
-    if (email.reference) {
-      const same = unpaid.find((b) => b.invoiceRef === email.reference);
-      if (same) return [same.id];
-    }
+  ): Promise<BillRecord[]> {
     const obligationId = await this.inbox.knownObligation(
       userId,
       email.sender,
       email.customerRef,
       email.fromAddress,
     );
-    if (!obligationId) return [];
-    const mine = unpaid.filter((b) => b.obligationId === obligationId);
-    const month = email.dueDate?.slice(0, 7);
-    const best = mine.find((b) => b.period === month) ?? mine[0];
-    return best ? [best.id] : [];
+    return obligationId ? unpaid.filter((b) => b.obligationId === obligationId) : [];
+  }
+
+  /** Decides what an email means for the person's plan. Reads only; nothing is changed. */
+  private async plan(userId: string, email: InboxEmailRecord, unpaid: BillRecord[]): Promise<Plan> {
+    const review: Plan = { outcome: 'review', billIds: [], plannedMinor: null };
+    if (email.kind === 'invoice') {
+      if (email.amountMinor === null) return review;
+      const byRef = email.reference ? unpaid.find((b) => b.invoiceRef === email.reference) : null;
+      if (byRef) return { outcome: 'update_bill', billIds: [byRef.id], plannedMinor: null };
+      const mine = await this.knownBills(userId, email, unpaid);
+      const month = email.dueDate?.slice(0, 7);
+      const same = mine.find((b) => b.period === month) ?? mine[0];
+      if (same) return { outcome: 'update_bill', billIds: [same.id], plannedMinor: null };
+      // No bill in the plan: it can be planned from the email if it says when it is due.
+      if (!email.dueDate || email.dueDate.slice(0, 7) > this.nextMonth()) return review;
+      return { outcome: 'new_bill', billIds: [], plannedMinor: null };
+    }
+    if (email.kind === 'payment') {
+      if (email.amountMinor === null) return review;
+      const refs = new Set(email.paidItems.map((p) => p.reference));
+      let matched = unpaid.filter((b) => b.invoiceRef && refs.has(b.invoiceRef));
+      if (matched.length === 0) {
+        // No invoice number to go by: the same sender's bill for the amount paid, else its oldest.
+        const mine = await this.knownBills(userId, email, unpaid);
+        const one = mine.find((b) => planned(b) === email.amountMinor) ?? mine[0];
+        matched = one ? [one] : [];
+      }
+      if (matched.length === 0) return { outcome: 'add_expense', billIds: [], plannedMinor: null };
+      const plannedMinor = matched.reduce((sum, b) => sum + planned(b), 0);
+      return {
+        outcome: plannedMinor === email.amountMinor ? 'paid_match' : 'paid_differs',
+        billIds: matched.map((b) => b.id),
+        plannedMinor,
+      };
+    }
+    return review;
+  }
+
+  private nextMonth(): string {
+    const now = this.clock.now();
+    const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+    return next.toISOString().slice(0, 7);
   }
 
   /**
-   * The person confirmed the email belongs to these bills. An invoice fills in the bill's real amount
-   * and invoice number; a payment confirmation marks the bills paid on the day the email says.
+   * The person confirmed the email. With bills chosen, an invoice fills in the amount of that one
+   * bill and a payment pays those bills. Without, PennyPeak does what the email says (see `Plan`).
    */
   async confirm(
     userId: string,
     id: string,
-    billIds: string[],
+    billIds: string[] = [],
     trustSender = false,
   ): Promise<InboxResponse> {
     const email = await this.inbox.find(userId, id);
     if (!email) throw notFound();
     if (email.status !== 'pending') throw conflict('This email was already handled.');
-    await this.apply(userId, email, billIds);
+    let plan: Plan;
+    if (billIds.length > 0) {
+      if (email.kind === 'invoice' && billIds.length !== 1) {
+        throw invalid('An invoice belongs to exactly one bill.');
+      }
+      const outcome = email.kind === 'invoice' ? 'update_bill' : 'paid_match';
+      plan = { outcome, billIds, plannedMinor: null };
+    } else {
+      plan = await this.plan(userId, email, await this.billRecords.listUnpaid(userId));
+    }
+    await this.apply(userId, email, plan);
     if (trustSender) await this.inbox.trust(userId, email.fromAddress);
     return this.list(userId);
   }
 
-  /** Does what the email says to the chosen bills, then marks the email applied. */
-  private async apply(userId: string, email: InboxEmailRecord, billIds: string[]): Promise<void> {
+  /** Does what the plan says, then marks the email applied. */
+  private async apply(userId: string, email: InboxEmailRecord, plan: Plan): Promise<void> {
     let obligationId: string | null = null;
-    if (email.kind === 'invoice') {
-      if (billIds.length !== 1) throw invalid('An invoice belongs to exactly one bill.');
-      if (email.amountMinor === null) throw invalid('No amount was found in this email.');
-      const bill = await this.bills.update(userId, billIds[0]!, {
-        actualAmountMinor: email.amountMinor,
-        ...(email.reference && { invoiceRef: email.reference }),
-      });
-      obligationId = bill.obligationId;
-    } else if (email.kind === 'payment') {
-      const paidOn = email.paidOn ?? this.clock.now().toISOString().slice(0, 10);
-      await this.bills.payMany(userId, { billIds, paidOn });
-    } else {
-      throw invalid('This email is not an invoice or a payment.');
+    switch (plan.outcome) {
+      case 'update_bill': {
+        if (plan.billIds.length !== 1) throw invalid('An invoice belongs to exactly one bill.');
+        if (email.amountMinor === null) throw invalid('No amount was found in this email.');
+        const bill = await this.bills.update(userId, plan.billIds[0]!, {
+          actualAmountMinor: email.amountMinor,
+          ...(email.reference && { invoiceRef: email.reference }),
+        });
+        obligationId = bill.obligationId;
+        break;
+      }
+      case 'new_bill':
+        obligationId = await this.planNewBill(userId, email);
+        break;
+      case 'paid_match':
+      case 'paid_differs':
+        await this.payBills(userId, email, plan.billIds);
+        break;
+      case 'add_expense':
+        await this.addExpense(userId, email);
+        break;
+      default:
+        throw invalid('Not enough was read from this email. Choose the bill it belongs to.');
     }
     if (!(await this.inbox.finish(userId, email.id, 'applied', obligationId))) {
       throw conflict('This email was already handled.');
     }
+  }
+
+  /** An invoice nobody planned: a one-time bill for the month it is due, filled in from the email. */
+  private async planNewBill(userId: string, email: InboxEmailRecord): Promise<string> {
+    if (email.amountMinor === null || !email.dueDate) {
+      throw invalid('No amount or due date was found in this email.');
+    }
+    const month = email.dueDate.slice(0, 7);
+    const obligation = await this.obligations.create(userId, {
+      recurrence: 'monthly',
+      name: billNameFor(email),
+      payee: billNameFor(email),
+      categoryId: await this.categoryFor(userId, email),
+      expectedAmountMinor: email.amountMinor,
+      dueDay: Number(email.dueDate.slice(8, 10)),
+      startMonth: month,
+      endMonth: month,
+    });
+    await this.bills.generate(userId, month);
+    const [bill] = await this.billRecords.listForObligation(userId, obligation.id);
+    if (!bill) throw conflict('The bill could not be planned.');
+    await this.bills.update(userId, bill.id, {
+      actualAmountMinor: email.amountMinor,
+      ...(email.reference && { invoiceRef: email.reference }),
+    });
+    return obligation.id;
+  }
+
+  /** Marks the bills paid on the day in the email, for what the email says was paid. */
+  private async payBills(
+    userId: string,
+    email: InboxEmailRecord,
+    billIds: string[],
+  ): Promise<void> {
+    const paidOn = email.paidOn ?? this.clock.now().toISOString().slice(0, 10);
+    if (billIds.length === 1 && email.amountMinor !== null) {
+      await this.bills.pay(userId, billIds[0]!, { paidOn, amountMinor: email.amountMinor });
+    } else {
+      await this.bills.payMany(userId, { billIds, paidOn });
+    }
+  }
+
+  /** A payment nobody planned is just an expense, in the category of this sender's bills. */
+  private async addExpense(userId: string, email: InboxEmailRecord): Promise<void> {
+    if (email.amountMinor === null) throw invalid('No amount was found in this email.');
+    const today = this.clock.now().toISOString().slice(0, 10);
+    const day = email.paidOn && email.paidOn <= today ? email.paidOn : today;
+    await this.transactions.createExpense(userId, {
+      categoryId: await this.categoryFor(userId, email),
+      amountMinor: email.amountMinor,
+      occurredOn: day,
+      note: billNameFor(email),
+    });
+  }
+
+  /** The category of this sender's earlier bills; else "Miscellaneous"; else the first one there is. */
+  private async categoryFor(userId: string, email: InboxEmailRecord): Promise<string> {
+    const obligationId = await this.inbox.knownObligation(
+      userId,
+      email.sender,
+      email.customerRef,
+      email.fromAddress,
+    );
+    if (obligationId) {
+      const [bill] = await this.billRecords.listForObligation(userId, obligationId);
+      if (bill) return bill.categoryId;
+    }
+    const all = (await this.categories.list(userId, false)).groups.flatMap((g) => g.categories);
+    const fallback =
+      all.find((c) => c.name.toLowerCase() === DEFAULT_CATEGORY.toLowerCase()) ?? all[0];
+    if (!fallback) throw invalid('Create a category first.');
+    return fallback.id;
   }
 
   async untrust(userId: string, from: string): Promise<InboxResponse> {
@@ -213,11 +374,7 @@ export class InboundEmailService {
   }
 }
 
-function toItem(
-  record: InboxEmailRecord,
-  suggestedBillIds: string[],
-  canTrust: boolean,
-): InboxItemResponse {
+function toItem(record: InboxEmailRecord, plan: Plan, canTrust: boolean): InboxItemResponse {
   return {
     id: record.id,
     receivedAt: record.receivedAt,
@@ -231,7 +388,9 @@ function toItem(
     reference: record.reference,
     hasInterest: record.hasInterest,
     paidItems: record.paidItems,
-    suggestedBillIds,
+    suggestedBillIds: plan.billIds,
+    outcome: plan.outcome,
+    plannedAmountMinor: plan.plannedMinor,
     canTrust,
   };
 }
