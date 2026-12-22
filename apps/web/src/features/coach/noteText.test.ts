@@ -26,11 +26,12 @@ const under: CoachNoteResponse = {
     remainingMinor: 435_000,
     paceMinor: 40_000,
     amountMinor: 46_600,
+    restMinor: 388_400,
     completionBefore: '2027-10',
-    completionAfter: '2027-05',
+    completionAfter: '2027-09',
     monthsBefore: 10.9,
-    monthsAfter: 5,
-    monthsSooner: 5,
+    monthsAfter: 9.7,
+    monthsSooner: 1,
   },
 };
 
@@ -68,26 +69,26 @@ describe('noteWords', () => {
 describe('goalWords', () => {
   it('says how many months sooner and shows both divisions', () => {
     const words = goalWords(under.goal!, t, money);
-    expect(words.line).toBe('Put the $466 into your Emergency fund and it is done 5 months sooner');
+    expect(words.line).toBe('Put the $466 into your Emergency fund and it is done 1 month sooner');
     expect(words.calc).toBe(
-      '$4,350 left ÷ $400 a month = 10.9 months. $4,350 ÷ ($400 + $466) = 5 months.',
+      '$4,350 left ÷ $400 a month = 10.9 months. With it: $3,884 ÷ $400 = 9.7 months.',
     );
   });
 
-  it('handles one month and a goal with no pace', () => {
-    expect(goalWords({ ...under.goal!, monthsSooner: 1 }, t, money).line).toContain(
-      '1 month sooner',
+  it('handles several months and a goal with no pace', () => {
+    expect(goalWords({ ...under.goal!, monthsSooner: 5 }, t, money).line).toContain(
+      '5 months sooner',
     );
     const idle = goalWords({ ...under.goal!, monthsSooner: null, monthsBefore: null }, t, money);
     expect(idle.line).toContain('to get it moving');
-    expect(idle.calc).toBe('$4,350 left ÷ $466 = 5 months.');
+    expect(idle.calc).toBe('$4,350 left − $466 = $3,884 to go.');
   });
 });
 
 describe('stripWords', () => {
   it('leads with the goal when there is one, else with the pace', () => {
     expect(stripWords(under, t, money)).toBe(
-      '$466 could bring your Emergency fund 5 months closer.',
+      '$466 could bring your Emergency fund 1 month closer.',
     );
     expect(stripWords({ ...under, goal: null }, t, money)).toBe(
       'You are $180.65 under your spending pace.',

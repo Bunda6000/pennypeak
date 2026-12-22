@@ -3,6 +3,7 @@ import { LoadErrorText } from '../../components/LoadErrorText';
 import { errorKey } from '../../api/errorMessage';
 import { useEffect, useState } from 'react';
 import { ApiError } from '../../api/client';
+import { lastAnswer } from '../../api/lastAnswer';
 import { PageHeader } from '../../components/PageHeader';
 import { useT } from '../../i18n/translate';
 import { useAuth } from '../auth/AuthContext';
@@ -16,9 +17,13 @@ type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; dat
 export function GoalsPage() {
   const { authedGet, authedSend } = useAuth();
   const { t } = useT();
-  const [load, setLoad] = useState<Load>({ status: 'loading' });
+  const [load, setLoad] = useState<Load>(() => {
+    const data = lastAnswer<GoalsResponse>('/goals');
+    return data ? { status: 'ready', data } : { status: 'loading' };
+  });
   const [attempt, setAttempt] = useState(0);
   const [adding, setAdding] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -99,12 +104,14 @@ export function GoalsPage() {
           {goals.length === 0 && !adding && (
             <p className="mt-4 text-gray-600">{t('goals.empty')}</p>
           )}
-          <ul className="mt-4 flex flex-col gap-3">
+          <ul className="pp-stage mt-4 flex flex-col gap-3">
             {goals.map((goal) => (
               <GoalCard
                 key={goal.id}
                 goal={goal}
                 busy={busy}
+                open={openId === goal.id}
+                onToggle={(open) => setOpenId(open ? goal.id : null)}
                 onContribute={(id, amountMinor, occurredOn) =>
                   run(() =>
                     authedSend('POST', `/goals/${id}/contributions`, { amountMinor, occurredOn }),
@@ -137,9 +144,10 @@ export function GoalsPage() {
             </button>
           )}
 
-          <label className="mt-4 flex items-center gap-2 text-sm text-gray-700">
+          <label className="mt-4 flex min-h-12 items-center gap-3 text-sm text-gray-700">
             <input
               type="checkbox"
+              className="size-5"
               checked={showArchived}
               onChange={(e) => setShowArchived(e.target.checked)}
             />

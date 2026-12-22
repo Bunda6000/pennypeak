@@ -18,7 +18,7 @@ interface IncomeItemProps {
 }
 
 const small =
-  'rounded-xl border border-gray-300 bg-white px-2 py-1 text-sm hover:bg-gray-50 disabled:opacity-40';
+  'min-w-12 rounded-xl border border-gray-300 bg-white px-2 py-1 text-sm hover:bg-gray-50 disabled:opacity-40';
 
 /** One income in the list: view, edit in place, or delete after a confirmation. */
 export function IncomeItem({

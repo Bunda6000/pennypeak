@@ -18,9 +18,8 @@ import {
 import { ApiError, apiGet, apiPost, apiSend } from '../../api/client';
 import { deviceRequest, deviceWipe, openDevice } from '../../device/deviceClient';
 import { getStorageMode, setStorageMode, type StorageMode } from '../../device/storageMode';
+import { forgetAnswers, rememberAnswer } from '../../api/lastAnswer';
 import { announceMutation } from '../../api/mutated';
-import { localDay } from '../../format';
-import { QUOTE_SEEN_KEY } from '../quotes/DailyQuote';
 
 type AuthState =
   | { status: 'loading' }
@@ -174,11 +173,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setStorageMode('device');
       await deviceRequest<UserResponse>('PUT', '/me/currency', { currency: input.currency });
       const user = await deviceRequest<UserResponse>('GET', '/me');
-      try {
-        window.localStorage.setItem(QUOTE_SEEN_KEY, localDay());
-      } catch {
-        // Storage blocked: the quote may show today, nothing else changes.
-      }
       setMode('device');
       setState({ status: 'authenticated', user, accessToken: DEVICE_TOKEN });
     },
@@ -217,12 +211,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const register = useCallback(async (input: RegisterInput) => {
     const session = await apiPost<SessionResponse>('/auth/register', input);
-    // A new account first sees the get-started steps; the daily quote waits until tomorrow.
-    try {
-      window.localStorage.setItem(QUOTE_SEEN_KEY, localDay());
-    } catch {
-      // Storage blocked: the quote may show today, nothing else changes.
-    }
     setState(toAuthenticated(session));
   }, []);
 
@@ -234,6 +222,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setState({ status: 'anonymous' });
     }
   }, []);
+
+  // What was read belongs to whoever was signed in.
+  useEffect(() => {
+    if (state.status !== 'authenticated') forgetAnswers();
+  }, [state.status]);
 
   const accessToken = state.status === 'authenticated' ? state.accessToken : undefined;
   // A 401 means the server refused the request before doing anything, so retrying a change once
@@ -258,7 +251,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const authedGet = useCallback(
-    <T,>(path: string): Promise<T> => authed((token) => apiGet<T>(path, token)),
+    async <T,>(path: string): Promise<T> => {
+      const data = await authed((token) => apiGet<T>(path, token));
+      rememberAnswer(path, data);
+      return data;
+    },
     [authed],
   );
 

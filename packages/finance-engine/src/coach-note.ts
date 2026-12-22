@@ -34,7 +34,7 @@ export interface NoteInput {
   goals: readonly NoteGoal[];
 }
 
-/** What putting the unspent money into a goal would do. */
+/** What putting the unspent money into a goal, once, would do. */
 export interface NoteGoalLift {
   goalId: string;
   name: string;
@@ -45,10 +45,13 @@ export interface NoteGoalLift {
   /** The amount to put aside (whole units, never more than what the goal still needs). */
   amountMinor: Money;
   completionBefore: string | null;
-  completionAfter: string;
+  /** Null without a pace: one payment alone does not finish the goal. */
+  completionAfter: string | null;
   /** Months to finish at today's pace, one decimal; null without a pace. */
   monthsBefore: number | null;
-  monthsAfter: number;
+  /** What the goal still needs after the amount went in. */
+  restMinor: Money;
+  monthsAfter: number | null;
   /** Whole months sooner, null when the goal has no pace today. */
   monthsSooner: number | null;
 }
@@ -117,11 +120,15 @@ function goalLift(input: NoteInput, leftMinor: Money): NoteGoalLift | null {
   if (!goal) return null;
 
   const amountMinor = Math.min(wholeUnits, goal.remainingMinor);
-  const monthsAfterExact = goal.remainingMinor / (goal.paceMinor + amountMinor);
-  const monthsAfter = Math.ceil(monthsAfterExact);
-  const monthsBeforeExact = goal.paceMinor > 0 ? goal.remainingMinor / goal.paceMinor : null;
-  const monthsBefore = monthsBeforeExact === null ? null : Math.ceil(monthsBeforeExact);
-  const monthsSooner = monthsBefore === null ? null : monthsBefore - monthsAfter;
+  const restMinor = goal.remainingMinor - amountMinor;
+  // The amount goes in once; after that the goal goes on at its own pace.
+  const monthsWith = (minor: Money) => (goal.paceMinor > 0 ? minor / goal.paceMinor : null);
+  const monthsBeforeExact = monthsWith(goal.remainingMinor);
+  const monthsAfterExact = restMinor === 0 ? 0 : monthsWith(restMinor);
+  const monthsSooner =
+    monthsBeforeExact === null || monthsAfterExact === null
+      ? null
+      : Math.ceil(monthsBeforeExact) - Math.ceil(monthsAfterExact);
   if (monthsSooner !== null && monthsSooner < 1) return null;
 
   return {
@@ -133,9 +140,13 @@ function goalLift(input: NoteInput, leftMinor: Money): NoteGoalLift | null {
     paceMinor: goal.paceMinor,
     amountMinor,
     completionBefore: goal.completionMonth,
-    completionAfter: shiftMonth(input.month, Math.max(0, monthsAfter - 1)),
+    completionAfter:
+      monthsAfterExact === null
+        ? null
+        : shiftMonth(input.month, Math.max(0, Math.ceil(monthsAfterExact) - 1)),
     monthsBefore: monthsBeforeExact === null ? null : oneDecimal(monthsBeforeExact),
-    monthsAfter: oneDecimal(monthsAfterExact),
+    restMinor,
+    monthsAfter: monthsAfterExact === null ? null : oneDecimal(monthsAfterExact),
     monthsSooner,
   };
 }

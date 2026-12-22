@@ -9,7 +9,9 @@ import { type FormEvent, useRef, useState } from 'react';
 import { ApiError } from '../../api/client';
 import { localDay } from '../../format';
 import { useT } from '../../i18n/translate';
+import { formatMoney } from '../../money';
 import { editableAmount, parseAmount } from './amount';
+import { Expand } from '../../motion/Expand';
 import { CategoryPicker } from './CategoryPicker';
 
 export interface ExpenseValues {
@@ -45,9 +47,14 @@ interface ExpenseFormProps {
   /** Recently used categories, shown as one-tap chips above the picker (adding only). */
   quickCategories?: { id: string; name: string }[];
   onCancel?: () => void;
+  /** The short version: amount and recent categories first, the rest one tap away. */
+  compact?: boolean;
 }
 
-/** The expense fields,. Used for adding and for editing. */
+const chip =
+  'min-h-12 rounded-full border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 aria-pressed:border-emerald-700 aria-pressed:bg-emerald-700 aria-pressed:text-white';
+
+/** The expense fields. Used for adding and for editing. */
 export function ExpenseForm(props: ExpenseFormProps) {
   const { groups, initial, preferredCategoryId } = props;
   const { t } = useT();
@@ -59,6 +66,9 @@ export function ExpenseForm(props: ExpenseFormProps) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const compact = props.compact === true;
+  const [showPicker, setShowPicker] = useState(!compact);
+  const [showDetails, setShowDetails] = useState(!compact);
   const amountInput = useRef<HTMLInputElement>(null);
 
   // Follows the preferred category when it changes (React's "adjust state while rendering" pattern).
@@ -87,6 +97,7 @@ export function ExpenseForm(props: ExpenseFormProps) {
     if (parsed.status === 'invalid') found.amountMinor = parsed.message;
     if (!result.success || parsed.status === 'invalid') {
       setErrors(found);
+      if (found.occurredOn || found.note) setShowDetails(true);
       return;
     }
     setErrors({});
@@ -125,7 +136,10 @@ export function ExpenseForm(props: ExpenseFormProps) {
   return (
     <form onSubmit={(event) => void handleSubmit(event)} noValidate className="flex flex-col gap-5">
       <div>
-        <label htmlFor="amount" className="text-sm font-medium text-gray-700">
+        <label
+          htmlFor="amount"
+          className={compact ? 'sr-only' : 'text-sm font-medium text-gray-700'}
+        >
           {t('exp.amount')}
         </label>
         <input
@@ -138,7 +152,12 @@ export function ExpenseForm(props: ExpenseFormProps) {
           value={amountText}
           onChange={(event) => setAmountText(event.target.value)}
           aria-invalid={errors.amountMinor ? true : undefined}
-          className="mt-1 w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-lg"
+          placeholder={compact ? formatMoney(0) : undefined}
+          className={
+            compact
+              ? 'font-display w-full border-0 bg-transparent text-center text-4xl font-bold'
+              : 'mt-1 w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-lg'
+          }
         />
         {errors.amountMinor && (
           <p role="alert" className="text-sm text-red-700">
@@ -147,70 +166,95 @@ export function ExpenseForm(props: ExpenseFormProps) {
         )}
       </div>
 
-      {props.quickCategories && props.quickCategories.length > 0 && (
+      {((props.quickCategories && props.quickCategories.length > 0) || !showPicker) && (
         <div>
-          <p className="text-sm font-medium text-gray-700">{t('exp.quick')}</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {props.quickCategories.map((quick) => (
+          <p className={compact ? 'sr-only' : 'text-sm font-medium text-gray-700'}>
+            {t('exp.quick')}
+          </p>
+          <div className={`mt-2 flex flex-wrap gap-2 ${compact ? 'justify-center' : ''}`}>
+            {props.quickCategories?.map((quick) => (
               <button
                 key={quick.id}
                 type="button"
                 aria-pressed={categoryId === quick.id}
                 onClick={() => setCategoryId(quick.id)}
-                className="min-h-9 rounded-full border border-gray-300 bg-white px-3 text-sm text-gray-700 aria-pressed:border-emerald-700 aria-pressed:bg-emerald-700 aria-pressed:text-white"
+                className={chip}
               >
                 {quick.name}
               </button>
             ))}
+            {!showPicker && (
+              <button type="button" onClick={() => setShowPicker(true)} className={chip}>
+                {t(props.quickCategories?.length ? 'exp.moreCategories' : 'exp.chooseCategory')}
+              </button>
+            )}
           </div>
+          {!showPicker && errors.categoryId && (
+            <p role="alert" className="mt-1 text-center text-sm text-red-700">
+              {errors.categoryId}
+            </p>
+          )}
         </div>
       )}
 
-      <CategoryPicker
-        groups={groups}
-        value={categoryId}
-        onChange={setCategoryId}
-        error={errors.categoryId}
-      />
+      <Expand open={showPicker}>
+        <CategoryPicker
+          groups={groups}
+          value={categoryId}
+          onChange={setCategoryId}
+          error={errors.categoryId}
+        />
+      </Expand>
 
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label htmlFor="day" className="text-sm font-medium text-gray-700">
-            {t('exp.date')}
-          </label>
-          <input
-            id="day"
-            type="date"
-            value={day}
-            onChange={(event) => setDay(event.target.value)}
-            aria-invalid={errors.occurredOn ? true : undefined}
-            className="mt-1 w-full rounded-xl border border-gray-300 bg-white px-3 py-2"
-          />
-          {errors.occurredOn && (
-            <p role="alert" className="text-sm text-red-700">
-              {errors.occurredOn}
-            </p>
-          )}
+      {!showDetails && (
+        <button
+          type="button"
+          onClick={() => setShowDetails(true)}
+          className="min-h-11 self-center rounded-xl px-4 text-sm font-medium text-emerald-700 hover:bg-gray-100"
+        >
+          {t('exp.todayAddNote')}
+        </button>
+      )}
+      <Expand open={showDetails}>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="day" className="text-sm font-medium text-gray-700">
+              {t('exp.date')}
+            </label>
+            <input
+              id="day"
+              type="date"
+              value={day}
+              onChange={(event) => setDay(event.target.value)}
+              aria-invalid={errors.occurredOn ? true : undefined}
+              className="mt-1 w-full rounded-xl border border-gray-300 bg-white px-3 py-2"
+            />
+            {errors.occurredOn && (
+              <p role="alert" className="text-sm text-red-700">
+                {errors.occurredOn}
+              </p>
+            )}
+          </div>
+          <div>
+            <label htmlFor="note" className="text-sm font-medium text-gray-700">
+              {t('exp.note')}
+            </label>
+            <input
+              id="note"
+              type="text"
+              value={note}
+              maxLength={MAX_NOTE_LENGTH}
+              onChange={(event) => setNote(event.target.value)}
+              className="mt-1 w-full rounded-xl border border-gray-300 bg-white px-3 py-2"
+            />
+            {errors.note && (
+              <p role="alert" className="text-sm text-red-700">
+                {errors.note}
+              </p>
+            )}
+          </div>
         </div>
-        <div>
-          <label htmlFor="note" className="text-sm font-medium text-gray-700">
-            {t('exp.note')}
-          </label>
-          <input
-            id="note"
-            type="text"
-            value={note}
-            maxLength={MAX_NOTE_LENGTH}
-            onChange={(event) => setNote(event.target.value)}
-            className="mt-1 w-full rounded-xl border border-gray-300 bg-white px-3 py-2"
-          />
-          {errors.note && (
-            <p role="alert" className="text-sm text-red-700">
-              {errors.note}
-            </p>
-          )}
-        </div>
-      </div>
+      </Expand>
 
       {problem && (
         <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">

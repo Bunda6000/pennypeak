@@ -68,16 +68,16 @@ export function goalWords(
           n: sooner,
         });
   const calc =
-    goal.monthsBefore === null
+    goal.monthsBefore === null || goal.monthsAfter === null
       ? t('coach.note.goalCalc.nopace', {
           remaining: money(goal.remainingMinor),
           amount,
-          after: goal.monthsAfter,
+          rest: money(goal.restMinor),
         })
       : t('coach.note.goalCalc.pace', {
           remaining: money(goal.remainingMinor),
+          rest: money(goal.restMinor),
           pace: money(goal.paceMinor),
-          amount,
           before: goal.monthsBefore,
           after: goal.monthsAfter,
         });

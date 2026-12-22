@@ -1,4 +1,5 @@
 import type { HealthFactorKey, HealthScoreResponse } from '@pennypeak/shared';
+import { lastAnswer } from '../../api/lastAnswer';
 import { useT } from '../../i18n/translate';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
@@ -27,7 +28,7 @@ const LABEL_KEY = {
 export function HealthScoreCard() {
   const { authedGet } = useAuth();
   const { t } = useT();
-  const [data, setData] = useState<HealthScoreResponse | null>(null);
+  const [data, setData] = useState(() => lastAnswer<HealthScoreResponse>('/health-score'));
 
   useEffect(() => {
     let active = true;

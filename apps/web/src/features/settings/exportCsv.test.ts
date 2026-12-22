@@ -14,6 +14,7 @@ const data: ExportResponse = {
       amountMinor: 12345,
       occurredOn: '2026-12-01',
       note: 'Vero, "big" shop',
+      billId: null,
     },
     {
       id: '2',
@@ -23,6 +24,7 @@ const data: ExportResponse = {
       amountMinor: 5000,
       occurredOn: '2026-11-30',
       note: '=HYPERLINK("http://x")',
+      billId: null,
     },
   ],
   income: [

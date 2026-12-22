@@ -16,42 +16,34 @@
       (function () {
         try {
           // One-time move of the settings saved under the old app name.
-          ['theme', 'bar'].forEach(function (k) {
+          ['theme'].forEach(function (k) {
             var old = localStorage.getItem('nestmint-' + k);
             if (old !== null && localStorage.getItem('pennypeak-' + k) === null)
               localStorage.setItem('pennypeak-' + k, old);
           });
-          ['dismissedIdeas', 'quote.seen', 'language'].forEach(function (k) {
+          ['dismissedIdeas', 'language'].forEach(function (k) {
             var old = localStorage.getItem('nestmint.' + k);
             if (old !== null && localStorage.getItem('pennypeak.' + k) === null)
               localStorage.setItem('pennypeak.' + k, old);
           });
           var saved = localStorage.getItem('pennypeak-theme');
-          // The four styles (see src/theme.ts): each sets light or dark and its own bar colour.
-          var styles = {
-            glass: ['dark', '#1f1c19'],
-            minted: ['dark', '#24211d'],
-            ledger: ['light', '#f4efe3'],
-            blocks: ['light', '#f3eee4'],
-          };
-          var style = Object.prototype.hasOwnProperty.call(styles, saved) ? styles[saved] : null;
-          var dark = style
-            ? style[0] === 'dark'
-            : saved === 'dark' ||
-              (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          // Styles that no longer exist fall back to what they were built on (see src/theme.ts).
+          var dark =
+            saved === 'dark' ||
+            saved === 'glass' ||
+            saved === 'minted' ||
+            (['light', 'ledger', 'blocks'].indexOf(saved) < 0 &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-          if (style) document.documentElement.dataset.look = saved;
-          if (style || dark)
-            document
-              .querySelector('meta[name="theme-color"]')
-              .setAttribute('content', style ? style[1] : '#000000');
+          if (dark)
+            document.querySelector('meta[name="theme-color"]').setAttribute('content', '#000000');
         } catch (e) {}
       })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
     <style>
@@ -80,19 +72,6 @@
       :root[data-theme='dark'] #boot {
         background: #000;
         color: #f2c14e;
-      }
-      :root[data-look='glass'] #boot {
-        background: #1f1c19;
-      }
-      :root[data-look='minted'] #boot {
-        background: #24211d;
-      }
-      :root[data-look='ledger'] #boot {
-        background: #f4efe3;
-        color: #2b2824;
-      }
-      :root[data-look='blocks'] #boot {
-        background: #f3eee4;
       }
       .pp-wordmark {
         font:

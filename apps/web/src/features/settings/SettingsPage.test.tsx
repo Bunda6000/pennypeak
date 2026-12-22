@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetLanguage, setLanguage } from '../../i18n/language';
 import { SettingsPage } from './SettingsPage';
 
@@ -21,16 +21,16 @@ afterEach(() => {
   resetLanguage();
 });
 
-const renderPage = () =>
+const renderPage = (at = '/settings') =>
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[at]}>
       <SettingsPage />
     </MemoryRouter>,
   );
 
 describe('SettingsPage', () => {
   it('offers MKD and the ten most traded currencies, starting on the current one', () => {
-    renderPage();
+    renderPage('/settings#currency');
     const select = screen.getByLabelText('Currency') as HTMLSelectElement;
     const codes = Array.from(select.options).map((o) => o.value);
     expect(codes).toEqual([
@@ -51,7 +51,7 @@ describe('SettingsPage', () => {
 
   it('saves the chosen currency and says so, without any conversion', async () => {
     auth.changeCurrency.mockResolvedValue(undefined);
-    renderPage();
+    renderPage('/settings#currency');
     await userEvent.selectOptions(screen.getByLabelText('Currency'), 'GBP');
     expect(auth.changeCurrency).toHaveBeenCalledWith('GBP');
     expect(await screen.findByText('Saved.')).toBeTruthy();
@@ -59,7 +59,7 @@ describe('SettingsPage', () => {
 
   it('says so when saving fails', async () => {
     auth.changeCurrency.mockRejectedValue(new Error('offline'));
-    renderPage();
+    renderPage('/settings#currency');
     await userEvent.selectOptions(screen.getByLabelText('Currency'), 'GBP');
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Could not save the currency. Please try again.',
@@ -68,7 +68,7 @@ describe('SettingsPage', () => {
 
   it('logs out everywhere on request', async () => {
     auth.logoutEverywhere.mockResolvedValue(undefined);
-    renderPage();
+    renderPage('/settings#security');
     await userEvent.click(screen.getByRole('button', { name: 'Log out everywhere' }));
     expect(auth.logoutEverywhere).toHaveBeenCalledTimes(1);
   });
@@ -76,7 +76,7 @@ describe('SettingsPage', () => {
 
 describe('SettingsPage account deletion and privacy', () => {
   it('offers to delete the account and links the privacy policy', () => {
-    renderPage();
+    renderPage('/settings#security');
     expect(screen.getByRole('button', { name: 'Delete my account…' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Privacy policy' }).getAttribute('href')).toBe(
       '/privacy',
@@ -87,25 +87,32 @@ describe('SettingsPage account deletion and privacy', () => {
 describe('SettingsPage in Macedonian', () => {
   it('shows the headings and the buttons in Macedonian', () => {
     setLanguage('mk');
-    renderPage();
-    expect(screen.getByRole('heading', { name: 'Валута' })).toBeTruthy();
+    renderPage('/settings#security');
+    expect(screen.getByRole('heading', { name: /Валута/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Одјавете се насекаде' })).toBeTruthy();
   });
 });
 
-describe('SettingsPage styles', () => {
-  it('offers the four styles beside the classic themes and applies the one picked', async () => {
-    localStorage.clear();
-    setLanguage('en');
+describe('SettingsPage groups', () => {
+  beforeEach(() => setLanguage('en'));
+
+  it('is a short list of subjects, each opened in place', async () => {
     renderPage();
-    for (const name of [/Frosted Peak/, /Minted/, /Paper Ledger/, /Peak Blocks/]) {
-      expect(screen.getByRole('radio', { name })).toBeTruthy();
-    }
-    await userEvent.click(screen.getByRole('radio', { name: /Frosted Peak/ }));
-    expect(document.documentElement.dataset.look).toBe('glass');
+    expect(screen.queryByLabelText('Currency')).toBeNull();
+    const currency = screen.getByRole('button', { name: /^Currency/ });
+    expect(currency.getAttribute('aria-expanded')).toBe('false');
+    await userEvent.click(currency);
+    expect(screen.getByRole('combobox', { name: 'Currency' })).toBeTruthy();
+  });
+
+  it('offers light, dark and the phone’s own setting', async () => {
+    localStorage.clear();
+    renderPage('/settings#look');
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    await userEvent.click(screen.getByRole('radio', { name: /^Dark/ }));
     expect(document.documentElement.dataset.theme).toBe('dark');
     await userEvent.click(screen.getByRole('radio', { name: /^Light/ }));
-    expect(document.documentElement.dataset.look).toBeUndefined();
+    expect(document.documentElement.dataset.theme).toBe('light');
     localStorage.clear();
   });
 });

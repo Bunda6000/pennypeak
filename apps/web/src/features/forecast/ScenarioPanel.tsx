@@ -10,8 +10,7 @@ import { useT } from '../../i18n/translate';
 import { useAuth } from '../auth/AuthContext';
 import { formatMonthYear } from '../goals/goalText';
 import { formatMoney } from '../../money';
-import { editableAmount, parseMinor } from '../spending/amount';
-import type { IdeaPreset } from './SavingsIdeas';
+import { parseMinor } from '../spending/amount';
 
 const parseMoney = (value: string): number | null => parseMinor(value, true);
 
@@ -21,18 +20,13 @@ interface CutRow {
 }
 
 /** NM-61: "what happens if…": change income or spending and see the future recalculated. */
-export function ScenarioPanel({ months, preset }: { months: number; preset?: IdeaPreset }) {
+export function ScenarioPanel({ months }: { months: number }) {
   const { authedGet, authedSend } = useAuth();
   const { t } = useT();
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
   const [incomePercent, setIncomePercent] = useState('');
   const [expenseChange, setExpenseChange] = useState('');
-  const [cutRows, setCutRows] = useState<CutRow[]>([
-    {
-      categoryId: preset?.categoryId ?? '',
-      amount: preset ? editableAmount(preset.amountMinor) : '',
-    },
-  ]);
+  const [cutRows, setCutRows] = useState<CutRow[]>([{ categoryId: '', amount: '' }]);
   const changeRow = (index: number, change: Partial<CutRow>) =>
     setCutRows((rows) => rows.map((row, i) => (i === index ? { ...row, ...change } : row)));
   const [result, setResult] = useState<ScenarioResponse | null>(null);
@@ -98,10 +92,7 @@ export function ScenarioPanel({ months, preset }: { months: number; preset?: Ide
   const field = 'mt-1 block w-full rounded-xl border border-gray-300 bg-white px-3 py-2';
 
   return (
-    <section
-      aria-label={t('forecast.whatIf')}
-      className="mt-6 rounded-2xl border border-gray-200 bg-white shadow-sm p-4"
-    >
+    <section aria-label={t('forecast.whatIf')} className="mt-3">
       <h2 className="font-display text-base font-semibold">{t('forecast.whatIfTitle')}</h2>
       <form onSubmit={submit} className="mt-2 flex flex-col gap-3 text-sm">
         <label>

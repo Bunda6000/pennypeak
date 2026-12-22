@@ -1,7 +1,13 @@
 import { LoadErrorText } from '../../components/LoadErrorText';
 import { errorText } from '../../api/errorMessage';
-import type { CategoriesResponse, MonthTransactionsResponse } from '@pennypeak/shared';
-import { useEffect, useState } from 'react';
+import type {
+  CategoriesResponse,
+  MonthTransactionsResponse,
+  TransactionResponse,
+} from '@pennypeak/shared';
+import { useCallback, useEffect, useState } from 'react';
+import { useDataChanged } from '../../api/dataChanged';
+import { lastAnswer } from '../../api/lastAnswer';
 import { Link } from 'react-router';
 import { ApiError } from '../../api/client';
 import { formatMoney } from '../../money';
@@ -16,13 +22,23 @@ import { useT } from '../../i18n/translate';
 
 type Load<T> = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: T };
 
+const listPath = (month: string, categoryIds: readonly string[]) =>
+  `/transactions?month=${month}${categoryIds.length > 0 ? `&categoryIds=${categoryIds.join(',')}` : ''}`;
+
+function remembered(month: string, ids: readonly string[]): Load<MonthTransactionsResponse> | null {
+  const data = lastAnswer<MonthTransactionsResponse>(listPath(month, ids));
+  return data && { status: 'ready', data };
+}
+
 export function TransactionsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { authedGet, authedSend } = useAuth();
   const { category: label, t } = useT();
   const thisMonth = currentMonth();
   const [month, setMonth] = useState(thisMonth);
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
-  const [list, setList] = useState<Load<MonthTransactionsResponse>>({ status: 'loading' });
+  const [list, setList] = useState<Load<MonthTransactionsResponse>>(
+    () => remembered(thisMonth, []) ?? { status: 'loading' },
+  );
   const [categories, setCategories] = useState<Load<CategoriesResponse>>({ status: 'loading' });
   const [listAttempt, setListAttempt] = useState(0);
   const [categoriesAttempt, setCategoriesAttempt] = useState(0);
@@ -31,8 +47,7 @@ export function TransactionsPage({ embedded = false }: { embedded?: boolean } = 
 
   useEffect(() => {
     let active = true;
-    const filter = categoryIds.length > 0 ? `&categoryIds=${categoryIds.join(',')}` : '';
-    authedGet<MonthTransactionsResponse>(`/transactions?month=${month}${filter}`)
+    authedGet<MonthTransactionsResponse>(listPath(month, categoryIds))
       .then((data) => active && setList({ status: 'ready', data }))
       .catch(() => active && setList({ status: 'error' }));
     return () => {
@@ -51,10 +66,15 @@ export function TransactionsPage({ embedded = false }: { embedded?: boolean } = 
     };
   }, [authedGet, categoriesAttempt]);
 
-  const reload = () => setListAttempt((n) => n + 1);
+  const reload = useCallback(() => setListAttempt((n) => n + 1), []);
+  useDataChanged(reload);
 
   function goTo(next: string) {
-    setList({ status: 'loading' });
+    // The month on the screen stays until the next one is here.
+    setList(
+      (now) =>
+        remembered(next, categoryIds) ?? (now.status === 'ready' ? now : { status: 'loading' }),
+    );
     setProblem(null);
     setMonth(next);
   }
@@ -72,9 +92,11 @@ export function TransactionsPage({ embedded = false }: { embedded?: boolean } = 
 
   const undoable = useUndoable();
 
-  async function remove(id: string) {
+  /** An expense that paid a bill goes away by undoing the payment, so the bill is open again. */
+  async function remove({ id, billId }: TransactionResponse) {
     try {
-      await authedSend('DELETE', `/transactions/${id}`);
+      if (billId) await authedSend('POST', `/bills/${billId}/undo-payment`, {});
+      else await authedSend('DELETE', `/transactions/${id}`);
       setProblem(null);
     } catch (error) {
       // Already gone (for example deleted on another device): the refreshed list shows that.
@@ -126,7 +148,7 @@ export function TransactionsPage({ embedded = false }: { embedded?: boolean } = 
           aria-label={t('exp.prevMonth')}
           onClick={() => goTo(shiftMonth(month, -1))}
           disabled={editing}
-          className="rounded-xl border border-gray-300 bg-white px-3 py-1.5 disabled:opacity-40"
+          className="size-12 rounded-xl border border-gray-300 bg-white disabled:opacity-40"
         >
           ◀
         </button>
@@ -138,7 +160,7 @@ export function TransactionsPage({ embedded = false }: { embedded?: boolean } = 
           aria-label={t('exp.nextMonth')}
           onClick={() => goTo(shiftMonth(month, 1))}
           disabled={editing || month >= thisMonth}
-          className="rounded-xl border border-gray-300 bg-white px-3 py-1.5 disabled:opacity-40"
+          className="size-12 rounded-xl border border-gray-300 bg-white disabled:opacity-40"
         >
           ▶
         </button>
@@ -242,12 +264,12 @@ export function TransactionsPage({ embedded = false }: { embedded?: boolean } = 
                     locked={editing}
                     onEditing={setEditing}
                     onEdit={(values) => edit(transaction.id, values)}
-                    onDelete={() => remove(transaction.id)}
+                    onDelete={() => remove(transaction)}
                     onSwipeDelete={() =>
                       undoable.defer({
                         id: transaction.id,
-                        message: t('exp.deletedToast'),
-                        commit: () => remove(transaction.id),
+                        message: t(transaction.billId ? 'bills.undoneToast' : 'exp.deletedToast'),
+                        commit: () => remove(transaction),
                       })
                     }
                     onCategoryUnavailable={() => setCategoriesAttempt((n) => n + 1)}

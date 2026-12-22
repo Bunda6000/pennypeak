@@ -215,15 +215,27 @@ afterEach(() => {
 });
 
 const rowOf = (name: string) => screen.getByText(name).closest('li')!;
+type User = ReturnType<typeof userEvent.setup>;
+/** The row itself is a button that opens the bill in place. */
+const rowButton = (name: string) =>
+  screen
+    .getAllByRole('button')
+    .find(
+      (b) => b.hasAttribute('aria-expanded') && within(b).queryByText(name),
+    ) as HTMLButtonElement;
+const openBill = (user: User, name: string) => user.click(rowButton(name));
+const openDetails = async (user: User, name: string) => {
+  await openBill(user, name);
+  await user.click(screen.getByRole('button', { name: `Enter invoice details for ${name}` }));
+};
+const payButton = (name: string) =>
+  screen.getByRole('button', { name: `Mark ${name} as paid` }) as HTMLButtonElement;
+const paySeveral = (user: User) => user.click(screen.getByRole('button', { name: 'Pay several' }));
+
 const tabButton = (name: RegExp) => screen.getByRole('tab', { name });
 
 async function loaded() {
   await screen.findByRole('tablist', { name: 'Bills' });
-  await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
-}
-
-async function openTab(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
-  await user.click(tabButton(name));
   await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
 }
 
@@ -244,8 +256,8 @@ describe('BillsPage: Macedonian', () => {
     fakeApi([bill('b1', 'Струја', 0)]);
     renderPage();
     await screen.findByText('Струја');
-    expect(screen.getByRole('tab', { name: /^Доспева/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Плати Струја' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'За плаќање' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Означи ја Струја како платена' })).toBeTruthy();
     expect(
       screen.getByText(/^Доспева (Јан|Фев|Мар|Апр|Мај|Јун|Јул|Авг|Сеп|Окт|Ное|Дек) \d+/),
     ).toBeTruthy();
@@ -253,45 +265,60 @@ describe('BillsPage: Macedonian', () => {
 });
 
 describe('BillsPage: showing', () => {
-  it("catches up first, then shows the Due tab for the phone's own day", async () => {
-    const api = fakeApi([bill('b1', 'Electricity', 5)]);
+  it("catches up first, then asks for late bills and this month's, by the phone's own day", async () => {
+    const api = fakeApi([bill('b1', 'Electricity', 0)]);
     renderPage();
     await loaded();
     const order = api.paths();
     expect(order.indexOf('POST /bills/sync')).toBeGreaterThan(-1);
     expect(order.indexOf('POST /bills/sync')).toBeLessThan(
-      order.indexOf(`GET /bills/inbox?tab=due&asOf=${TODAY}`),
+      order.indexOf(`GET /bills/inbox?tab=overdue&asOf=${TODAY}`),
     );
     expect(screen.getByText('Electricity')).toBeTruthy();
   });
 
-  it('shows the three tabs with their counts', async () => {
-    fakeApi([
-      bill('b1', 'Electricity', 0),
-      bill('b2', 'Water', 0),
-      bill('b3', 'Rent', -3),
-      {
-        ...bill('b4', 'Internet', 0),
-        dueDate: `${TODAY.slice(0, 8)}01`,
-        paid: { on: TODAY, amount: 900 },
-      },
-    ]);
+  it('has three tabs, opening on what to pay', async () => {
+    fakeApi([bill('b1', 'Electricity', 0)]);
     renderPage();
     await loaded();
-    expect(tabButton(/^Due \(2\)$/).getAttribute('aria-selected')).toBe('true');
-    expect(tabButton(/^Overdue \(1\)$/)).toBeTruthy();
-    expect(tabButton(/^Paid \(1\)$/)).toBeTruthy();
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'To pay',
+      'Spent',
+      'Recurring',
+    ]);
+    expect(tabButton(/^To pay/).getAttribute('aria-selected')).toBe('true');
   });
 
-  it('a bill due today is Due, one due yesterday is Overdue', async () => {
+  it('opens the right tab for addresses from before', async () => {
+    fakeApi([]);
+    renderPage('/bills?tab=overdue');
+    await loaded();
+    expect(tabButton(/^To pay/).getAttribute('aria-selected')).toBe('true');
+    cleanup();
+    fakeApi([]);
+    renderPage('/bills?tab=expenses');
+    await screen.findByRole('tablist', { name: 'Bills' });
+    expect(tabButton(/^Spent/).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('a bill due yesterday is late, one due today is not', async () => {
     fakeApi([bill('b1', 'Today', 0), bill('b2', 'Yesterday', -1)]);
     renderPage();
     await loaded();
-    expect(screen.getByText('Today')).toBeTruthy();
-    expect(screen.queryByText('Yesterday')).toBeNull();
-    await openTab(userEvent.setup(), /^Overdue/);
-    expect(screen.getByText('Yesterday')).toBeTruthy();
-    expect(screen.queryByText('Today')).toBeNull();
+    expect(
+      within(screen.getByRole('list', { name: 'Overdue' })).getByText('Yesterday'),
+    ).toBeTruthy();
+    expect(within(screen.getByRole('list', { name: 'Due' })).getByText('Today')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Late (1)' })).toBeTruthy();
+  });
+
+  it('folds a long list of late bills, and shows all on request', async () => {
+    fakeApi(Array.from({ length: 5 }, (_, i) => bill(`b${i}`, `Bill ${i}`, -10 - i)));
+    renderPage();
+    await loaded();
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    await userEvent.click(screen.getByRole('button', { name: 'Show all 5 late bills' }));
+    expect(screen.getAllByRole('listitem')).toHaveLength(5);
   });
 
   it('shows what each bill is: due date, payee, amount', async () => {
@@ -307,7 +334,6 @@ describe('BillsPage: showing', () => {
     fakeApi([bill('b1', 'Rent', -3), bill('b2', 'Water', -1)]);
     renderPage();
     await loaded();
-    await openTab(userEvent.setup(), /^Overdue/);
     expect(within(rowOf('Rent')).getByText('3 days late')).toBeTruthy();
     expect(within(rowOf('Water')).getByText('1 day late')).toBeTruthy();
   });
@@ -316,31 +342,18 @@ describe('BillsPage: showing', () => {
     fakeApi([bill('b1', 'Newer', -2, 1_000), bill('b2', 'Older', -9, 2_000)]);
     renderPage();
     await loaded();
-    await openTab(userEvent.setup(), /^Overdue/);
-    const names = screen.getAllByRole('listitem').map((li) => li.querySelector('p')!.textContent);
+    const names = screen
+      .getAllByRole('listitem')
+      .map((li) => li.querySelector('.font-medium')!.textContent);
     expect(names).toEqual(['Older', 'Newer']);
     expect(screen.getByText(/Total:/).textContent).toContain('MKD 3,000');
   });
 
-  it('shows a friendly line for each empty tab', async () => {
+  it('shows a friendly line when there is nothing to pay', async () => {
     fakeApi([]);
     renderPage();
     await loaded();
     expect(screen.getByText(/Nothing is due/)).toBeTruthy();
-    const user = userEvent.setup();
-    await openTab(user, /^Overdue/);
-    expect(screen.getByText('Nothing is overdue.')).toBeTruthy();
-    await openTab(user, /^Paid/);
-    expect(screen.getByText('No bills paid yet.')).toBeTruthy();
-  });
-
-  it('does not catch up again when only the tab changes', async () => {
-    const api = fakeApi([bill('b1', 'Electricity', 5)]);
-    renderPage();
-    await loaded();
-    await openTab(userEvent.setup(), /^Overdue/);
-    expect(api.paths().filter((p) => p === 'POST /bills/sync')).toHaveLength(1);
-    expect(api.paths()).toContain(`GET /bills/inbox?tab=overdue&asOf=${TODAY}`);
   });
 
   it('shows an error with a way to try again', async () => {
@@ -371,7 +384,7 @@ describe('BillsPage: paying one bill', () => {
     fakeApi([bill('b1', 'Electricity', 2, 4_500)]);
     renderPage();
     await loaded();
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Pay Electricity' }));
+    await openBill(userEvent.setup(), 'Electricity');
     expect((screen.getByLabelText('Paid on') as HTMLInputElement).value).toBe(TODAY);
     expect((screen.getByLabelText(/Amount paid/) as HTMLInputElement).value).toBe('4500');
   });
@@ -381,7 +394,7 @@ describe('BillsPage: paying one bill', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Pay Electricity' }));
+    await openBill(user, 'Electricity');
     await user.click(screen.getByRole('button', { name: 'Mark as paid' }));
 
     await waitFor(() => expect(api.writes()).toHaveLength(1));
@@ -391,8 +404,6 @@ describe('BillsPage: paying one bill', () => {
       body: { paidOn: TODAY, amountMinor: 450_000 },
     });
     await waitFor(() => expect(screen.queryByText('Electricity')).toBeNull());
-    expect(tabButton(/^Due \(1\)$/)).toBeTruthy();
-    expect(tabButton(/^Paid \(1\)$/)).toBeTruthy();
     expect(screen.getByText('Water')).toBeTruthy();
   });
 
@@ -401,7 +412,7 @@ describe('BillsPage: paying one bill', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Pay Electricity' }));
+    await openBill(user, 'Electricity');
     await typeInto(user, /Amount paid/, '4,380');
     const date = screen.getByLabelText('Paid on');
     await user.clear(date);
@@ -411,21 +422,36 @@ describe('BillsPage: paying one bill', () => {
     expect(api.writes()[0]!.body).toEqual({ paidOn: day(-1), amountMinor: 438_000 });
   });
 
-  it('shows the paid bill on the Paid tab with its day and amount', async () => {
-    fakeApi([bill('b1', 'Electricity', 2)]);
+  it('pays with one tap for what it costs, and Undo opens it again', async () => {
+    const api = fakeApi([bill('b1', 'Electricity', 0), bill('b2', 'Water', 0)]);
     renderPage();
     await loaded();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Pay Electricity' }));
-    await typeInto(user, /Amount paid/, '4380');
-    await user.click(screen.getByRole('button', { name: 'Mark as paid' }));
+    const release = api.holdNextWrite();
+    await user.click(payButton('Electricity'));
+    // It looks paid at once, before the server has answered.
+    expect(payButton('Electricity').className).toContain('pp-pulse');
+    release();
     await waitFor(() => expect(screen.queryByText('Electricity')).toBeNull());
-    await openTab(user, /^Paid/);
-    const row = within(rowOf('Electricity'));
-    expect(row.getByText(/^Paid /)).toBeTruthy();
-    expect(row.getByText('MKD 4,380')).toBeTruthy();
-    expect(row.queryByRole('checkbox')).toBeNull();
-    expect(row.queryByRole('button', { name: /^Pay / })).toBeNull();
+    expect(api.writes()[0]).toMatchObject({ method: 'POST', path: '/bills/b1/pay', body: {} });
+    expect(screen.getByText('Electricity marked as paid')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Electricity')).toBeTruthy();
+    expect(api.writes()[1]).toMatchObject({ method: 'POST', path: '/bills/b1/undo-payment' });
+  });
+
+  it('goes back to unpaid, with the reason, when the server refuses', async () => {
+    const api = fakeApi([bill('b1', 'Electricity', 0)]);
+    renderPage();
+    await loaded();
+    api.failNextWrite({
+      status: 500,
+      error: { code: 'INTERNAL_ERROR', message: 'Something went wrong.' },
+    });
+    await userEvent.setup().click(payButton('Electricity'));
+    expect((await screen.findByRole('alert')).textContent).toContain('The server had a problem');
+    expect(payButton('Electricity').disabled).toBe(false);
   });
 
   it('checks the amount and the day before sending anything', async () => {
@@ -433,7 +459,7 @@ describe('BillsPage: paying one bill', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Pay Electricity' }));
+    await openBill(user, 'Electricity');
     const submit = () => user.click(screen.getByRole('button', { name: 'Mark as paid' }));
 
     await typeInto(user, /Amount paid/, '');
@@ -460,7 +486,7 @@ describe('BillsPage: paying one bill', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Pay Electricity' }));
+    await openBill(user, 'Electricity');
     await typeInto(user, /Amount paid/, '4380');
     api.failNextWrite({
       status: 400,
@@ -481,7 +507,7 @@ describe('BillsPage: paying one bill', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Pay Electricity' }));
+    await openBill(user, 'Electricity');
     api.data[0]!.paid = { on: TODAY, amount: 4_500 }; // paid on another device meanwhile
     api.failNextWrite({
       status: 409,
@@ -502,7 +528,7 @@ describe('BillsPage: paying one bill', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Pay Electricity' }));
+    await openBill(user, 'Electricity');
     const release = api.holdNextWrite();
     const button = screen.getByRole('button', { name: 'Mark as paid' });
     await user.click(button);
@@ -517,10 +543,10 @@ describe('BillsPage: paying one bill', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Pay Electricity' }));
+    await openBill(user, 'Electricity');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByLabelText('Paid on')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Pay Electricity' })).toBeTruthy();
+    expect(payButton('Electricity')).toBeTruthy();
     expect(api.writes()).toEqual([]);
   });
 
@@ -529,21 +555,11 @@ describe('BillsPage: paying one bill', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Pay Electricity' }));
-    expect((screen.getByRole('button', { name: 'Pay Water' }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
-    expect(
-      (screen.getByRole('button', { name: 'Enter invoice details for Water' }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
-    for (const box of screen.getAllByRole('checkbox')) {
-      expect((box as HTMLInputElement).disabled).toBe(true);
-    }
+    await openBill(user, 'Electricity');
+    expect(payButton('Water').disabled).toBe(true);
+    expect(rowButton('Water').disabled).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect((screen.getByRole('button', { name: 'Pay Water' }) as HTMLButtonElement).disabled).toBe(
-      false,
-    );
+    expect(payButton('Water').disabled).toBe(false);
   });
 });
 
@@ -553,7 +569,7 @@ describe('BillsPage: actual amount and invoice reference', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Enter invoice details for Electricity' }));
+    await openDetails(user, 'Electricity');
     await typeInto(user, /Actual amount/, '4,820');
     await typeInto(user, /Invoice reference/, 'INV-2026/118');
     await user.click(screen.getByRole('button', { name: 'Save details' }));
@@ -575,9 +591,7 @@ describe('BillsPage: actual amount and invoice reference', () => {
     fakeApi([bill('b1', 'Electricity', 2, 4_500)]);
     renderPage();
     await loaded();
-    await userEvent
-      .setup()
-      .click(screen.getByRole('button', { name: 'Enter invoice details for Electricity' }));
+    await openDetails(userEvent.setup(), 'Electricity');
     expect((screen.getByLabelText(/Actual amount/) as HTMLInputElement).value).toBe('');
     expect((screen.getByLabelText(/Invoice reference/) as HTMLInputElement).value).toBe('');
     expect(screen.getByText(/Expected MKD 4,500/)).toBeTruthy();
@@ -588,7 +602,7 @@ describe('BillsPage: actual amount and invoice reference', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Enter invoice details for Electricity' }));
+    await openDetails(user, 'Electricity');
     expect((screen.getByLabelText(/Actual amount/) as HTMLInputElement).value).toBe('4820');
     expect((screen.getByLabelText(/Invoice reference/) as HTMLInputElement).value).toBe('INV-1');
     await typeInto(user, /Actual amount/, '');
@@ -605,7 +619,7 @@ describe('BillsPage: actual amount and invoice reference', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Enter invoice details for Electricity' }));
+    await openDetails(user, 'Electricity');
     await typeInto(user, /Actual amount/, '12.3456');
     await user.click(screen.getByRole('button', { name: 'Save details' }));
     expect(screen.getByRole('alert').textContent).toMatch(/digits only/);
@@ -619,7 +633,7 @@ describe('BillsPage: actual amount and invoice reference', () => {
     fakeApi([{ ...bill('b1', 'Electricity', 2, 4_500), actual: 4_820 }]);
     renderPage();
     await loaded();
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Pay Electricity' }));
+    await openBill(userEvent.setup(), 'Electricity');
     expect((screen.getByLabelText(/Amount paid/) as HTMLInputElement).value).toBe('4820');
   });
 
@@ -628,7 +642,7 @@ describe('BillsPage: actual amount and invoice reference', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Enter invoice details for Electricity' }));
+    await openDetails(user, 'Electricity');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByLabelText(/Actual amount/)).toBeNull();
     expect(api.writes()).toEqual([]);
@@ -639,7 +653,7 @@ describe('BillsPage: actual amount and invoice reference', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Enter invoice details for Electricity' }));
+    await openDetails(user, 'Electricity');
     await typeInto(user, /Actual amount/, '5000');
     api.failNextWrite({
       status: 500,
@@ -663,6 +677,7 @@ describe('BillsPage: paying several bills', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
+    await paySeveral(user);
     expect(screen.queryByText(/selected/)).toBeNull();
     await user.click(screen.getByLabelText(/Select Electricity/));
     await user.click(screen.getByLabelText(/Select Water/));
@@ -674,6 +689,7 @@ describe('BillsPage: paying several bills', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
+    await paySeveral(user);
     await user.click(screen.getByLabelText(/Select Electricity/));
     await user.click(screen.getByLabelText(/Select Water/));
     await user.click(screen.getByRole('button', { name: 'Mark selected as paid' }));
@@ -691,7 +707,6 @@ describe('BillsPage: paying several bills', () => {
     expect(screen.queryByText('Water')).toBeNull();
     expect(screen.getByText('Rent')).toBeTruthy();
     expect(screen.queryByText(/selected/)).toBeNull();
-    expect(tabButton(/^Paid \(2\)$/)).toBeTruthy();
   });
 
   it('sends the day that was chosen', async () => {
@@ -699,6 +714,7 @@ describe('BillsPage: paying several bills', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
+    await paySeveral(user);
     await user.click(screen.getByLabelText(/Select Rent/));
     await user.click(screen.getByRole('button', { name: 'Mark selected as paid' }));
     const date = screen.getByLabelText('Paid on');
@@ -709,27 +725,18 @@ describe('BillsPage: paying several bills', () => {
     expect(api.writes()[0]!.body).toEqual({ billIds: ['b3'], paidOn: day(-1) });
   });
 
-  it('select all selects every bill, and again clears them', async () => {
+  it('has no check boxes until several are wanted, and select all picks every bill', async () => {
     fakeApi(three());
     renderPage();
     await loaded();
     const user = userEvent.setup();
-    await user.click(screen.getByLabelText('Select all'));
-    expect(screen.getByText(/3 selected/).closest('p')!.textContent).toContain('MKD 25,300');
-    await user.click(screen.getByLabelText('Select all'));
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    await paySeveral(user);
+    await user.click(screen.getByRole('button', { name: 'Select all' }));
+    expect(screen.getByText(/3 selected/).closest('p')!.textContent).toMatch(/25,300/);
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByText(/selected/)).toBeNull();
-  });
-
-  it('keeps the selection out of another tab', async () => {
-    fakeApi(three());
-    renderPage();
-    await loaded();
-    const user = userEvent.setup();
-    await user.click(screen.getByLabelText(/Select Electricity/));
-    await openTab(user, /^Overdue/);
-    expect(screen.queryByText(/selected/)).toBeNull();
-    await openTab(user, /^Due/);
-    expect(screen.queryByText(/selected/)).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
   it('cancel closes the day box and keeps the selection', async () => {
@@ -737,9 +744,10 @@ describe('BillsPage: paying several bills', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
+    await paySeveral(user);
     await user.click(screen.getByLabelText(/Select Electricity/));
     await user.click(screen.getByRole('button', { name: 'Mark selected as paid' }));
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getAllByRole('button', { name: 'Cancel' }).at(-1)!);
     expect(screen.queryByLabelText('Paid on')).toBeNull();
     expect(screen.getByText(/1 selected/)).toBeTruthy();
     expect(api.writes()).toEqual([]);
@@ -750,11 +758,10 @@ describe('BillsPage: paying several bills', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
+    await paySeveral(user);
     await user.click(screen.getByLabelText(/Select Electricity/));
     await user.click(screen.getByRole('button', { name: 'Mark selected as paid' }));
-    expect((screen.getByRole('button', { name: 'Pay Water' }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
+    expect(payButton('Water').disabled).toBe(true);
     expect((screen.getByLabelText(/Select Water/) as HTMLInputElement).disabled).toBe(true);
   });
 
@@ -763,8 +770,9 @@ describe('BillsPage: paying several bills', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
+    await paySeveral(user);
     await user.click(screen.getByLabelText(/Select Electricity/));
-    await user.click(screen.getByRole('button', { name: 'Pay Water' }));
+    await openBill(user, 'Water');
     expect(
       (screen.getByRole('button', { name: 'Mark selected as paid' }) as HTMLButtonElement).disabled,
     ).toBe(true);
@@ -775,6 +783,7 @@ describe('BillsPage: paying several bills', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
+    await paySeveral(user);
     await user.click(screen.getByLabelText(/Select Electricity/));
     await user.click(screen.getByRole('button', { name: 'Mark selected as paid' }));
     api.failNextWrite({
@@ -796,6 +805,7 @@ describe('BillsPage: paying several bills', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
+    await paySeveral(user);
     await user.click(screen.getByLabelText(/Select Electricity/));
     await user.click(screen.getByLabelText(/Select Water/));
     await user.click(screen.getByRole('button', { name: 'Mark selected as paid' }));
@@ -816,7 +826,8 @@ describe('BillsPage: paying several bills', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
-    await user.click(screen.getByLabelText('Select all'));
+    await paySeveral(user);
+    await user.click(screen.getByRole('button', { name: 'Select all' }));
     expect(screen.getByText(/50 selected/)).toBeTruthy();
     expect(screen.queryByText(/Select at most 50/)).toBeNull();
     await user.click(screen.getByLabelText(/Select Bill 50,/));
@@ -825,89 +836,5 @@ describe('BillsPage: paying several bills', () => {
     expect(
       (screen.getByRole('button', { name: 'Mark selected as paid' }) as HTMLButtonElement).disabled,
     ).toBe(true);
-  });
-});
-
-describe('BillsPage: undoing a payment', () => {
-  const paidBill = (): FakeBill => ({
-    ...bill('b1', 'Electricity', -5, 4_500),
-    ref: 'INV-9',
-    paid: { on: day(-4), amount: 4_380 },
-  });
-
-  it('shows paid bills with the day, the amount, the reference and a way to undo', async () => {
-    fakeApi([paidBill()]);
-    renderPage();
-    await loaded();
-    await openTab(userEvent.setup(), /^Paid/);
-    const row = within(rowOf('Electricity'));
-    expect(row.getByText(/^Paid /)).toBeTruthy();
-    expect(row.getByText('MKD 4,380')).toBeTruthy();
-    expect(row.getByText('Invoice INV-9')).toBeTruthy();
-    expect(row.getByRole('button', { name: 'Undo payment of Electricity' })).toBeTruthy();
-  });
-
-  it('asks first, and keeping the payment changes nothing', async () => {
-    const api = fakeApi([paidBill()]);
-    renderPage();
-    await loaded();
-    const user = userEvent.setup();
-    await openTab(user, /^Paid/);
-    await user.click(screen.getByRole('button', { name: 'Undo payment of Electricity' }));
-    expect(
-      screen.getByText(/Undo this payment\? The expense of MKD 4,380 is removed/),
-    ).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Keep payment' }));
-    expect(screen.queryByText(/Undo this payment/)).toBeNull();
-    expect(api.writes()).toEqual([]);
-  });
-
-  it('opens the bill again, and it moves back to Due or Overdue', async () => {
-    const api = fakeApi([paidBill()]);
-    renderPage();
-    await loaded();
-    const user = userEvent.setup();
-    await openTab(user, /^Paid/);
-    await user.click(screen.getByRole('button', { name: 'Undo payment of Electricity' }));
-    await user.click(screen.getByRole('button', { name: 'Yes, undo payment' }));
-    await waitFor(() => expect(api.writes()).toHaveLength(1));
-    expect(api.writes()[0]).toMatchObject({ method: 'POST', path: '/bills/b1/undo-payment' });
-    await waitFor(() => expect(screen.queryByText('Electricity')).toBeNull());
-    expect(screen.getByText('No bills paid yet.')).toBeTruthy();
-    expect(tabButton(/^Overdue \(1\)$/)).toBeTruthy();
-  });
-
-  it('says so when it fails, and the bill stays paid', async () => {
-    const api = fakeApi([paidBill()]);
-    renderPage();
-    await loaded();
-    const user = userEvent.setup();
-    await openTab(user, /^Paid/);
-    await user.click(screen.getByRole('button', { name: 'Undo payment of Electricity' }));
-    api.failNextWrite({
-      status: 500,
-      error: { code: 'INTERNAL_ERROR', message: 'Something went wrong. Please try again.' },
-    });
-    await user.click(screen.getByRole('button', { name: 'Yes, undo payment' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('The server had a problem');
-    expect(screen.getByRole('button', { name: 'Yes, undo payment' })).toBeTruthy();
-    expect(screen.getByText('Electricity')).toBeTruthy();
-  });
-
-  it('shows Due and Paid for the chosen month only', async () => {
-    fakeApi([
-      bill('b1', 'Electricity', 0),
-      {
-        ...bill('b2', 'Old water', 0),
-        dueDate: '2020-01-10',
-        paid: { on: '2020-01-10', amount: 100 },
-      },
-    ]);
-    renderPage();
-    await loaded();
-    const user = userEvent.setup();
-    await openTab(user, /^Paid/);
-    expect(screen.queryByText('Old water')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Previous month' }));
   });
 });

@@ -12,6 +12,8 @@ import type {
 import { LoadErrorText } from '../../components/LoadErrorText';
 import { PageHeader } from '../../components/PageHeader';
 import { useT } from '../../i18n/translate';
+import { Expand } from '../../motion/Expand';
+import { Swap } from '../../motion/Swap';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { GroupNameForm } from './GroupNameForm';
@@ -46,6 +48,20 @@ function updateBody(values: CreateObligationData) {
   return common;
 }
 
+const line = (path: string) => (
+  <svg
+    width="22"
+    height="22"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+  >
+    <path d={path} />
+  </svg>
+);
+
 export function ObligationsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { authedGet, authedSend } = useAuth();
   const { t } = useT();
@@ -54,6 +70,8 @@ export function ObligationsPage({ embedded = false }: { embedded?: boolean } = {
   const [adding, setAdding] = useState<'bill' | 'loan' | 'installment' | null>(null);
   const [editing, setEditing] = useState(false);
   const [addingGroup, setAddingGroup] = useState(false);
+  /** The one add button is open and shows what can be added. */
+  const [choosing, setChoosing] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -242,40 +260,41 @@ export function ObligationsPage({ embedded = false }: { embedded?: boolean } = {
               />
             </div>
           )}
-          {adding === null && (
-            <div className="mt-6 flex flex-col gap-3">
+          {adding === null && !addingGroup && (
+            <div className="mt-4 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
               <button
                 type="button"
-                disabled={editing || addingGroup}
-                onClick={() => setAdding('bill')}
-                className="w-full min-h-11 rounded-xl bg-emerald-700 shadow-sm hover:bg-emerald-800 px-4 py-3 font-medium text-white disabled:opacity-50"
+                aria-expanded={choosing}
+                disabled={editing}
+                onClick={() => setChoosing(!choosing)}
+                className="flex min-h-14 w-full items-center justify-between px-4 font-semibold text-emerald-700 disabled:opacity-50"
               >
-                {t('obl.addBill')}
+                {t('obl.addOpen')}
+                <Swap on={choosing} from={line('M12 5v14M5 12h14')} to={line('M5 12h14')} />
               </button>
-              <button
-                type="button"
-                disabled={editing || addingGroup}
-                onClick={() => setAdding('loan')}
-                className="w-full rounded-xl border border-emerald-700 px-4 py-3 font-medium text-emerald-700 disabled:opacity-50"
-              >
-                {t('obl.addLoan')}
-              </button>
-              <button
-                type="button"
-                disabled={editing || addingGroup}
-                onClick={() => setAdding('installment')}
-                className="w-full rounded-xl border border-emerald-700 px-4 py-3 font-medium text-emerald-700 disabled:opacity-50"
-              >
-                {t('obl.addInstallment')}
-              </button>
-              <button
-                type="button"
-                disabled={editing || addingGroup}
-                onClick={() => setAddingGroup(true)}
-                className="w-full rounded-xl border border-emerald-700 px-4 py-3 font-medium text-emerald-700 disabled:opacity-50"
-              >
-                {t('obl.addGroupBtn')}
-              </button>
+              <Expand open={choosing}>
+                {(
+                  [
+                    ['obl.addBill', () => setAdding('bill')],
+                    ['obl.addLoan', () => setAdding('loan')],
+                    ['obl.addInstallment', () => setAdding('installment')],
+                    ['obl.addGroupBtn', () => setAddingGroup(true)],
+                  ] as const
+                ).map(([label, start]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    disabled={editing}
+                    onClick={() => {
+                      setChoosing(false);
+                      start();
+                    }}
+                    className="flex min-h-12 w-full items-center border-t border-gray-100 px-4 text-left hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    {t(label)}
+                  </button>
+                ))}
+              </Expand>
             </div>
           )}
 

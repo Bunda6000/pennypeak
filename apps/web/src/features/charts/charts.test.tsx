@@ -260,6 +260,7 @@ const tx = (
   amountMinor: amountMinor * 100,
   occurredOn: '2026-11-02',
   note: null,
+  billId: null,
   ...over,
 });
 

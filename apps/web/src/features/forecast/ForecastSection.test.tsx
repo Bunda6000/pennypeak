@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ForecastPage } from './ForecastPage';
+import { ForecastSection } from './ForecastSection';
 
 const auth = vi.hoisted(() => ({ authedGet: vi.fn(), authedSend: vi.fn() }));
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => auth }));
@@ -81,11 +81,17 @@ afterEach(() => {
 const renderPage = () =>
   render(
     <MemoryRouter>
-      <ForecastPage />
+      <ForecastSection />
     </MemoryRouter>,
   );
 
-describe('ForecastPage', () => {
+/** The what-if opens in place under the forecast. */
+const openWhatIf = async () =>
+  userEvent.click(
+    await screen.findByRole('button', { name: 'What if income or spending changes?' }),
+  );
+
+describe('ForecastSection', () => {
   it('says what the forecast is built on and reloads for another horizon', async () => {
     renderPage();
     expect(await screen.findByText(/you will have put aside/)).toBeTruthy();
@@ -141,7 +147,7 @@ describe('ForecastPage', () => {
     };
     auth.authedSend.mockResolvedValue(scenario);
     renderPage();
-    await screen.findByText(/you will have put aside/);
+    await openWhatIf();
     await userEvent.selectOptions(await screen.findByLabelText('Spend less on'), 'Restaurants');
     await userEvent.type(screen.getByLabelText('By (MKD a month)'), '3000');
     await userEvent.click(screen.getByRole('button', { name: 'Calculate' }));
@@ -162,7 +168,7 @@ describe('ForecastPage', () => {
 
   it('checks the typed numbers before asking', async () => {
     renderPage();
-    await screen.findByText(/you will have put aside/);
+    await openWhatIf();
     await userEvent.type(screen.getByLabelText(/My spending changes by/), 'lots');
     await userEvent.click(screen.getByRole('button', { name: 'Calculate' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/as an amount/);
@@ -171,6 +177,7 @@ describe('ForecastPage', () => {
 
   it('cuts several categories at once', async () => {
     renderPage();
+    await openWhatIf();
     await screen.findByRole('option', { name: 'Restaurants' });
     await userEvent.selectOptions(await screen.findByLabelText('Spend less on'), 'Restaurants');
     await userEvent.type(screen.getByLabelText('By (MKD a month)'), '3000');
@@ -190,32 +197,5 @@ describe('ForecastPage', () => {
         }),
       ),
     );
-  });
-
-  it('shows ideas with their calculation and can try one in the what-if', async () => {
-    renderPage();
-    expect(await screen.findByText(/15% of 10,000 = 1,500 a month/)).toBeTruthy();
-    expect(screen.getByLabelText('Savings ideas').textContent).toContain('18,000');
-    await userEvent.click(screen.getByRole('button', { name: /Try “Spend MKD 1,500 less/ }));
-    expect((screen.getByLabelText('By (MKD a month)') as HTMLInputElement).value).toBe('1500');
-    expect(((await screen.findByLabelText('Spend less on')) as HTMLSelectElement).value).toBe('c1');
-  });
-
-  it('asks the coach and shows the answer with its reason', async () => {
-    renderPage();
-    await screen.findByLabelText('Your question');
-    auth.authedSend.mockResolvedValueOnce({
-      answer: 'Start with Restaurants.',
-      why: 'Ranked by yearly saving.',
-      facts: [{ source: 'savings_ideas', text: '15% of 10,000' }],
-      provider: 'rules',
-    });
-    await userEvent.type(screen.getByLabelText('Your question'), 'Where can I save?');
-    await userEvent.click(screen.getByRole('button', { name: 'Ask' }));
-    expect(await screen.findByText('Start with Restaurants.')).toBeTruthy();
-    expect(auth.authedSend).toHaveBeenCalledWith('POST', '/coach/ask', {
-      question: 'Where can I save?',
-    });
-    expect(screen.getByText(/Ranked by yearly saving/)).toBeTruthy();
   });
 });

@@ -40,6 +40,7 @@ export class InMemoryTransactions implements TransactionsRepository {
       amountMinor: input.amountMinor,
       occurredOn: input.occurredOn,
       note: input.note,
+      billId: null,
     };
     this.rows.push(row);
     return InMemoryTransactions.response(row);
@@ -180,7 +181,7 @@ export class InMemoryTransactions implements TransactionsRepository {
   }
 
   private static response(row: TransactionResponse): TransactionResponse {
-    const { id, kind, categoryId, categoryName, amountMinor, occurredOn, note } = row;
-    return { id, kind, categoryId, categoryName, amountMinor, occurredOn, note };
+    const { id, kind, categoryId, categoryName, amountMinor, occurredOn, note, billId } = row;
+    return { id, kind, categoryId, categoryName, amountMinor, occurredOn, note, billId };
   }
 }

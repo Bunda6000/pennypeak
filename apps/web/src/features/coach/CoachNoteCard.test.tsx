@@ -26,11 +26,12 @@ const note: CoachNoteResponse = {
     remainingMinor: 435_000,
     paceMinor: 40_000,
     amountMinor: 46_600,
+    restMinor: 388_400,
     completionBefore: '2027-10',
-    completionAfter: '2027-05',
+    completionAfter: '2027-09',
     monthsBefore: 10.9,
-    monthsAfter: 5,
-    monthsSooner: 5,
+    monthsAfter: 9.7,
+    monthsSooner: 1,
   },
 };
 
@@ -46,7 +47,7 @@ describe('CoachNoteCard', () => {
     expect(card.textContent).toContain('Filip');
     expect(card.textContent).toContain('under your spending pace');
     expect(card.textContent).toContain('Emergency fund');
-    expect(card.textContent).toContain('5 months sooner');
+    expect(card.textContent).toContain('1 month sooner');
     expect(card.textContent).toContain('Based on 12 days of spending');
   });
 

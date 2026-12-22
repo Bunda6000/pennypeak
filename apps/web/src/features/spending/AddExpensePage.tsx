@@ -6,11 +6,12 @@ import {
 } from '@pennypeak/shared';
 import { LoadErrorText } from '../../components/LoadErrorText';
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { formatMoney } from '../../money';
 import { useT } from '../../i18n/translate';
 import { useAuth } from '../auth/AuthContext';
 import { ExpenseForm, type ExpenseValues } from './ExpenseForm';
+import { recentCategories } from './recentCategories';
 import { RecentExpenses } from './RecentExpenses';
 
 type Load<T> = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: T };
@@ -22,11 +23,14 @@ const WITHDRAWAL_CATEGORY = 'Cash withdrawal';
 export function AddExpensePage() {
   const { authedGet, authedSend } = useAuth();
   const { t, category: label } = useT();
+  const [params] = useSearchParams();
   const [categories, setCategories] = useState<Load<CategoriesResponse>>({ status: 'loading' });
   const [recent, setRecent] = useState<Load<TransactionsResponse>>({ status: 'loading' });
   const [categoriesAttempt, setCategoriesAttempt] = useState(0);
   const [recentAttempt, setRecentAttempt] = useState(0);
-  const [kind, setKind] = useState<TransactionKind>('expense');
+  const [kind, setKind] = useState<TransactionKind>(
+    params.get('kind') === 'cash' ? 'cash_withdrawal' : 'expense',
+  );
   const [saved, setSaved] = useState<TransactionResponse | null>(null);
 
   useEffect(() => {
@@ -58,16 +62,10 @@ export function AddExpensePage() {
     return found?.id ?? '';
   }, [kind, categories]);
 
-  /** The last few different categories used, newest first, so the usual ones are one tap away. */
-  const quickCategories = useMemo(() => {
-    if (recent.status !== 'ready') return [];
-    const seen = new Map<string, string>();
-    for (const item of recent.data.transactions) {
-      if (!seen.has(item.categoryId)) seen.set(item.categoryId, label(item.categoryName));
-      if (seen.size === 4) break;
-    }
-    return [...seen].map(([id, name]) => ({ id, name }));
-  }, [recent, label]);
+  const quickCategories = useMemo(
+    () => (recent.status === 'ready' ? recentCategories(recent.data.transactions, label) : []),
+    [recent, label],
+  );
 
   async function save(values: ExpenseValues) {
     const expense = await authedSend<TransactionResponse>('POST', '/transactions', {

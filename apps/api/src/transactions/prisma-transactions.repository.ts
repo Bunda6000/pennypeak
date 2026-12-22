@@ -23,6 +23,7 @@ const select = {
   occurredOn: true,
   note: true,
   category: { select: { name: true } },
+  bill: { select: { id: true } },
 } as const;
 
 interface Row {
@@ -33,6 +34,7 @@ interface Row {
   occurredOn: Date;
   note: string | null;
   category: { name: string };
+  bill: { id: string } | null;
 }
 
 const toResponse = (row: Row): TransactionResponse => ({
@@ -44,6 +46,7 @@ const toResponse = (row: Row): TransactionResponse => ({
   // A DATE column comes back as midnight UTC, so the first 10 characters are the calendar day.
   occurredOn: row.occurredOn.toISOString().slice(0, 10),
   note: row.note,
+  billId: row.bill?.id ?? null,
 });
 
 const newestFirst = [{ occurredOn: 'desc' }, { createdAt: 'desc' }] as const;

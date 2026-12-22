@@ -26,6 +26,7 @@ const under: CoachNoteResponse = {
     remainingMinor: 435_000,
     paceMinor: 40_000,
     amountMinor: 46_600,
+    restMinor: 388_400,
     completionBefore: '2027-10',
     completionAfter: '2027-05',
     monthsBefore: 10.9,

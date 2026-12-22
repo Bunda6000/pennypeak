@@ -372,19 +372,19 @@ describe('the month arrows', () => {
     await waitFor(() => expect(api.requested).toContain('2025-11'));
   });
 
-  it('shows "Loading…" rather than the old month\'s numbers while a month loads', async () => {
+  it('keeps the numbers on the screen, marked as busy, while another month loads', async () => {
     const { api, user } = setup();
     await ready();
     const release = api.hold('2026-10');
     await user.click(screen.getByRole('button', { name: 'Previous month' }));
 
     expect(await screen.findByRole('heading', { name: 'October 2026' })).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toBe('Loading…');
-    expect(screen.queryByRole('group', { name: 'Income' })).toBeNull();
+    expect(valueIn('Income')).toMatch(/130,000/);
+    expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
 
     release();
     await waitFor(() => expect(valueIn('Income')).toBe('MKD 100,000'));
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
   });
 
   it('ignores a slow answer for a month you have already left', async () => {
@@ -523,15 +523,17 @@ describe('the charts', () => {
     expect(within(top).getByRole('listitem').textContent).toContain('Groceries · Oct 2');
   });
 
-  it('does not show charts of the month you left while the next one loads', async () => {
+  it('fades the charts of the month you left while the next ones load', async () => {
     const { api, user } = setup();
     await chartsReady();
-    const release = api.hold('2026-10');
+    const release = api.holdInsights('history');
     await user.click(screen.getByRole('button', { name: 'Previous month' }));
     await screen.findByRole('heading', { name: 'October 2026' });
-    expect(screen.queryByRole('heading', { name: 'Spending by group' })).toBeNull();
+    const charts = () =>
+      screen.getByRole('heading', { name: 'Spending by group' }).closest('.grid')!;
+    expect(charts().className).toContain('opacity-50');
     release();
-    await chartsReady();
+    await waitFor(() => expect(charts().className).not.toContain('opacity-50'));
   });
 
   it('shows the numbers at once while the charts are still loading', async () => {
@@ -578,9 +580,7 @@ describe('the rest of the page', () => {
     setup();
     await ready();
     expect(screen.getByRole('heading', { name: /Filip/ })).toBeTruthy();
-    expect(
-      (screen.getByRole('link', { name: 'Scan a bill' }) as HTMLAnchorElement).getAttribute('href'),
-    ).toBe('/bills/scan');
+    expect(screen.getByRole('button', { name: 'Add an expense or bill' })).toBeTruthy();
     for (const [name, href] of [
       ['Income', '/income'],
       ['Categories', '/categories'],
@@ -598,7 +598,7 @@ describe('the rest of the page', () => {
         <RouterProvider router={router} />
       </AuthProvider>,
     );
-    expect(await screen.findByRole('link', { name: 'Scan a bill' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Add an expense or bill' })).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe('Loading…');
   });
 

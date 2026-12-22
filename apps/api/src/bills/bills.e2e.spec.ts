@@ -4,6 +4,8 @@ import type {
   BillsResponse,
   CategoriesResponse,
   GenerateBillsResponse,
+  LeftToSpendResponse,
+  MonthTransactionsResponse,
   ObligationResponse,
   SyncBillsResponse,
 } from '@pennypeak/shared';
@@ -706,5 +708,40 @@ describe.skipIf(!process.env.DATABASE_URL)('bills', () => {
       await expect(set({ invoiceRef: 'x'.repeat(61) })).rejects.toThrow();
       await set({ actualAmountMinor: 1, invoiceRef: 'x'.repeat(60) });
     });
+  });
+
+  it('counts a bill in what is left to spend, paid or not, and ties the expense to it', async () => {
+    const user = await e2e.newUser();
+    const other = await e2e.newUser();
+    await e2e
+      .post('/income', user, {
+        recurrence: 'monthly',
+        name: 'Salary',
+        amountMinor: 100_000,
+        startMonth: THIS,
+        payDay: 1,
+      })
+      .expect(201);
+    const obligation = await addObligation(user, { startMonth: THIS });
+    const left = async (who: E2eUser) =>
+      (await e2e.get(`/summary/left-to-spend?month=${THIS}`, who).expect(200))
+        .body as LeftToSpendResponse;
+
+    // Nobody opened Bills yet: the endpoint creates the month's bill itself.
+    expect(await left(user)).toMatchObject({ billsToPayMinor: 4_500, leftMinor: 95_500 });
+
+    const bill = await billFor(user, obligation.id);
+    await pay(user, bill.id, {}).expect(200);
+    expect(await left(user)).toMatchObject({
+      everydayMinor: 0,
+      billsPaidMinor: 4_500,
+      billsToPayMinor: 0,
+      leftMinor: 95_500,
+    });
+    const spent = (await e2e.get(`/transactions?month=${THIS}`, user).expect(200))
+      .body as MonthTransactionsResponse;
+    expect(spent.transactions.map((t) => t.billId)).toEqual([bill.id]);
+    expect(await left(other)).toMatchObject({ incomeMinor: 0, billsPaidMinor: 0, leftMinor: 0 });
+    await e2e.http().get(`/api/v1/summary/left-to-spend?month=${THIS}`).expect(401);
   });
 });

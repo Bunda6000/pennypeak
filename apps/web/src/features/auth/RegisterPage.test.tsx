@@ -87,7 +87,6 @@ describe('RegisterPage', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
     expect(screen.queryByRole('heading', { name: 'Log in' })).toBeNull();
-    expect(localStorage.getItem('pennypeak.quote.seen')).not.toBeNull();
   });
 
   it('sends the currency picked on the form, guessed from the phone first', async () => {

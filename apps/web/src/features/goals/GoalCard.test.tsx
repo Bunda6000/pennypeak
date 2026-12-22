@@ -34,7 +34,14 @@ const reached = goal({ savedMinor: 12_000_000, remainingMinor: 0, progress: 1, s
 
 const card = (g: GoalResponse) => (
   <ul>
-    <GoalCard goal={g} busy={false} onContribute={async () => true} onArchive={() => {}} />
+    <GoalCard
+      goal={g}
+      busy={false}
+      open={false}
+      onToggle={() => {}}
+      onContribute={async () => true}
+      onArchive={() => {}}
+    />
   </ul>
 );
 

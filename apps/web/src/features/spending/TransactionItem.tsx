@@ -22,7 +22,7 @@ interface TransactionItemProps {
 }
 
 const small =
-  'rounded-xl border border-gray-300 bg-white px-2 py-1 text-sm hover:bg-gray-50 disabled:opacity-40';
+  'min-w-12 rounded-xl border border-gray-300 bg-white px-2 py-1 text-sm hover:bg-gray-50 disabled:opacity-40';
 
 /** One transaction in the list: view, edit in place, or delete after a confirmation. */
 export function TransactionItem(props: TransactionItemProps) {
@@ -61,15 +61,20 @@ export function TransactionItem(props: TransactionItemProps) {
 
   const summary = `${label(t.categoryName)}, ${formatMoney(t.amountMinor)}, ${formatDay(t.occurredOn)}`;
 
+  const removeLabel = tr(t.billId ? 'bills.undo' : 'exp.deleteBtn');
+  const removeName = t.billId
+    ? tr('bills.undoName', { name: t.note ?? label(t.categoryName) })
+    : tr('exp.deleteName', { summary });
+
   return (
     <SwipeRow
       as="li"
       contentClassName="p-3"
       disabled={locked || mode !== 'view'}
       left={{
-        label: tr('exp.deleteBtn'),
-        name: tr('exp.deleteName', { summary }),
-        icon: swipeIcons.trash,
+        label: removeLabel,
+        name: removeName,
+        icon: t.billId ? swipeIcons.undo : swipeIcons.trash,
         onAction: props.onSwipeDelete,
       }}
       right={{
@@ -100,10 +105,14 @@ export function TransactionItem(props: TransactionItemProps) {
       {mode === 'confirm' ? (
         <div
           role="alertdialog"
-          aria-label={tr('exp.deleteAsk', { summary })}
+          aria-label={t.billId ? removeName : tr('exp.deleteAsk', { summary })}
           className="mt-3 rounded-xl bg-red-50 p-3 text-sm"
         >
-          <p className="text-red-800">{tr('exp.deleteText')}</p>
+          <p className="text-red-800">
+            {t.billId
+              ? tr('bills.undoAsk', { amount: formatMoney(t.amountMinor) })
+              : tr('exp.deleteText')}
+          </p>
           <div className="mt-2 flex gap-2">
             <button
               type="button"
@@ -117,7 +126,9 @@ export function TransactionItem(props: TransactionItemProps) {
               }}
               className="rounded-xl bg-red-700 px-3 py-1.5 text-white disabled:opacity-50"
             >
-              {deleting ? tr('exp.deleting') : tr('exp.deleteYes')}
+              {t.billId
+                ? tr(deleting ? 'bills.undoing' : 'bills.undoYes')
+                : tr(deleting ? 'exp.deleting' : 'exp.deleteYes')}
             </button>
             <button
               type="button"
@@ -125,7 +136,7 @@ export function TransactionItem(props: TransactionItemProps) {
               onClick={() => setMode('view')}
               className={small}
             >
-              {tr('exp.keep')}
+              {tr(t.billId ? 'bills.keep' : 'exp.keep')}
             </button>
           </div>
         </div>
@@ -146,11 +157,11 @@ export function TransactionItem(props: TransactionItemProps) {
           <button
             type="button"
             disabled={locked}
-            aria-label={tr('exp.deleteName', { summary })}
+            aria-label={removeName}
             onClick={() => setMode('confirm')}
             className={small}
           >
-            {tr('exp.deleteBtn')}
+            {removeLabel}
           </button>
         </div>
       )}

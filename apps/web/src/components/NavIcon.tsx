@@ -10,6 +10,7 @@ const PATHS = {
   budget: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   categories: 'M3 12V4h8l10 10-8 8zM8 8h.01',
   import: 'M12 17V4M6 10l6-6 6 6M4 21h16',
+  feedback: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z',
   settings:
     'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4a2 2 0 1 0 0 4a2 2 0 0 0 0-4zM9 10a2 2 0 1 0 0 4a2 2 0 0 0 0-4zM17 16a2 2 0 1 0 0 4a2 2 0 0 0 0-4z',
 } as const;

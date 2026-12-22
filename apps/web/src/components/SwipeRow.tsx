@@ -1,4 +1,5 @@
 import { type ReactNode, useRef, useState } from 'react';
+import { rubberBand } from '../motion/motion';
 
 const REVEAL = 96;
 const SNAP_AT = 40;
@@ -24,6 +25,8 @@ interface SwipeRowProps {
   disabled?: boolean;
   /** `li` when the row is a list item of its own. */
   as?: 'li' | 'div';
+  /** True while the row is open, so its neighbours can step back. */
+  'data-open'?: boolean;
   className?: string;
   contentClassName?: string;
   children: ReactNode;
@@ -111,6 +114,7 @@ export function SwipeRow({
   className = '',
   contentClassName = '',
   children,
+  ...rest
 }: SwipeRowProps) {
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -118,8 +122,11 @@ export function SwipeRow({
   const moved = useRef(false);
   const Wrapper = as;
 
-  const min = left ? -(FULL_AT + 30) : 0;
-  const max = right ? FULL_AT + 30 : 0;
+  // Past the end of the swipe, or on a side with no action, the row stretches instead of stopping.
+  const min = left ? -(FULL_AT + 10) : 0;
+  const max = right ? FULL_AT + 10 : 0;
+  const follow = (to: number) =>
+    to < min ? min + rubberBand(to - min, 36) : to > max ? max + rubberBand(to - max, 36) : to;
 
   function onPointerDown(event: React.PointerEvent) {
     if (disabled || event.pointerType === 'mouse') return;
@@ -142,7 +149,7 @@ export function SwipeRow({
       setDragging(true);
       event.currentTarget.setPointerCapture?.(event.pointerId);
     }
-    setOffset(Math.max(min, Math.min(max, s.from + dx)));
+    setOffset(follow(s.from + dx));
   }
 
   function run(action: SwipeAction) {
@@ -166,7 +173,7 @@ export function SwipeRow({
   const tile = offset < 0 ? left : offset > 0 ? right : undefined;
 
   return (
-    <Wrapper className={`relative overflow-hidden ${className}`}>
+    <Wrapper data-open={rest['data-open']} className={`relative overflow-hidden ${className}`}>
       {tile && (
         <button
           type="button"
@@ -186,7 +193,7 @@ export function SwipeRow({
         onPointerCancel={onPointerUp}
         style={{
           transform: `translateX(${offset}px)`,
-          transition: dragging ? 'none' : 'transform 160ms ease-out',
+          transition: dragging ? 'none' : 'transform 320ms cubic-bezier(0.2, 1.2, 0.4, 1)',
           touchAction: 'pan-y',
         }}
         className={`bg-white ${contentClassName}`}

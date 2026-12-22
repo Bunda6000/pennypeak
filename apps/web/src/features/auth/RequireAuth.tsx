@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, Suspense } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { AppShell } from '../../components/AppShell';
+import { LoadingStatus } from '../../components/LoadingStatus';
 import { SplashScreen } from '../../components/SplashScreen';
-import { DailyQuote } from '../quotes/DailyQuote';
 import { setCurrency } from '../../money';
 import { DeviceProblem } from './DeviceProblem';
 import { useAuth } from './AuthContext';
@@ -34,8 +34,8 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   // A new key remounts the screens when the currency changes, so every amount is redrawn.
   return (
     <AppShell key={state.user.currency}>
-      {children}
-      <DailyQuote />
+      {/* The frame stays while a screen is being fetched. */}
+      <Suspense fallback={<LoadingStatus />}>{children}</Suspense>
     </AppShell>
   );
 }

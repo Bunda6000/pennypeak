@@ -23,6 +23,8 @@ export interface TransactionResponse {
   /** Calendar date of the spending, "YYYY-MM-DD". */
   occurredOn: string;
   note: string | null;
+  /** The bill this expense paid, or null. Such an expense goes away by undoing the payment. */
+  billId: string | null;
 }
 
 export interface TransactionsResponse {

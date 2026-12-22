@@ -77,6 +77,8 @@ interface Call {
   body?: Record<string, unknown>;
 }
 
+const ADD = 'Add something that repeats';
+
 function fakeApi(
   initial: Obl[] = [electricity()],
   initialGroups: { id: string; name: string }[] = [],
@@ -344,10 +346,11 @@ afterEach(() => {
 });
 
 async function loaded() {
-  await screen.findByRole('button', { name: 'Add a recurring bill' });
+  await screen.findByRole('button', { name: ADD });
 }
 
 async function openAddForm(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: ADD }));
   await user.click(screen.getByRole('button', { name: 'Add a recurring bill' }));
 }
 
@@ -577,13 +580,9 @@ describe('ObligationsPage: editing', () => {
     await loaded();
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: /Edit Electricity/ }));
-    expect(
-      (screen.getByRole('button', { name: 'Add a recurring bill' }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect((screen.getByRole('button', { name: ADD }) as HTMLButtonElement).disabled).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(
-      (screen.getByRole('button', { name: 'Add a recurring bill' }) as HTMLButtonElement).disabled,
-    ).toBe(false);
+    expect((screen.getByRole('button', { name: ADD }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('locks editing while adding', async () => {
@@ -701,6 +700,7 @@ describe('ObligationsPage: form details', () => {
 
 describe('ObligationsPage: loans', () => {
   async function openLoanForm(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: ADD }));
     await user.click(screen.getByRole('button', { name: 'Add a loan' }));
   }
 
@@ -822,15 +822,14 @@ describe('ObligationsPage: loans', () => {
     expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Mortgage');
   });
 
-  it('closes the form on Cancel without saving, and offers both buttons again', async () => {
+  it('closes the form on Cancel without saving, and offers adding again', async () => {
     const api = fakeApi([]);
     renderPage();
     await loaded();
     const user = userEvent.setup();
     await openLoanForm(user);
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByRole('button', { name: 'Add a loan' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Add a recurring bill' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: ADD })).toBeTruthy();
     expect(api.loanPosts()).toHaveLength(0);
   });
 });
@@ -1175,6 +1174,7 @@ describe('ObligationsPage: installment plans', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: ADD }));
     await user.click(screen.getByRole('button', { name: 'Add an installment plan' }));
     await user.type(screen.getByLabelText('Name'), 'Kirby');
     await pickCategory(user, 'Water');
@@ -1208,6 +1208,7 @@ describe('ObligationsPage: installment plans', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: ADD }));
     await user.click(screen.getByRole('button', { name: 'Add an installment plan' }));
     await user.click(screen.getByRole('button', { name: 'Save installment plan' }));
     expect((await screen.findAllByRole('alert')).length).toBeGreaterThan(0);
@@ -1243,6 +1244,7 @@ describe('ObligationsPage: groups', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: ADD }));
     await user.click(screen.getByRole('button', { name: /Add a group/ }));
     await user.type(screen.getByLabelText('Group name'), 'Streaming');
     await user.click(screen.getByRole('button', { name: 'Save group' }));
@@ -1256,6 +1258,7 @@ describe('ObligationsPage: groups', () => {
     renderPage();
     await loaded();
     const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: ADD }));
     await user.click(screen.getByRole('button', { name: /Add a group/ }));
     await user.type(screen.getByLabelText('Group name'), 'streaming');
     await user.click(screen.getByRole('button', { name: 'Save group' }));
@@ -1316,6 +1319,9 @@ describe('ObligationsPage in Macedonian', () => {
     const user = userEvent.setup();
     expect(await screen.findByRole('tab', { name: 'Повторливи' })).toBeTruthy();
     expect(await screen.findByText(/Секој месец · рок на 15-ти · од/)).toBeTruthy();
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Додај нешто што се повторува' }));
     await user.click(screen.getByRole('button', { name: 'Додај повторлива сметка' }));
     expect(screen.getByLabelText('Име')).toBeTruthy();
     expect(screen.getByLabelText('Вообичаен износ (MKD)')).toBeTruthy();

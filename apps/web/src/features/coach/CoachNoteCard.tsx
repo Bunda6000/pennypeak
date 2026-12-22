@@ -102,7 +102,7 @@ export function CoachNoteCard({ note, name, onNotNow }: CoachNoteCardProps) {
               saved: money(goal.savedMinor),
               target: money(goal.targetMinor),
             })}
-            {goal.completionBefore && (
+            {goal.completionBefore && goal.completionAfter && (
               <>
                 {' · '}
                 {t('coach.note.finish')} <s>{formatMonth(goal.completionBefore)}</s> →{' '}

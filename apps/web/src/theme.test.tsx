@@ -1,14 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import {
-  applyTheme,
-  getPreference,
-  lookOf,
-  setPreference,
-  THEME_KEY,
-  useThemePreference,
-} from './theme';
+import { applyTheme, getPreference, setPreference, THEME_KEY, useThemePreference } from './theme';
 
 function Picker() {
   const [theme, setTheme] = useThemePreference();
@@ -22,7 +15,6 @@ function Picker() {
 beforeEach(() => {
   localStorage.clear();
   delete document.documentElement.dataset.theme;
-  delete document.documentElement.dataset.look;
 });
 afterEach(cleanup);
 
@@ -53,26 +45,16 @@ describe('theme', () => {
     expect(screen.getByRole('button').textContent).toBe('dark');
   });
 
-  it('puts a style on the page with the light or dark colours it is built on', () => {
-    setPreference('glass');
-    expect(document.documentElement.dataset.theme).toBe('dark');
-    expect(document.documentElement.dataset.look).toBe('glass');
-    setPreference('ledger');
-    expect(document.documentElement.dataset.theme).toBe('light');
-    expect(document.documentElement.dataset.look).toBe('ledger');
-    expect(getPreference()).toBe('ledger');
-  });
-
-  it('takes the style off again when a classic theme is chosen', () => {
-    setPreference('minted');
-    setPreference('light');
-    expect(document.documentElement.dataset.look).toBeUndefined();
-    expect(document.documentElement.dataset.theme).toBe('light');
-  });
-
-  it('knows which look each choice is', () => {
-    expect(lookOf('system')).toBe('classic');
-    expect(lookOf('dark')).toBe('classic');
-    expect(lookOf('blocks')).toBe('blocks');
+  it('turns a style that no longer exists into the theme it was built on', () => {
+    for (const [style, theme] of [
+      ['glass', 'dark'],
+      ['minted', 'dark'],
+      ['ledger', 'light'],
+      ['blocks', 'light'],
+    ]) {
+      localStorage.setItem(THEME_KEY, style!);
+      expect(getPreference()).toBe(theme);
+      expect(applyTheme()).toBe(theme);
+    }
   });
 });

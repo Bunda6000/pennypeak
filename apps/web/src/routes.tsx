@@ -1,35 +1,70 @@
-import { Navigate, type RouteObject } from 'react-router';
+import { lazy, Suspense } from 'react';
+import { Navigate, Outlet, type RouteObject } from 'react-router';
+import { LoadingStatus } from './components/LoadingStatus';
 import { NotFoundPage, RouteError } from './components/RouteError';
 import { ForgotPasswordPage } from './features/auth/ForgotPasswordPage';
 import { ResetPasswordPage } from './features/auth/ResetPasswordPage';
 import { LoginPage } from './features/auth/LoginPage';
 import { RegisterPage } from './features/auth/RegisterPage';
 import { RequireAuth } from './features/auth/RequireAuth';
-import { BudgetGridPage } from './features/budget/BudgetGridPage';
-import { CategoriesPage } from './features/categories/CategoriesPage';
-import { AuthorizePage } from './features/connect/AuthorizePage';
-import { ConnectChatgptPage } from './features/connect/ConnectChatgptPage';
-import { ConnectClaudePage } from './features/connect/ConnectClaudePage';
-import { ConnectPage } from './features/connect/ConnectPage';
 import { CoachPage } from './features/coach/CoachPage';
-import { FeedbackPage } from './features/feedback/FeedbackPage';
-import { ForecastPage } from './features/forecast/ForecastPage';
 import { GoalsPage } from './features/goals/GoalsPage';
 import { HomePage } from './features/home/HomePage';
-import { InboxPage } from './features/inbox/InboxPage';
-import { DeleteAccountPage } from './features/legal/DeleteAccountPage';
-import { PrivacyPolicyPage } from './features/legal/PrivacyPolicyPage';
-import { ImportPage } from './features/import/ImportPage';
-import { SettingsPage } from './features/settings/SettingsPage';
 import { IncomePage } from './features/income/IncomePage';
 import { BillsPage } from './features/obligations/BillsPage';
-import { LedgerPage } from './features/obligations/LedgerPage';
 import { AddExpensePage } from './features/spending/AddExpensePage';
-import { ScanBillPage } from './features/smartimport/ScanBillPage';
-import { BankImportPage } from './features/smartimport/BankImportPage';
-import { MoveToCloudPage } from './features/auth/MoveToCloudPage';
 import { StartPage } from './features/welcome/StartPage';
 import { WelcomePage } from './features/welcome/WelcomePage';
+
+// The screens opened now and then are fetched when they are first needed, so the app starts sooner.
+const BudgetGridPage = lazy(async () => ({
+  default: (await import('./features/budget/BudgetGridPage')).BudgetGridPage,
+}));
+const CategoriesPage = lazy(async () => ({
+  default: (await import('./features/categories/CategoriesPage')).CategoriesPage,
+}));
+const AuthorizePage = lazy(async () => ({
+  default: (await import('./features/connect/AuthorizePage')).AuthorizePage,
+}));
+const ConnectChatgptPage = lazy(async () => ({
+  default: (await import('./features/connect/ConnectChatgptPage')).ConnectChatgptPage,
+}));
+const ConnectClaudePage = lazy(async () => ({
+  default: (await import('./features/connect/ConnectClaudePage')).ConnectClaudePage,
+}));
+const ConnectPage = lazy(async () => ({
+  default: (await import('./features/connect/ConnectPage')).ConnectPage,
+}));
+const FeedbackPage = lazy(async () => ({
+  default: (await import('./features/feedback/FeedbackPage')).FeedbackPage,
+}));
+const InboxPage = lazy(async () => ({
+  default: (await import('./features/inbox/InboxPage')).InboxPage,
+}));
+const DeleteAccountPage = lazy(async () => ({
+  default: (await import('./features/legal/DeleteAccountPage')).DeleteAccountPage,
+}));
+const PrivacyPolicyPage = lazy(async () => ({
+  default: (await import('./features/legal/PrivacyPolicyPage')).PrivacyPolicyPage,
+}));
+const ImportPage = lazy(async () => ({
+  default: (await import('./features/import/ImportPage')).ImportPage,
+}));
+const SettingsPage = lazy(async () => ({
+  default: (await import('./features/settings/SettingsPage')).SettingsPage,
+}));
+const LedgerPage = lazy(async () => ({
+  default: (await import('./features/obligations/LedgerPage')).LedgerPage,
+}));
+const ScanBillPage = lazy(async () => ({
+  default: (await import('./features/smartimport/ScanBillPage')).ScanBillPage,
+}));
+const BankImportPage = lazy(async () => ({
+  default: (await import('./features/smartimport/BankImportPage')).BankImportPage,
+}));
+const MoveToCloudPage = lazy(async () => ({
+  default: (await import('./features/auth/MoveToCloudPage')).MoveToCloudPage,
+}));
 
 const appRoutes: RouteObject[] = [
   {
@@ -50,11 +85,7 @@ const appRoutes: RouteObject[] = [
   },
   {
     path: '/forecast',
-    element: (
-      <RequireAuth>
-        <ForecastPage />
-      </RequireAuth>
-    ),
+    element: <Navigate to="/coach#forecast" replace />,
   },
   {
     path: '/coach',
@@ -230,6 +261,11 @@ const appRoutes: RouteObject[] = [
 /** A crash in any page shows RouteError, and an unknown address shows the not-found page. */
 export const routes: RouteObject[] = [
   {
+    element: (
+      <Suspense fallback={<LoadingStatus />}>
+        <Outlet />
+      </Suspense>
+    ),
     errorElement: <RouteError />,
     children: [...appRoutes, { path: '*', element: <NotFoundPage /> }],
   },

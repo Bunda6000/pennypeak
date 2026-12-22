@@ -576,10 +576,11 @@ describe('loading', () => {
 });
 
 describe('getting there', () => {
-  it('is reachable from the home page, through the camera screen', async () => {
+  it('is reachable from the add button, for cash withdrawals', async () => {
     const { user, router } = setup([], '/');
-    await user.click(await screen.findByRole('link', { name: 'Scan a bill' }));
-    await user.click(await screen.findByRole('link', { name: 'Type it in' }));
+    await user.click(await screen.findByRole('button', { name: 'Add an expense or bill' }));
+    await user.click(screen.getByRole('button', { name: /Type an expense/ }));
+    await user.click(await screen.findByRole('link', { name: 'Withdraw cash' }));
 
     expect(router.state.location.pathname).toBe('/expenses/new');
     await ready();

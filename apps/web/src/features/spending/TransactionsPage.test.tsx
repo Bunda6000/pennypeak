@@ -702,15 +702,12 @@ describe('loading', () => {
 });
 
 describe('getting there', () => {
-  it('is reachable from the home page and links on to adding an expense', async () => {
+  it('is reachable from the home page, under Bills', async () => {
     const { user, router } = setup([], '/');
     await user.click((await screen.findAllByRole('link', { name: 'Bills' }))[0]!);
-    await user.click(await screen.findByRole('tab', { name: 'Expenses' }));
-    expect(router.state.location.search).toBe('?tab=expenses');
+    await user.click(await screen.findByRole('tab', { name: 'Spent' }));
+    expect(router.state.location.search).toBe('?tab=spent');
 
     await ready();
-    await user.click(screen.getByRole('button', { name: /Add/ }));
-    await user.click(screen.getByRole('menuitem', { name: 'Add an expense' }));
-    expect(router.state.location.pathname).toBe('/expenses/new');
   });
 });

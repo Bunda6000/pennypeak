@@ -67,13 +67,13 @@ export function UndoToast({ message, onUndo }: { message: string; onUndo: () => 
   return (
     <div
       role="status"
-      className="fixed inset-x-4 bottom-[132px] z-50 mx-auto flex max-w-md items-center rounded-2xl bg-gray-900 py-1.5 pl-4 pr-1.5 text-sm text-gray-50 shadow-lg lg:bottom-20"
+      className="fixed inset-x-4 bottom-[104px] z-50 mx-auto flex max-w-md items-center rounded-2xl bg-gray-900 py-1.5 pl-4 pr-1.5 text-sm text-gray-50 shadow-lg lg:bottom-20"
     >
       <span className="mr-auto">{message}</span>
       <button
         type="button"
         onClick={onUndo}
-        className="min-h-11 rounded-xl px-4 font-semibold text-emerald-500"
+        className="min-h-12 rounded-xl px-4 font-bold underline underline-offset-4"
       >
         {t('cat.undo')}
       </button>

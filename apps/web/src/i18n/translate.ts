@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { getCurrency } from '../money';
 import { type Language, useLanguage } from './language';
 import { de, deCategoryNames } from './messages.de';
@@ -34,9 +35,13 @@ export function categoryLabel(language: Language, name: string): string {
 /** Translation helpers for a component; it re-renders when the language changes. */
 export function useT() {
   const language = useLanguage();
-  return {
-    language,
-    t: (key: MessageKey, params?: Params) => translate(language, key, params),
-    category: (name: string) => categoryLabel(language, name),
-  };
+  // The same functions until the language changes, so they are safe to depend on in effects.
+  return useMemo(
+    () => ({
+      language,
+      t: (key: MessageKey, params?: Params) => translate(language, key, params),
+      category: (name: string) => categoryLabel(language, name),
+    }),
+    [language],
+  );
 }

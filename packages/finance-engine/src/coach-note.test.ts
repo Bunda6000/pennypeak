@@ -35,11 +35,13 @@ describe('coachNote', () => {
     expect(note.goal).toMatchObject({
       goalId: 'g1',
       amountMinor: 46_600,
+      restMinor: 388_400,
+      // It goes in once: 4,350 ÷ 400 = 10.9 months, then 3,884 ÷ 400 = 9.7 months.
       monthsBefore: 10.9,
-      monthsAfter: 5,
-      monthsSooner: 5,
+      monthsAfter: 9.7,
+      monthsSooner: 1,
       completionBefore: '2027-10',
-      completionAfter: '2027-05',
+      completionAfter: '2027-09',
     });
   });
 
@@ -83,13 +85,14 @@ describe('coachNote', () => {
       monthsBefore: null,
       monthsSooner: null,
       completionBefore: null,
+      completionAfter: null,
+      restMinor: 388_400,
     });
   });
 
   it('offers nothing when the leftover would not move the goal', () => {
-    const slow: NoteGoal = { ...emergency, remainingMinor: 100_000_000, paceMinor: 50_000 };
-    // 466 more on top of 500 a month does not bring a 1,000,000 goal a month closer... but it does by months.
+    const slow: NoteGoal = { ...emergency, remainingMinor: 100_000_000, paceMinor: 5_000_000 };
     const note = coachNote({ ...base, goals: [slow], dayOfMonth: 12, spentMinor: 10_000 })!;
-    expect(note.goal === null || (note.goal.monthsSooner ?? 1) >= 1).toBe(true);
+    expect(note.goal).toBeNull();
   });
 });

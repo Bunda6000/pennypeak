@@ -46,21 +46,27 @@ const renderPage = () =>
     </MemoryRouter>,
   );
 
+/** A goal shows what can be done with it once it is tapped. */
+const openCar = async () =>
+  userEvent.click(await screen.findByRole('button', { name: /^Car/, expanded: false }));
+
 describe('GoalsPage', () => {
   it('shows progress with the calculation behind it', async () => {
     renderPage();
-    expect(await screen.findByRole('heading', { name: 'Car' })).toBeTruthy();
+    expect(await screen.findByText('Car')).toBeTruthy();
     expect(screen.getByText('Behind')).toBeTruthy();
     expect(
       screen.getByRole('progressbar', { name: 'Car progress' }).getAttribute('aria-valuenow'),
     ).toBe('20');
+    await openCar();
     expect(screen.getByText(/you need MKD 8,000 a month/)).toBeTruthy();
     expect(screen.getByText(/Chance of meeting the date: 50%/)).toBeTruthy();
   });
 
   it('adds money and reloads', async () => {
     renderPage();
-    await userEvent.type(await screen.findByLabelText('Amount for Car'), '5000');
+    await openCar();
+    await userEvent.type(screen.getByLabelText('Amount for Car'), '5000');
     await userEvent.click(screen.getByRole('button', { name: 'Add money to Car' }));
     await waitFor(() =>
       expect(auth.authedSend).toHaveBeenCalledWith('POST', '/goals/g1/contributions', {
@@ -73,7 +79,8 @@ describe('GoalsPage', () => {
 
   it('takes money out as a negative amount', async () => {
     renderPage();
-    await userEvent.type(await screen.findByLabelText('Amount for Car'), '1000');
+    await openCar();
+    await userEvent.type(screen.getByLabelText('Amount for Car'), '1000');
     await userEvent.click(screen.getByRole('button', { name: 'Take money out of Car' }));
     await waitFor(() =>
       expect(auth.authedSend).toHaveBeenCalledWith(
@@ -133,14 +140,16 @@ describe('GoalsPage', () => {
       }),
     );
     renderPage();
-    await userEvent.type(await screen.findByLabelText('Amount for Car'), '999');
+    await openCar();
+    await userEvent.type(screen.getByLabelText('Amount for Car'), '999');
     await userEvent.click(screen.getByRole('button', { name: 'Take money out of Car' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/more than is saved/);
   });
 
   it('archives a goal', async () => {
     renderPage();
-    await userEvent.click(await screen.findByRole('button', { name: 'Archive Car' }));
+    await openCar();
+    await userEvent.click(screen.getByRole('button', { name: 'Archive Car' }));
     await waitFor(() =>
       expect(auth.authedSend).toHaveBeenCalledWith('PATCH', '/goals/g1', { archived: true }),
     );

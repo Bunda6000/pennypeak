@@ -6,7 +6,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { formatMoney } from '../../money';
 import { useAuth } from '../auth/AuthContext';
 import { editableAmount, parseAmount } from '../spending/amount';
-import { formatMonth } from '../spending/months';
+import { localDay } from '../../format';
+import { formatMonth, lastDayOfMonth } from '../spending/months';
 
 interface Props {
   /** The month shown on the dashboard, "YYYY-MM". Render with `key={month}` so a new month starts fresh. */
@@ -26,6 +27,12 @@ function parseBalance(text: string): { value: number } | { message: string } | n
   if (parsed.status === 'empty') return null;
   if (parsed.status === 'invalid') return { message: parsed.message };
   return { value: negative ? -parsed.value : parsed.value };
+}
+
+/** True from two days before the month's last day on. */
+export function monthIsEnding(month: string, today = localDay()): boolean {
+  if (month !== today.slice(0, 7)) return month < today;
+  return Number(lastDayOfMonth(month).slice(8)) - Number(today.slice(8)) <= 2;
 }
 
 /** NM-31: type the real balance of the main account; the app says how much money it cannot explain. */
@@ -75,6 +82,9 @@ export function BalanceCheckInPanel({ month }: Props) {
   const showForm = (checkIn === null && expanded) || editing;
   // With a saved first check-in the opening balance is already known; only a new one asks for it.
   const askOpening = needsOpening;
+
+  // Before the last days there is no end balance to compare with, so it stays out of the way.
+  if (checkIn === null && !monthIsEnding(month)) return null;
 
   if (checkIn === null && !expanded) {
     return (

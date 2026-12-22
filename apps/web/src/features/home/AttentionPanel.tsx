@@ -1,12 +1,15 @@
 import type { BillResponse, BillsInboxResponse } from '@pennypeak/shared';
 import { LoadErrorText } from '../../components/LoadErrorText';
-import { errorText } from '../../api/errorMessage';
+import { useDataChanged } from '../../api/dataChanged';
+import { lastAnswer } from '../../api/lastAnswer';
 import { useT } from '../../i18n/translate';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { localDay } from '../../format';
 import { useAuth } from '../auth/AuthContext';
 import { describeLate, formatDueDate } from '../obligations/obligationText';
+import { PayTick } from '../obligations/PayTick';
+import { useInstantPay } from '../obligations/useInstantPay';
 import { needsAttention } from './attention';
 import { formatMoney } from '../../money';
 
@@ -21,15 +24,28 @@ interface AttentionPanelProps {
 type Load =
   { status: 'loading' } | { status: 'error' } | { status: 'ready'; bills: BillResponse[] };
 
-/** NM-30: overdue bills and bills due within a week, each with a one-tap "Paid". Nothing shows when all is well. */
+const OVERDUE = '/bills/inbox?tab=overdue';
+const DUE = '/bills/inbox?tab=due';
+
+/** What was here last time, so the panel is there at once while it checks again. */
+function remembered(today: string): Load {
+  const overdue = lastAnswer<BillsInboxResponse>(OVERDUE);
+  const due = lastAnswer<BillsInboxResponse>(DUE);
+  return overdue && due
+    ? { status: 'ready', bills: needsAttention(overdue.bills, due.bills, today) }
+    : { status: 'loading' };
+}
+
+/** NM-30: overdue bills and bills due within a week, each paid with one tap. */
 export function AttentionPanel({ onPaid }: AttentionPanelProps) {
   const { authedGet, authedSend } = useAuth();
   const { t } = useT();
-  const [load, setLoad] = useState<Load>({ status: 'loading' });
-  const [attempt, setAttempt] = useState(0);
-  const [paying, setPaying] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
   const today = localDay();
+  const [load, setLoad] = useState<Load>(() => remembered(today));
+  const [attempt, setAttempt] = useState(0);
+  const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  useDataChanged(reload);
+  const { states, problem, pay } = useInstantPay({ onPaid, onSettled: reload });
 
   useEffect(() => {
     let active = true;
@@ -38,8 +54,8 @@ export function AttentionPanel({ onPaid }: AttentionPanelProps) {
         // Catch up first, so a bill that came due since the Bills screen was last opened is here too.
         await authedSend('POST', '/bills/sync', {});
         const [overdue, due] = await Promise.all([
-          authedGet<BillsInboxResponse>('/bills/inbox?tab=overdue'),
-          authedGet<BillsInboxResponse>('/bills/inbox?tab=due'),
+          authedGet<BillsInboxResponse>(OVERDUE),
+          authedGet<BillsInboxResponse>(DUE),
         ]);
         if (active)
           setLoad({ status: 'ready', bills: needsAttention(overdue.bills, due.bills, today) });
@@ -51,22 +67,6 @@ export function AttentionPanel({ onPaid }: AttentionPanelProps) {
       active = false;
     };
   }, [authedGet, authedSend, attempt, today]);
-
-  async function pay(bill: BillResponse) {
-    if (paying) return;
-    setPaying(bill.id);
-    setProblem(null);
-    try {
-      // The day defaults to today and the amount to what the bill costs now.
-      await authedSend('POST', `/bills/${bill.id}/pay`, {});
-      setAttempt((n) => n + 1);
-      onPaid();
-    } catch (error) {
-      setProblem(errorText(error, t, 'goals.problem'));
-    } finally {
-      setPaying(null);
-    }
-  }
 
   if (load.status === 'loading') return null;
 
@@ -112,7 +112,10 @@ export function AttentionPanel({ onPaid }: AttentionPanelProps) {
     >
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-display text-base font-semibold">{t('att.title')}</h2>
-        <Link to="/bills" className="text-sm text-emerald-700 underline">
+        <Link
+          to="/bills"
+          className="-my-2 inline-flex min-h-12 items-center px-2 text-sm font-medium text-emerald-700"
+        >
           {t('att.all')}
         </Link>
       </div>
@@ -126,7 +129,10 @@ export function AttentionPanel({ onPaid }: AttentionPanelProps) {
           const late = bill.status === 'overdue' ? describeLate(bill.dueDate, today) : '';
           const dueToday = !late && bill.dueDate === today;
           return (
-            <li key={bill.id} className="flex items-center gap-3 py-2">
+            <li
+              key={bill.id}
+              className={`flex items-center gap-3 py-2 ${states.get(bill.id) === 'leaving' ? 'pp-leaving' : ''}`}
+            >
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{bill.obligationName}</p>
                 <p className="text-xs text-gray-600">
@@ -144,15 +150,11 @@ export function AttentionPanel({ onPaid }: AttentionPanelProps) {
                   {formatMoney(bill.amountMinor)}
                 </p>
               </div>
-              <button
-                type="button"
-                disabled={paying !== null}
-                aria-label={t('att.markPaid', { name: bill.obligationName })}
-                onClick={() => void pay(bill)}
-                className="min-h-11 rounded-xl border border-emerald-700 bg-white px-3 py-1.5 text-sm font-medium text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
-              >
-                {t('att.paid')}
-              </button>
+              <PayTick
+                name={bill.obligationName}
+                paid={states.has(bill.id)}
+                onPay={() => void pay(bill)}
+              />
             </li>
           );
         })}
@@ -160,7 +162,7 @@ export function AttentionPanel({ onPaid }: AttentionPanelProps) {
       {rest.length > 0 && (
         <Link
           to="/bills"
-          className="mt-1 block rounded-xl bg-gray-50 px-3 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-100"
+          className="mt-1 flex min-h-12 items-center rounded-xl bg-gray-50 px-3 text-sm font-medium text-gray-700 hover:bg-gray-100"
         >
           {t('att.more', {
             n: rest.length,

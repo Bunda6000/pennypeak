@@ -11,11 +11,13 @@ import { TopExpenses } from './TopExpenses';
 type Load =
   | { status: 'loading' }
   | { status: 'error' }
-  | { status: 'ready'; breakdown: MonthBreakdownResponse; history: HistoryResponse };
+  | { status: 'ready'; month: string; breakdown: MonthBreakdownResponse; history: HistoryResponse };
 
 interface Props {
   /** The month shown, "YYYY-MM"; the history ends at it. */
   month: string;
+  /** Changes when money moved on the page, so the charts are asked for again. */
+  version?: number;
 }
 
 const Card = ({ title, children }: { title: string; children: React.ReactNode }) => (
@@ -26,7 +28,7 @@ const Card = ({ title, children }: { title: string; children: React.ReactNode })
 );
 
 /** The dashboard charts. Loads its own data, so a problem here never hides the numbers above. */
-export function ChartsSection({ month }: Props) {
+export function ChartsSection({ month, version = 0 }: Props) {
   const { authedGet } = useAuth();
   const { t } = useT();
   const [load, setLoad] = useState<Load>({ status: 'loading' });
@@ -39,13 +41,13 @@ export function ChartsSection({ month }: Props) {
       authedGet<HistoryResponse>(`/insights/history?month=${month}`),
     ])
       .then(([breakdown, history]) => {
-        if (active) setLoad({ status: 'ready', breakdown, history });
+        if (active) setLoad({ status: 'ready', month, breakdown, history });
       })
       .catch(() => active && setLoad({ status: 'error' }));
     return () => {
       active = false;
     };
-  }, [authedGet, month, attempt]);
+  }, [authedGet, month, version, attempt]);
 
   if (load.status === 'loading') {
     return (
@@ -74,18 +76,22 @@ export function ChartsSection({ month }: Props) {
     );
   }
   return (
-    <div className="mt-6 grid gap-4 md:grid-cols-2">
+    // The charts of the month before stay until the new ones are here, then wipe in.
+    <div
+      key={load.month}
+      className={`pp-wipe-left mt-6 grid gap-4 md:grid-cols-2 ${load.month === month ? '' : 'opacity-50'}`}
+    >
       <Card title={t('ch.spending')}>
-        <CategoryDonut categories={load.breakdown.categories} month={month} />
+        <CategoryDonut categories={load.breakdown.categories} month={load.month} />
       </Card>
       <Card title={t('ch.incomeVsExp')}>
-        <IncomeExpensesChart months={load.history.months} month={month} />
+        <IncomeExpensesChart months={load.history.months} month={load.month} />
       </Card>
       <Card title={t('ch.trend')}>
-        <SavingsTrend months={load.history.months} month={month} />
+        <SavingsTrend months={load.history.months} month={load.month} />
       </Card>
       <Card title={t('ch.top')}>
-        <TopExpenses transactions={load.breakdown.top} month={month} />
+        <TopExpenses transactions={load.breakdown.top} month={load.month} />
       </Card>
     </div>
   );

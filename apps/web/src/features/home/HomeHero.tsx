@@ -1,5 +1,6 @@
 import type { LeftToSpendResponse } from '@pennypeak/shared';
 import { useEffect, useState } from 'react';
+import { lastAnswer } from '../../api/lastAnswer';
 import type { MessageKey } from '../../i18n/messages';
 import { useT } from '../../i18n/translate';
 import { formatMoney } from '../../money';
@@ -32,28 +33,28 @@ interface HomeHeroProps {
 export function HomeHero({ month, netMinor, version = 0 }: HomeHeroProps) {
   const { authedGet } = useAuth();
   const { t } = useT();
-  const [left, setLeft] = useState<LeftToSpendResponse | null>(null);
   const running = month === currentMonth();
+  const path = `/summary/left-to-spend?month=${month}`;
+  const [left, setLeft] = useState(() => lastAnswer<LeftToSpendResponse>(path));
 
   useEffect(() => {
     if (!running) return;
     let active = true;
-    authedGet<LeftToSpendResponse>(`/summary/left-to-spend?month=${month}`)
+    authedGet<LeftToSpendResponse>(path)
       .then((response) => active && setLeft(response))
       // The hero falls back to the net; it never blocks the page.
       .catch(() => active && setLeft(null));
     return () => {
       active = false;
     };
-  }, [authedGet, month, running, version]);
+  }, [authedGet, path, running, version]);
 
-  const box = 'pp-hero rounded-2xl bg-emerald-900 p-4 text-white shadow-sm sm:p-5';
   const number = 'font-display mt-1 text-4xl font-bold';
 
-  if (!running || !left || left.incomeMinor <= 0) {
+  if (!running || !left || left.month !== month || left.incomeMinor <= 0) {
     if (netMinor === null) return null;
     return (
-      <div data-testid="home-hero" className={box}>
+      <div data-testid="home-hero">
         <p className="text-sm">
           {running ? t('home.netMonth') : t('home.kept', { month: formatMonth(month) })}
         </p>
@@ -63,7 +64,7 @@ export function HomeHero({ month, netMinor, version = 0 }: HomeHeroProps) {
   }
 
   return (
-    <div role="group" aria-label={t('home.left')} data-testid="home-hero" className={box}>
+    <div role="group" aria-label={t('home.left')} data-testid="home-hero">
       <p className="text-sm">{t(left.leftMinor < 0 ? 'home.leftOver' : 'home.left')}</p>
       <p className={number}>{formatMoney(Math.abs(left.leftMinor))}</p>
       <div

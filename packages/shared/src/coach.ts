@@ -46,9 +46,11 @@ export interface CoachNoteResponse {
     /** The amount to put aside. */
     amountMinor: number;
     completionBefore: string | null;
-    completionAfter: string;
+    completionAfter: string | null;
     monthsBefore: number | null;
-    monthsAfter: number;
+    /** What the goal still needs after the amount went in. */
+    restMinor: number;
+    monthsAfter: number | null;
     monthsSooner: number | null;
   } | null;
 }
