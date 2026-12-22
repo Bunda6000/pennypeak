@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { shiftMonth } from '@pennypeak/finance-engine';
 import type { GroupMonthTotal } from '@pennypeak/shared';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -103,6 +104,18 @@ export class PrismaBillsRepository implements BillsRepository {
       select,
     });
     return rows.map(toRecord);
+  }
+
+  async sumPaidInMonth(userId: string, month: string): Promise<number> {
+    const { _sum } = await this.prisma.transaction.aggregate({
+      where: {
+        userId,
+        bill: { isNot: null },
+        occurredOn: { gte: toMonthStart(month), lt: toMonthStart(shiftMonth(month, 1)) },
+      },
+      _sum: { amountMinor: true },
+    });
+    return Number(_sum.amountMinor ?? 0);
   }
 
   async listForObligation(userId: string, obligationId: string): Promise<BillRecord[]> {

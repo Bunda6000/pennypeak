@@ -1,25 +1,37 @@
 import type { MessageKey } from './messages';
 
 export const de: Partial<Record<MessageKey, string>> = {
+  'home.part.everyday': 'Ausgegeben',
+  'home.part.billsPaid': 'Bezahlt',
+  'home.part.billsToPay': 'Offen',
+  'home.part.goals': 'Für Ziele',
+  'hs.detail.savings_rate':
+    'Du hast {percent} % deines Einkommens behalten (Einkommen {income}, ausgegeben {spent}, gezählte Monate: {months}). Ab 20 % gibt es die volle Punktzahl.',
+  'hs.detail.spending_ratio':
+    'Du hast {percent} % deines Einkommens ausgegeben. Bis 80 % gibt es die volle Punktzahl, ab 100 % null.',
+  'hs.detail.consistency': 'Monate, in denen Geld übrig blieb: {good} von {months}.',
+  'hs.detail.goal_progress':
+    'Ziele erreicht, im Plan oder laufend: {good} von {total}. Verspätete oder ruhende Ziele zählen weniger.',
+  'hs.detail.emergency_fund':
+    'Deine Ersparnisse decken {covered} Monate Ausgaben ({saved} gespart ÷ {monthly} im Monat). 3 Monate geben die volle Punktzahl.',
+  'hs.tip.savings_rate':
+    'Lege am Zahltag Geld zurück, bevor du ausgibst, bis du 20 % des Einkommens behältst.',
+  'hs.tip.spending_ratio':
+    'Suche in deinen drei größten Kategorien nach einer Kürzung, die nicht wehtut.',
+  'hs.tip.consistency':
+    'Achte auf Monate mit zu hohen Ausgaben, meist einmalige Kosten; plane sie ein.',
+  'hs.tip.goal_progress': 'Öffne die Ziele im Rückstand und ergänze den nötigen Monatsbetrag.',
+  'hs.tip.emergency_fund': 'Baue einen Notgroschen auf, bis er drei Monate Ausgaben deckt.',
   'home.greet.morning': 'Guten Morgen, {name}',
   'home.greet.afternoon': 'Guten Tag, {name}',
   'home.greet.evening': 'Guten Abend, {name}',
   'home.deviceName': 'Freund',
   'home.stands': 'So steht {month} da.',
   'home.left': 'Diesen Monat noch übrig',
-  'home.leftOver': 'Über dem Plan um',
+  'home.leftOver': 'Diesen Monat mehr verplant als da ist',
   'home.kept': 'Behalten im {month}',
   'home.netMonth': 'Netto diesen Monat',
-  'home.spentPct': '{n} % ausgegeben',
   'home.dayOf': 'Tag {day} von {days} · {pct} % des Monats',
-  'home.monthClosed': 'Monat abgeschlossen',
-  'home.hero.on-track': 'Im Plan.',
-  'home.hero.ahead': 'Schneller als geplant.',
-  'home.hero.over': 'Über dem Plan.',
-  'home.hero.closed': 'Monat abgeschlossen.',
-  'home.hero.project': 'Du würdest etwa {projected} von {planned} Geplantem ausgeben.',
-  'home.hero.spentOf': 'Du hast {spent} von {planned} Geplantem ausgegeben.',
-  'home.hero.overBy': '{spent} ausgegeben, {over} über den geplanten {planned}.',
   'kpi.vs': '{text} gegenüber {month}',
   'att.badgeDue': 'Fällig {day}',
   'att.badgeToday': 'Heute fällig',
@@ -128,12 +140,6 @@ export const de: Partial<Record<MessageKey, string>> = {
   'home.tab.bills': 'Rechnungen',
   'home.tab.health': 'Gesundheit',
   'home.tab.trend': 'Trend',
-  'home.pace': 'Ausgabentempo',
-  'home.paceOf': '{spent} von {planned} geplant',
-  'home.pace.on-track': 'Im Plan: {spent} % des Plans ausgegeben, {gone} % des Monats vorbei.',
-  'home.pace.ahead':
-    'Schneller als geplant: {spent} % des Plans ausgegeben, erst {gone} % des Monats vorbei.',
-  'home.pace.over': 'Über dem Plan: {spent} % davon sind schon ausgegeben.',
   'nav.expenses': 'Ausgaben',
   'nav.income': 'Einkommen',
   'nav.bills': 'Rechnungen',
@@ -313,11 +319,11 @@ export const de: Partial<Record<MessageKey, string>> = {
   'coach.note.headline.on_track': 'Du liegst genau im Ausgabentempo.',
   'coach.note.headline.over': 'Du liegst {amount} über deinem Ausgabentempo.',
   'coach.note.text.under':
-    '{month} ist zu {gone} % vorbei und du hast {spentPct} % der geplanten {planned} ausgegeben. In diesem Tempo bleiben am Ende etwa {left} übrig.',
+    '{month} ist zu {gone} % vorbei und du hast {spentPct} % der {planned} ausgegeben, die nach Rechnungen und Zielen bleiben. In diesem Tempo bleiben etwa {left} übrig.',
   'coach.note.text.on_track':
-    '{month} ist zu {gone} % vorbei und du hast {spentPct} % der geplanten {planned} ausgegeben. In diesem Tempo landest du nahe an deinem Plan.',
+    '{month} ist zu {gone} % vorbei und du hast {spentPct} % der {planned} ausgegeben, die nach Rechnungen und Zielen bleiben. In diesem Tempo reicht es bis zum Monatsende.',
   'coach.note.text.over':
-    '{month} ist zu {gone} % vorbei und du hast {spentPct} % der geplanten {planned} ausgegeben. In diesem Tempo liegst du am Ende etwa {over} über dem Plan.',
+    '{month} ist zu {gone} % vorbei und du hast {spentPct} % der {planned} ausgegeben, die nach Rechnungen und Zielen bleiben. In diesem Tempo fehlen am Ende etwa {over}.',
   'coach.note.calc.under':
     '{planned} × {gone} % = {expected} bisher erwartet. Du hast {spent} ausgegeben, also {gap} weniger.',
   'coach.note.calc.over':

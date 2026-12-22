@@ -1,14 +1,29 @@
 export type HealthFactorKey =
   'savings_rate' | 'spending_ratio' | 'goal_progress' | 'consistency' | 'emergency_fund';
 
+/** Amounts are in hundredths. Which fields are set depends on the factor. */
+export interface HealthFactorParamsResponse {
+  percent?: number;
+  incomeMinor?: number;
+  spentMinor?: number;
+  months?: number;
+  good?: number;
+  total?: number;
+  covered?: number;
+  savedMinor?: number;
+  monthlyMinor?: number;
+}
+
 export interface HealthFactorResponse {
   key: HealthFactorKey;
   /** 0 to 100. */
   score: number;
   /** Share of the total, in percent; the shares add up to 100. */
   weight: number;
-  /** The calculation behind the score. */
+  /** The calculation behind the score, in English words (for connected assistants). */
   detail: string;
+  /** The numbers behind it, so the app can word it in the person's language and currency. */
+  params: HealthFactorParamsResponse;
   /** What would raise it. */
   tip: string;
 }

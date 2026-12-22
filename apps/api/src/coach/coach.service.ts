@@ -1,11 +1,11 @@
 import { coachNote, formatMinor, type NoteGoal } from '@pennypeak/finance-engine';
 import { Inject, Injectable } from '@nestjs/common';
 import type { CoachAnswerResponse, CoachFactResponse, CoachNoteEnvelope } from '@pennypeak/shared';
-import { BudgetService } from '../budget/budget.service.js';
 import { Clock } from '../common/clock.js';
 import { GoalsService } from '../goals/goals.service.js';
 import { HealthScoreService } from '../health-score/health-score.service.js';
 import { InsightsService } from '../insights/insights.service.js';
+import { LeftToSpendService } from '../summary/left-to-spend.service.js';
 import { COACH_PROVIDER, type CoachProvider } from './coach.provider.js';
 
 /**
@@ -18,7 +18,7 @@ export class CoachService {
     private readonly health: HealthScoreService,
     private readonly insights: InsightsService,
     private readonly goals: GoalsService,
-    private readonly budget: BudgetService,
+    private readonly left: LeftToSpendService,
     private readonly clock: Clock,
     @Inject(COACH_PROVIDER) private readonly provider: CoachProvider,
   ) {}
@@ -81,20 +81,20 @@ export class CoachService {
   }
 
   /**
-   * The proactive note for the running month: spending against the plan so far, and what the
-   * money left over at this pace would do for the goal that matters most. Numbers only; the
-   * screen words them. `note` is null while there is no plan or too few days have passed.
+   * The proactive note for the running month: everyday spending against what is free for it once
+   * bills and goals are taken off the income (ADR-063), and what the money left over at this pace
+   * would do for the goal that matters most. Numbers only; the screen words them. `note` is null
+   * while nothing is free for everyday spending or too few days have passed.
    */
   async note(userId: string, today?: string): Promise<CoachNoteEnvelope> {
     const now = this.dayOf(today);
     const year = now.getUTCFullYear();
     const monthIndex = now.getUTCMonth();
     const month = now.toISOString().slice(0, 7);
-    const [grid, { goals }] = await Promise.all([
-      this.budget.year(userId, year),
+    const [left, { goals }] = await Promise.all([
+      this.left.month(userId, month),
       this.goals.list(userId),
     ]);
-    const cell = grid.expenses[monthIndex];
     const noteGoals: NoteGoal[] = goals
       .filter((g) => !g.archived && g.targetMinor !== null && (g.remainingMinor ?? 0) > 0)
       .map((g) => ({
@@ -111,8 +111,8 @@ export class CoachService {
       month,
       dayOfMonth: now.getUTCDate(),
       daysInMonth: new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate(),
-      plannedMinor: cell?.plannedMinor ?? 0,
-      spentMinor: cell?.actualMinor ?? 0,
+      plannedMinor: left.everydayBudgetMinor,
+      spentMinor: left.everydayMinor,
       goals: noteGoals,
     });
     return { note };

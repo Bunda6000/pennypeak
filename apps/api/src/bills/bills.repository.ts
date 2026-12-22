@@ -81,6 +81,9 @@ export interface BillsRepository {
     toMonth: string,
   ): Promise<GroupMonthTotal[]>;
 
+  /** What was paid for bills in one month, by the day of the payment, whichever month they belong to. */
+  sumPaidInMonth(userId: string, month: string): Promise<number>;
+
   /** Every bill of one obligation, any month, oldest period first. */
   listForObligation(userId: string, obligationId: string): Promise<BillRecord[]>;
 

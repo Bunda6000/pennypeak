@@ -1,25 +1,38 @@
 import type { MessageKey } from './messages';
 
 export const fr: Partial<Record<MessageKey, string>> = {
+  'home.part.everyday': 'Dépensé',
+  'home.part.billsPaid': 'Factures payées',
+  'home.part.billsToPay': 'À payer',
+  'home.part.goals': 'Objectifs',
+  'hs.detail.savings_rate':
+    'Vous avez gardé {percent} % de vos revenus (revenus {income}, dépenses {spent}, mois comptés : {months}). À partir de 20 %, c’est le maximum.',
+  'hs.detail.spending_ratio':
+    'Vous avez dépensé {percent} % de vos revenus. Jusqu’à 80 %, c’est le maximum ; à partir de 100 %, zéro.',
+  'hs.detail.consistency': 'Mois terminés avec de l’argent restant : {good} sur {months}.',
+  'hs.detail.goal_progress':
+    'Objectifs atteints, en bonne voie ou continus : {good} sur {total}. Ceux en retard ou à l’arrêt comptent moins.',
+  'hs.detail.emergency_fund':
+    'Votre épargne couvre {covered} mois de dépenses ({saved} épargnés ÷ {monthly} par mois). 3 mois, c’est le maximum.',
+  'hs.tip.savings_rate':
+    'Mettez de l’argent de côté le jour de paie, avant de dépenser, jusqu’à garder 20 % de vos revenus.',
+  'hs.tip.spending_ratio':
+    'Cherchez dans vos trois plus grosses catégories une réduction indolore.',
+  'hs.tip.consistency':
+    'Corrigez les mois de dépassement, souvent dus à des frais ponctuels ; prévoyez-les.',
+  'hs.tip.goal_progress':
+    'Ouvrez les objectifs en retard et ajoutez le montant mensuel nécessaire.',
+  'hs.tip.emergency_fund': 'Constituez un fonds d’urgence jusqu’à couvrir trois mois de dépenses.',
   'home.greet.morning': 'Bonjour, {name}',
   'home.greet.afternoon': 'Bon après-midi, {name}',
   'home.greet.evening': 'Bonsoir, {name}',
   'home.deviceName': 'ami',
   'home.stands': 'Voici où en est {month}.',
   'home.left': 'Reste à dépenser ce mois-ci',
-  'home.leftOver': 'Au-dessus du plan de',
+  'home.leftOver': 'Dépassement ce mois-ci de',
   'home.kept': 'Conservé en {month}',
   'home.netMonth': 'Net ce mois-ci',
-  'home.spentPct': '{n} % dépensé',
   'home.dayOf': 'Jour {day} sur {days} · {pct} % du mois',
-  'home.monthClosed': 'Mois clôturé',
-  'home.hero.on-track': 'Dans les clous.',
-  'home.hero.ahead': 'En avance sur le rythme.',
-  'home.hero.over': 'Au-dessus du plan.',
-  'home.hero.closed': 'Mois clôturé.',
-  'home.hero.project': 'Vous dépenseriez environ {projected} sur {planned} prévus.',
-  'home.hero.spentOf': 'Vous avez dépensé {spent} sur {planned} prévus.',
-  'home.hero.overBy': '{spent} dépensés, soit {over} de plus que les {planned} prévus.',
   'kpi.vs': '{text} par rapport à {month}',
   'att.badgeDue': 'Échéance {day}',
   'att.badgeToday': 'À payer aujourd’hui',
@@ -125,12 +138,6 @@ export const fr: Partial<Record<MessageKey, string>> = {
   'home.tab.bills': 'Factures',
   'home.tab.health': 'Santé',
   'home.tab.trend': 'Tendance',
-  'home.pace': 'Rythme des dépenses',
-  'home.paceOf': '{spent} sur {planned} prévus',
-  'home.pace.on-track': 'Dans les clous : {spent} % du plan dépensé, {gone} % du mois écoulé.',
-  'home.pace.ahead':
-    'En avance sur le rythme : {spent} % du plan dépensé, seulement {gone} % du mois écoulé.',
-  'home.pace.over': 'Au-dessus du plan : {spent} % est déjà dépensé.',
   'nav.expenses': 'Dépenses',
   'nav.income': 'Revenus',
   'nav.bills': 'Factures',
@@ -313,11 +320,11 @@ export const fr: Partial<Record<MessageKey, string>> = {
   'coach.note.headline.on_track': 'Vous êtes exactement à votre rythme de dépenses.',
   'coach.note.headline.over': 'Vous êtes {amount} au-dessus de votre rythme de dépenses.',
   'coach.note.text.under':
-    '{month} est écoulé à {gone} % et vous avez dépensé {spentPct} % des {planned} prévus. À ce rythme, il vous resterait environ {left} à la fin du mois.',
+    '{month} est écoulé à {gone} % et vous avez dépensé {spentPct} % des {planned} qui restent après les factures et les objectifs. À ce rythme, il vous resterait environ {left}.',
   'coach.note.text.on_track':
-    '{month} est écoulé à {gone} % et vous avez dépensé {spentPct} % des {planned} prévus. À ce rythme, vous finiriez près de votre plan.',
+    '{month} est écoulé à {gone} % et vous avez dépensé {spentPct} % des {planned} qui restent après les factures et les objectifs. À ce rythme, cela suffit jusqu’à la fin du mois.',
   'coach.note.text.over':
-    '{month} est écoulé à {gone} % et vous avez dépensé {spentPct} % des {planned} prévus. À ce rythme, vous finiriez environ {over} au-dessus de votre plan.',
+    '{month} est écoulé à {gone} % et vous avez dépensé {spentPct} % des {planned} qui restent après les factures et les objectifs. À ce rythme, il vous manquerait environ {over}.',
   'coach.note.calc.under':
     '{planned} × {gone} % = {expected} attendus jusqu’ici. Vous avez dépensé {spent}, donc {gap} de moins.',
   'coach.note.calc.over':

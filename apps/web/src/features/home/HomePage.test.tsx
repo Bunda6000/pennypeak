@@ -95,26 +95,16 @@ const bill = (
   transactionId: null,
 });
 
-// Only November's expenses cell matters to the pace card: 100,000 planned, 40,000 spent.
-const budgetGrid = (year: string) => {
-  const empty = { plannedMinor: null, actualMinor: 0 };
-  const expenses = Array.from({ length: 12 }, (_, i) =>
-    i === 10 ? { plannedMinor: 10_000_000, actualMinor: 4_000_000 } : empty,
-  );
-  return {
-    year: Number(year),
-    months: Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`),
-    incomeMinor: Array(12).fill(0),
-    incomeTotalMinor: 0,
-    groups: [],
-    expenses,
-    expensesTotal: empty,
-    netMinor: Array(12).fill(0),
-    netTotalMinor: 0,
-    savingsRate: Array(12).fill(null),
-    savingsRateTotal: null,
-  };
-};
+const leftToSpend = (month: string) => ({
+  month,
+  incomeMinor: 13_000_000,
+  everydayMinor: 2_500_000,
+  billsPaidMinor: 1_500_000,
+  billsToPayMinor: 2_000_000,
+  goalsMinor: 1_000_000,
+  leftMinor: 6_000_000,
+  everydayBudgetMinor: 8_500_000,
+});
 
 function fakeApi(months: Summary[] = [november(), october()], bills: BillResponse[] = []) {
   const unpaid = [...bills];
@@ -122,6 +112,7 @@ function fakeApi(months: Summary[] = [november(), october()], bills: BillRespons
   const failPayOnce = new Set<string>();
   let failBillsOnce = false;
   const requested: string[] = [];
+  const leftCalls: string[] = [];
   const held = new Map<string, Promise<void>>();
   const failOnce = new Set<string>();
   const insightCalls: string[] = [];
@@ -183,8 +174,11 @@ function fakeApi(months: Summary[] = [november(), october()], bills: BillRespons
         }
         return reply(200, { created: 0 });
       }
-      const budget = /^\/budget\?year=(\d{4})$/.exec(path);
-      if (budget && method === 'GET') return reply(200, budgetGrid(budget[1]!));
+      const left = /^\/summary\/left-to-spend\?month=(\d{4}-\d{2})$/.exec(path);
+      if (left && method === 'GET') {
+        leftCalls.push(left[1]!);
+        return reply(200, leftToSpend(left[1]!));
+      }
       if (/^\/balance-check-ins\?month=/.test(path) && method === 'GET') {
         return reply(200, { month: path.slice(-7), checkIn: null, needsOpening: true });
       }
@@ -213,6 +207,7 @@ function fakeApi(months: Summary[] = [november(), october()], bills: BillRespons
 
   return {
     requested,
+    leftCalls,
     insightCalls,
     failInsights: (kind: 'breakdown' | 'history') => failInsightsOnce.add(kind),
     /** The next request for this kind of chart data waits until the returned function is called. */
@@ -700,15 +695,23 @@ describe('navigation', () => {
   });
 });
 
-describe('the spending pace', () => {
-  it('shows how fast the month is being spent against its plan', async () => {
+describe('what is left to spend', () => {
+  it('shows the amount with the parts it is made of', async () => {
     setup();
     await ready();
-    // 40,000 of 100,000 planned is 40%, with 8 of 30 days (27%) of November gone.
-    expect((await screen.findByTestId('pace-status')).dataset.status).toBe('ahead');
-    expect(
-      screen.getByRole('progressbar', { name: 'Spending pace' }).getAttribute('aria-valuenow'),
-    ).toBe('40');
+    const hero = await screen.findByRole('group', { name: 'Left to spend this month' });
+    // 130,000 income − 25,000 everyday − 15,000 paid − 20,000 to pay − 10,000 for goals
+    expect(within(hero).getByText('MKD 60,000')).toBeTruthy();
+    expect(within(hero).getByText('Bills to pay').nextSibling!.textContent).toMatch(/20,000$/);
+  });
+
+  it('is asked for again after a bill is paid', async () => {
+    const { user, api } = setup(undefined, [bill('b1', 'Water', '2026-11-10')]);
+    await ready();
+    const asked = () => api.leftCalls.length;
+    await waitFor(() => expect(asked()).toBe(1));
+    await user.click(await screen.findByRole('button', { name: 'Mark Water as paid' }));
+    await waitFor(() => expect(asked()).toBe(2));
   });
 });
 

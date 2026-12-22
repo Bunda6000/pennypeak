@@ -72,6 +72,12 @@ export class InMemoryBills implements BillsRepository {
     return this.records(userId, (r) => r.period === month);
   }
 
+  async sumPaidInMonth(userId: string, month: string): Promise<number> {
+    return this.records(userId, (r) => r.transactionId !== null)
+      .filter((r) => r.paid!.paidOn.startsWith(month))
+      .reduce((total, r) => total + r.paid!.amountMinor, 0);
+  }
+
   async listForObligation(userId: string, obligationId: string): Promise<BillRecord[]> {
     return this.records(userId, (r) => r.obligationId === obligationId).sort((a, b) =>
       a.period.localeCompare(b.period),

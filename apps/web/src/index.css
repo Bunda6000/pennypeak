@@ -94,6 +94,11 @@
   --chart-line: #5e5846;
   --chart-axis: #9ca3af;
   --chart-neg: #dc2626;
+  /* The parts of the Home number, on its card: ink in light mode, pale gold in dark. */
+  --part-everyday: #f2c14e;
+  --part-bills-paid: #a98a45;
+  --part-bills-due: #ef8a5a;
+  --part-goals: #cfc6ae;
   --logo-bg: #36332e;
   --logo-coin: #f2c14e;
   --logo-line: #36332e;
@@ -112,6 +117,10 @@
   --chart-line: #f5f1e6;
   --chart-axis: #7a7568;
   --chart-neg: #ff8f80;
+  --part-everyday: #14110a;
+  --part-bills-paid: #6b4a0c;
+  --part-bills-due: #b4531f;
+  --part-goals: #8a7a50;
   --logo-bg: #36332e;
   --logo-coin: #f2c14e;
   --logo-line: #36332e;
@@ -173,4 +182,10 @@
   ::selection {
     background: var(--color-emerald-50);
   }
+}
+
+.pp-part {
+  flex-basis: 0;
+  min-width: 0;
+  transition: flex-grow 450ms cubic-bezier(0.2, 0.8, 0.25, 1);
 }

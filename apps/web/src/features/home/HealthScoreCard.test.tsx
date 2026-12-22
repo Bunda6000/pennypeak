@@ -18,6 +18,7 @@ const factor = (key: HealthScoreResponse['factors'][number]['key'], score: numbe
   weight: 50,
   detail: `detail of ${key}`,
   tip: `tip for ${key}`,
+  params: { percent: 4, incomeMinor: 14_400_000, spentMinor: 13_824_000, months: 6, covered: 2.4 },
 });
 
 const renderCard = () =>
@@ -41,8 +42,10 @@ describe('HealthScoreCard', () => {
     renderCard();
     expect(await screen.findByLabelText('Score 60 of 100')).toBeTruthy();
     expect(screen.getByText(/Good/)).toBeTruthy();
-    expect(screen.getByText('tip for savings_rate')).toBeTruthy();
-    expect(screen.getByText('detail of spending_ratio')).toBeTruthy();
+    // Worded on the screen from the numbers, in whole currency units (they arrive in hundredths).
+    expect(screen.getByText(/Move money to savings on payday/)).toBeTruthy();
+    expect(screen.getByText(/income MKD 144,000, spent MKD 138,240/)).toBeTruthy();
+    expect(screen.getByText(/You spent 4% of your income/)).toBeTruthy();
   });
 
   it('asks for income when there is no score yet', async () => {

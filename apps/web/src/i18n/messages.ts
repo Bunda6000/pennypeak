@@ -4,25 +4,36 @@
  * `{name}`-style placeholders are filled from the values passed to `t`.
  */
 export const en = {
+  'home.part.everyday': 'Spent',
+  'home.part.billsPaid': 'Bills paid',
+  'home.part.billsToPay': 'Bills to pay',
+  'home.part.goals': 'For goals',
+  'hs.detail.savings_rate':
+    'You kept {percent}% of your income (income {income}, spent {spent}, months counted: {months}). 20% or more is full marks.',
+  'hs.detail.spending_ratio':
+    'You spent {percent}% of your income. Up to 80% is full marks; 100% or more is zero.',
+  'hs.detail.consistency': 'Months that ended with money left: {good} of {months}.',
+  'hs.detail.goal_progress':
+    'Goals reached, on track or ongoing: {good} of {total}. Late or stalled goals count for less.',
+  'hs.detail.emergency_fund':
+    'Your savings cover {covered} months of spending ({saved} saved ÷ {monthly} a month). 3 months is full marks.',
+  'hs.tip.savings_rate':
+    'Move money to savings on payday, before spending, until you keep 20% of income.',
+  'hs.tip.spending_ratio': 'Look at your three biggest categories for a cut that does not hurt.',
+  'hs.tip.consistency':
+    'Fix the months that overspend, usually one-off costs; plan them in the budget.',
+  'hs.tip.goal_progress': 'Open the goals that are behind and add the monthly amount they need.',
+  'hs.tip.emergency_fund': 'Build an emergency fund goal until it covers three months of spending.',
   'home.greet.morning': 'Good morning, {name}',
   'home.greet.afternoon': 'Good afternoon, {name}',
   'home.greet.evening': 'Good evening, {name}',
   'home.deviceName': 'friend',
   'home.stands': 'Here is where {month} stands.',
   'home.left': 'Left to spend this month',
-  'home.leftOver': 'Over the plan by',
+  'home.leftOver': 'Over your money this month by',
   'home.kept': 'Kept in {month}',
   'home.netMonth': 'Net this month',
-  'home.spentPct': '{n}% spent',
   'home.dayOf': 'Day {day} of {days} · {pct}% of month',
-  'home.monthClosed': 'Month closed',
-  'home.hero.on-track': 'On track.',
-  'home.hero.ahead': 'Ahead of pace.',
-  'home.hero.over': 'Over the plan.',
-  'home.hero.closed': 'Month closed.',
-  'home.hero.project': 'You would spend about {projected} of {planned} planned.',
-  'home.hero.spentOf': 'You spent {spent} of {planned} planned.',
-  'home.hero.overBy': '{spent} spent, {over} over the {planned} planned.',
   'kpi.vs': '{text} vs {month}',
   'att.badgeDue': 'Due {day}',
   'att.badgeToday': 'Due today',
@@ -125,11 +136,6 @@ export const en = {
   'home.tab.bills': 'Bills',
   'home.tab.health': 'Health',
   'home.tab.trend': 'Trend',
-  'home.pace': 'Spending pace',
-  'home.paceOf': '{spent} of {planned} planned',
-  'home.pace.on-track': 'On track: {spent}% of the plan spent, {gone}% of the month gone.',
-  'home.pace.ahead': 'Ahead of pace: {spent}% of the plan spent, only {gone}% of the month gone.',
-  'home.pace.over': 'Over the plan: {spent}% of it is already spent.',
   'nav.expenses': 'Expenses',
   'nav.income': 'Income',
   'nav.bills': 'Bills',
@@ -303,11 +309,11 @@ export const en = {
   'coach.note.headline.on_track': 'You are right on your spending pace.',
   'coach.note.headline.over': 'You are {amount} over your spending pace.',
   'coach.note.text.under':
-    '{month} is {gone}% gone and you have spent {spentPct}% of the {planned} you planned. At this pace you would finish with about {left} unspent.',
+    '{month} is {gone}% gone and you have spent {spentPct}% of the {planned} left after bills and goals. At this pace about {left} stays unspent.',
   'coach.note.text.on_track':
-    '{month} is {gone}% gone and you have spent {spentPct}% of the {planned} you planned. At this pace you would finish close to your plan.',
+    '{month} is {gone}% gone and you have spent {spentPct}% of the {planned} left after bills and goals. At this pace it lasts the month.',
   'coach.note.text.over':
-    '{month} is {gone}% gone and you have spent {spentPct}% of the {planned} you planned. At this pace you would finish about {over} over your plan.',
+    '{month} is {gone}% gone and you have spent {spentPct}% of the {planned} left after bills and goals. At this pace you would be about {over} short.',
   'coach.note.calc.under':
     '{planned} × {gone}% = {expected} expected so far. You spent {spent}, so {gap} under.',
   'coach.note.calc.over':
@@ -1340,25 +1346,37 @@ export const en = {
 export type MessageKey = keyof typeof en;
 
 export const mk: Partial<Record<MessageKey, string>> = {
+  'home.part.everyday': 'Потрошено',
+  'home.part.billsPaid': 'Платени сметки',
+  'home.part.billsToPay': 'За плаќање',
+  'home.part.goals': 'За цели',
+  'hs.detail.savings_rate':
+    'Задржавте {percent}% од приходот (приход {income}, потрошено {spent}, земени месеци: {months}). 20% или повеќе е полн резултат.',
+  'hs.detail.spending_ratio':
+    'Потрошивте {percent}% од приходот. До 80% е полн резултат; 100% или повеќе е нула.',
+  'hs.detail.consistency': 'Месеци што завршија со пари на страна: {good} од {months}.',
+  'hs.detail.goal_progress':
+    'Цели што се постигнати или одат според план: {good} од {total}. Задоцнетите цели носат помалку.',
+  'hs.detail.emergency_fund':
+    'Заштедата покрива {covered} месеци трошење ({saved} заштедено ÷ {monthly} месечно). 3 месеци е полн резултат.',
+  'hs.tip.savings_rate':
+    'Издвојте за штедење на денот на платата, пред да трошите, додека не задржувате 20% од приходот.',
+  'hs.tip.spending_ratio': 'Погледнете ги трите најголеми категории и најдете кратење што не боли.',
+  'hs.tip.consistency':
+    'Обрнете внимание на месеците со преголемо трошење, најчесто од еднократни трошоци; планирајте ги однапред.',
+  'hs.tip.goal_progress':
+    'Отворете ги целите што доцнат и додајте го месечниот износ што им треба.',
+  'hs.tip.emergency_fund': 'Градете резервен фонд додека не покрие три месеци трошење.',
   'home.greet.morning': 'Добро утро, {name}',
   'home.greet.afternoon': 'Добар ден, {name}',
   'home.greet.evening': 'Добра вечер, {name}',
   'home.deviceName': 'пријателе',
   'home.stands': 'Вака стои {month}.',
   'home.left': 'Остануваат за трошење овој месец',
-  'home.leftOver': 'Над планот за',
+  'home.leftOver': 'Над вашите пари овој месец за',
   'home.kept': 'Зачувано во {month}',
   'home.netMonth': 'Нето овој месец',
-  'home.spentPct': '{n}% потрошено',
   'home.dayOf': 'Ден {day} од {days} · {pct}% од месецот',
-  'home.monthClosed': 'Месецот е затворен',
-  'home.hero.on-track': 'Во тек.',
-  'home.hero.ahead': 'Пред темпото.',
-  'home.hero.over': 'Над планот.',
-  'home.hero.closed': 'Месецот е затворен.',
-  'home.hero.project': 'Би потрошиле околу {projected} од планираните {planned}.',
-  'home.hero.spentOf': 'Потрошивте {spent} од планираните {planned}.',
-  'home.hero.overBy': 'Потрошени {spent}, {over} над планираните {planned}.',
   'kpi.vs': '{text} спрема {month}',
   'att.badgeDue': 'Рок {day}',
   'att.badgeToday': 'Рок денес',
@@ -1461,12 +1479,6 @@ export const mk: Partial<Record<MessageKey, string>> = {
   'home.tab.bills': 'Сметки',
   'home.tab.health': 'Здравје',
   'home.tab.trend': 'Тренд',
-  'home.pace': 'Темпо на трошење',
-  'home.paceOf': '{spent} од планираните {planned}',
-  'home.pace.on-track': 'Во тек: потрошени {spent}% од планот, поминати {gone}% од месецот.',
-  'home.pace.ahead':
-    'Побрзо од планот: потрошени {spent}% од планот, поминати само {gone}% од месецот.',
-  'home.pace.over': 'Над планот: веќе потрошени {spent}% од него.',
   'nav.expenses': 'Расходи',
   'nav.income': 'Приходи',
   'nav.bills': 'Сметки',
@@ -1643,11 +1655,11 @@ export const mk: Partial<Record<MessageKey, string>> = {
   'coach.note.headline.on_track': 'Трошите точно според темпото.',
   'coach.note.headline.over': 'Сте {amount} над вашето темпо на трошење.',
   'coach.note.text.under':
-    '{month} е поминат {gone}% и потрошивте {spentPct}% од планираните {planned}. Со ова темпо, на крајот ќе ви остане околу {left}.',
+    '{month} е поминат {gone}% и потрошивте {spentPct}% од {planned} што остануваат по сметките и целите. Со ова темпо ќе ви останат околу {left}.',
   'coach.note.text.on_track':
-    '{month} е поминат {gone}% и потрошивте {spentPct}% од планираните {planned}. Со ова темпо, ќе завршите близу до планот.',
+    '{month} е поминат {gone}% и потрошивте {spentPct}% од {planned} што остануваат по сметките и целите. Со ова темпо ќе ви стигнат до крајот на месецот.',
   'coach.note.text.over':
-    '{month} е поминат {gone}% и потрошивте {spentPct}% од планираните {planned}. Со ова темпо, ќе го надминете планот за околу {over}.',
+    '{month} е поминат {gone}% и потрошивте {spentPct}% од {planned} што остануваат по сметките и целите. Со ова темпо ќе ви недостигаат околу {over}.',
   'coach.note.calc.under':
     '{planned} × {gone}% = {expected} очекувано досега. Потрошивте {spent}, значи {gap} помалку.',
   'coach.note.calc.over':

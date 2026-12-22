@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import type { MessageKey } from '../../i18n/messages';
 import { useAuth } from '../auth/AuthContext';
 import { formatMoney } from '../../money';
+import { factorDetail, TIP_KEY } from './healthText';
 import { HealthMedallion } from '../../components/HealthMedallion';
 
 const FACTOR_KEY = {
@@ -113,7 +114,7 @@ export function HealthScoreCard() {
           <ul className="mt-1 list-disc pl-5 text-gray-700">
             {data.improvements.map((f) => (
               <li key={f.key}>
-                <strong>{t(FACTOR_KEY[f.key])}:</strong> {f.tip}
+                <strong>{t(FACTOR_KEY[f.key])}:</strong> {t(TIP_KEY[f.key])}
               </li>
             ))}
           </ul>
@@ -135,7 +136,7 @@ export function HealthScoreCard() {
               <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-100">
                 <div className="h-full bg-emerald-600" style={{ width: `${f.score}%` }} />
               </div>
-              <p className="mt-1 text-gray-600">{f.detail}</p>
+              <p className="mt-1 text-gray-600">{factorDetail(f, t)}</p>
             </li>
           ))}
         </ul>

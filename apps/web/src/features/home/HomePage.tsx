@@ -171,7 +171,11 @@ export function HomePage() {
 
       {!fresh && (
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
-          <HomeHero month={month} netMinor={load.status === 'ready' ? load.current.net : null} />
+          <HomeHero
+            month={month}
+            netMinor={load.status === 'ready' ? load.current.net : null}
+            version={attempt}
+          />
 
           {load.status === 'ready' && (
             <div className="grid grid-cols-2 gap-3">

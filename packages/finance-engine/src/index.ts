@@ -15,3 +15,4 @@ export * from './health-score.js';
 export * from './forecast.js';
 export * from './savings-ideas.js';
 export * from './coach-note.js';
+export * from './left-to-spend.js';

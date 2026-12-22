@@ -1,4 +1,4 @@
-import { goalProgress, recentPace } from '@pennypeak/finance-engine';
+import { type GoalPlan, goalProgress, recentPace } from '@pennypeak/finance-engine';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {
   type AddContributionData,
@@ -27,6 +27,9 @@ const fieldError = (field: string, message: string) =>
   new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.ValidationFailed, 'Some fields are invalid.', {
     [field]: message,
   });
+
+/** Money a goal already had when it was entered; it did not leave this month's income. */
+const STARTING_NOTE = 'Starting amount';
 
 const sum = (rows: readonly StoredContribution[]) => rows.reduce((t, c) => t + c.amountMinor, 0);
 
@@ -77,6 +80,25 @@ export class GoalsService {
     return { goals: goals.map((g) => this.view(g, contributions)) };
   }
 
+  /** What each goal in use plans and got in `month` ("YYYY-MM"), for what is left to spend (ADR-063). */
+  async monthPlans(userId: string, month: string): Promise<GoalPlan[]> {
+    const [goals, contributions] = await Promise.all([
+      this.goals.list(userId, false),
+      this.goals.contributions(userId),
+    ]);
+    return goals.map((goal) => {
+      const mine = contributions.filter((c) => c.goalId === goal.id);
+      return {
+        monthlyMinor: goal.monthlyMinor,
+        remainingMinor:
+          goal.targetMinor === null ? null : Math.max(0, goal.targetMinor - sum(mine)),
+        contributedMinor: sum(
+          mine.filter((c) => c.occurredOn.startsWith(month) && c.note !== STARTING_NOTE),
+        ),
+      };
+    });
+  }
+
   private async one(userId: string, goalId: string): Promise<GoalResponse> {
     const goal = await this.goals.find(userId, goalId);
     if (!goal) throw notFound();
@@ -102,7 +124,7 @@ export class GoalsService {
         monthlyMinor: input.monthlyMinor ?? null,
       },
       input.startingMinor
-        ? { amountMinor: input.startingMinor, occurredOn: this.today(), note: 'Starting amount' }
+        ? { amountMinor: input.startingMinor, occurredOn: this.today(), note: STARTING_NOTE }
         : null,
     );
     return this.one(userId, stored.id);

@@ -18,14 +18,36 @@ export interface HealthInput {
   goalStatuses: readonly string[];
 }
 
+/**
+ * The numbers behind a factor's wording, so the app can write the sentence in the person's own
+ * language and currency. Amounts are in hundredths. Which fields are set depends on the factor.
+ */
+export interface HealthFactorParams {
+  /** savings_rate: share of income kept; spending_ratio: share spent. Whole percent. */
+  percent?: number;
+  incomeMinor?: Money;
+  spentMinor?: Money;
+  /** savings_rate, consistency: how many months were looked at. */
+  months?: number;
+  /** consistency: months with money left; goal_progress: goals that are fine. */
+  good?: number;
+  /** goal_progress: all goals. */
+  total?: number;
+  /** emergency_fund: months of spending covered (one decimal), savings and spending a month. */
+  covered?: number;
+  savedMinor?: Money;
+  monthlyMinor?: Money;
+}
+
 export interface HealthFactor {
   key: HealthFactorKey;
   /** 0 to 100. */
   score: number;
   /** Share of the total score, in percent, after leaving out factors with no data. */
   weight: number;
-  /** The calculation behind the score, in words and numbers (denars are shown as plain integers). */
+  /** The calculation behind the score, in English words (for connected assistants). */
   detail: string;
+  params: HealthFactorParams;
   /** What would raise it. */
   tip: string;
 }
@@ -125,7 +147,13 @@ function scoreOf(input: HealthInput): Scored {
   raw.push({
     key: 'savings_rate',
     score: Math.round(clamp01(rate / TARGET_SAVINGS_RATE) * 100),
-    detail: `You kept ${pct(Math.max(rate, 0))} of your income (income ${income}, spent ${expenses} over ${months.length} month${months.length === 1 ? '' : 's'}). ${pct(TARGET_SAVINGS_RATE)} or more is full marks.`,
+    detail: `You kept ${pct(Math.max(rate, 0))} of your income (income ${formatMinor(income)}, spent ${formatMinor(expenses)} over ${months.length} month${months.length === 1 ? '' : 's'}). ${pct(TARGET_SAVINGS_RATE)} or more is full marks.`,
+    params: {
+      percent: Math.round(Math.max(rate, 0) * 100),
+      incomeMinor: income,
+      spentMinor: expenses,
+      months: months.length,
+    },
     tip: 'Move money to savings on payday, before spending, until you keep 20% of income.',
   });
 
@@ -133,6 +161,7 @@ function scoreOf(input: HealthInput): Scored {
     key: 'spending_ratio',
     score: Math.round(clamp01((1 - ratio) / (1 - COMFORTABLE_SPENDING_RATIO)) * 100),
     detail: `You spent ${pct(ratio)} of your income. Up to ${pct(COMFORTABLE_SPENDING_RATIO)} is full marks; 100% or more is zero.`,
+    params: { percent: Math.round(ratio * 100) },
     tip: 'Look at your three biggest categories for a cut that does not hurt.',
   });
 
@@ -142,6 +171,7 @@ function scoreOf(input: HealthInput): Scored {
       key: 'consistency',
       score: Math.round((good / months.length) * 100),
       detail: `${good} of the last ${months.length} months ended with money left over.`,
+      params: { good, months: months.length },
       tip: 'Fix the months that overspend, usually one-off costs; plan them in the budget.',
     });
   }
@@ -153,6 +183,7 @@ function scoreOf(input: HealthInput): Scored {
       key: 'goal_progress',
       score: Math.round(mean * 100),
       detail: `${values.filter((v) => v === 1).length} of ${values.length} goals are reached, on track or ongoing; late or stalled goals count for less.`,
+      params: { good: values.filter((v) => v === 1).length, total: values.length },
       tip: 'Open the goals that are behind and add the monthly amount they need.',
     });
   }
@@ -164,6 +195,11 @@ function scoreOf(input: HealthInput): Scored {
       key: 'emergency_fund',
       score: Math.round(clamp01(covered / TARGET_EMERGENCY_MONTHS) * 100),
       detail: `Your savings cover ${covered.toFixed(1)} months of spending (${formatMinor(input.savedMinor)} saved ÷ ${formatMinor(Math.round(monthlyExpenses))} a month). ${TARGET_EMERGENCY_MONTHS} months is full marks.`,
+      params: {
+        covered: Math.round(covered * 10) / 10,
+        savedMinor: input.savedMinor,
+        monthlyMinor: Math.round(monthlyExpenses),
+      },
       tip: 'Build an emergency fund goal until it covers three months of spending.',
     });
   }

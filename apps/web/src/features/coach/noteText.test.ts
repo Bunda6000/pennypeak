@@ -39,7 +39,7 @@ describe('noteWords', () => {
     const words = noteWords(under, t, money, 'December 2026');
     expect(words.headline).toBe('You are $180.65 under your spending pace.');
     expect(words.text).toContain('December 2026 is 39% gone and you have spent 27% of the $1,500');
-    expect(words.text).toContain('about $466.67 unspent');
+    expect(words.text).toContain('about $466.67 stays unspent');
     expect(words.calcExpected).toBe(
       '$1,500 × 39% = $580.65 expected so far. You spent $400, so $180.65 under.',
     );

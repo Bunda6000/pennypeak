@@ -32,11 +32,15 @@ function TuneLink({ level }: { level: IdeaLevel }) {
 }
 
 export function CoachPage() {
-  const { authedGet, authedSend, state } = useAuth();
+  const { authedGet, authedSend, state, mode } = useAuth();
   const { t, language, category } = useT();
   const words = (idea: SavingsIdeaResponse) => ideaText(idea, { t, language, category });
   const { note, hidden, hide } = useCoachNote();
-  const name = state.status === 'authenticated' ? (state.user.displayName ?? state.user.email) : '';
+  // On a device there is no account, only a made-up address nobody should see.
+  const name =
+    state.status === 'authenticated'
+      ? (state.user.displayName ?? (mode === 'device' ? t('home.deviceName') : state.user.email))
+      : '';
   const navigate = useNavigate();
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);

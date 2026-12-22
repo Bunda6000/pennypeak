@@ -11,6 +11,28 @@ describe('healthScore', () => {
     ).toBeNull();
   });
 
+  it('words amounts in units, not hundredths, and gives the numbers beside the words', () => {
+    const r = healthScore({
+      months: [month(240_000, 60_250), month(240_000, 60_250), month(240_000, 60_250)],
+      savedMinor: 144_000,
+      goalStatuses: ['on_track', 'behind'],
+    });
+    const by = Object.fromEntries(r.factors.map((f) => [f.key, f]));
+    expect(by.savings_rate!.detail).toContain('income 7,200, spent 1,807.50 over 3 months');
+    expect(by.savings_rate!.params).toEqual({
+      percent: 75,
+      incomeMinor: 720_000,
+      spentMinor: 180_750,
+      months: 3,
+    });
+    expect(by.goal_progress!.params).toEqual({ good: 1, total: 2 });
+    expect(by.emergency_fund!.params).toEqual({
+      covered: 2.4,
+      savedMinor: 144_000,
+      monthlyMinor: 60_250,
+    });
+  });
+
   it('gives full marks for a strong saver', () => {
     const r = healthScore({
       months: [month(100_000, 60_000), month(100_000, 60_000), month(100_000, 60_000)],
