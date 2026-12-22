@@ -192,7 +192,12 @@ export function PrivacyPolicyPage() {
         </li>
         <li>
           <strong>Our email providers</strong>, which send the emails you ask for (such as password
-          reset links) and receive the bill emails you forward to your PennyPeak address.
+          reset links).
+        </li>
+        <li>
+          <strong>Resend</strong>, only if you forward bills to your PennyPeak address: it receives
+          those emails for us and passes them on. It keeps a copy for up to 30 days, then deletes
+          it.
         </li>
         <li>
           <strong>Google Fonts</strong> (Google LLC) supplies the app&rsquo;s fonts. Your browser

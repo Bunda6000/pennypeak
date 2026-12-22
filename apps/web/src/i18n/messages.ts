@@ -4,6 +4,49 @@
  * `{name}`-style placeholders are filled from the values passed to `t`.
  */
 export const en = {
+  'forward.title': 'Forward your bills',
+  'forward.intro':
+    'Works with any email. Send your bills to this address and they show up here to review.',
+  'forward.copy': 'Copy address',
+  'forward.copyCode': 'Copy',
+  'forward.copied': 'Copied',
+  'forward.copyFailed': 'Could not copy. Press and hold the text instead.',
+  'forward.auto': 'Do it automatically with',
+  'forward.other': 'Other',
+  'forward.gmail1':
+    'On a computer, open Gmail settings → See all settings → Forwarding and POP/IMAP. Add your bills address.',
+  'forward.gmail2': 'Gmail sends a code. It shows up here; type it into Gmail.',
+  'forward.gmail3':
+    'Create a filter for each company that bills you, and choose “Forward it to” your bills address.',
+  'forward.outlook1': 'Open Outlook settings → Mail → Rules → Add new rule.',
+  'forward.outlook2': 'Condition: From, and the company that bills you.',
+  'forward.outlook3': 'Action: Forward to, and your bills address. Save.',
+  'forward.icloud1': 'Open icloud.com/mail → Settings → Rules, and add a rule.',
+  'forward.icloud2': 'Choose mail from the company that bills you.',
+  'forward.icloud3': 'Action: forward to your bills address. Save.',
+  'forward.yahoo1': 'Open a bill email and tap Forward.',
+  'forward.yahoo2': 'Send it to your bills address.',
+  'forward.yahooNote': 'Automatic forwarding needs Yahoo’s paid plan.',
+  'forward.other1': 'Look for “Rules”, “Filters” or “Forwarding” in your email settings.',
+  'forward.other2': 'Forward mail from the companies that bill you to your bills address.',
+  'forward.otherNote': 'No such setting? Forward each bill email by hand.',
+  'forward.private':
+    'Keep this address to yourself. We keep amounts, dates and numbers, not the email text.',
+  'forward.renew': 'Get a new address',
+  'forward.renewAsk':
+    'Get a new address? The old one stops working at once, so you need to change it in your email too.',
+  'forward.renewYes': 'New address',
+  'forward.show': 'Address and steps',
+  'forward.hide': 'Hide',
+  'forward.on': 'On. Forwarded bills show up here.',
+  'forward.codeTitle': 'Type this code into {provider} to finish',
+  'forward.linkTitle':
+    '{provider} asks you to confirm this address. Only do this if you just set up forwarding there.',
+  'forward.openLink': 'Confirm at {provider}',
+  'forward.done': 'Done',
+  'mailbox.orDirect': 'Or connect directly',
+  'mailbox.directIntro':
+    'PennyPeak checks for bills once a day. Read-only: it never sends or changes email.',
   'forecast.monthsShort': '{n} mo',
   'forecast.whatIfOpen': 'What if income or spending changes?',
   'coach.cut.label': 'Less on {name} each month:',
@@ -597,14 +640,6 @@ export const en = {
   'inbox.trustNext': 'Apply emails from this sender automatically next time',
   'inbox.trustedTitle': 'Applied automatically',
   'mailbox.title': 'Connect your mailbox',
-  'mailbox.intro':
-    'PennyPeak can read your bill emails by itself, so you do not have to paste them.',
-  'mailbox.reads': 'It reads: invoices and payment confirmations from your utilities and shops.',
-  'mailbox.never':
-    'It never sends, moves or deletes email, never opens attachments, and does not keep the email text. Only the amount, dates and invoice number are kept.',
-  'mailbox.lookback': 'First check goes back',
-  'mailbox.days30': '30 days',
-  'mailbox.days90': '3 months',
   'mailbox.connectOutlook': 'Connect Outlook',
   'mailbox.connectGmail': 'Connect Gmail',
   'mailbox.connected': 'Connected: {email}',
@@ -1329,6 +1364,51 @@ export const en = {
 export type MessageKey = keyof typeof en;
 
 export const mk: Partial<Record<MessageKey, string>> = {
+  'forward.title': 'Препраќајте ги сметките',
+  'forward.intro':
+    'Работи со секоја е-пошта. Испраќајте ги сметките на оваа адреса и ќе се појават тука за преглед.',
+  'forward.copy': 'Копирај адреса',
+  'forward.copyCode': 'Копирај',
+  'forward.copied': 'Копирано',
+  'forward.copyFailed': 'Не се копираше. Задржете го текстот за да го копирате.',
+  'forward.auto': 'Автоматски со',
+  'forward.other': 'Друго',
+  'forward.gmail1':
+    'На компјутер, отворете ги поставките на Gmail → Сите поставки → Препраќање и POP/IMAP. Додајте ја вашата адреса за сметки.',
+  'forward.gmail2': 'Gmail испраќа код. Ќе се појави тука; внесете го во Gmail.',
+  'forward.gmail3':
+    'Направете филтер за секоја компанија што ви испраќа сметки и изберете препраќање на вашата адреса за сметки.',
+  'forward.outlook1': 'Отворете ги поставките на Outlook → Пошта → Правила → Додај ново правило.',
+  'forward.outlook2': 'Услов: Од, и компанијата што ви испраќа сметки.',
+  'forward.outlook3': 'Дејство: Препрати на, и вашата адреса за сметки. Зачувајте.',
+  'forward.icloud1': 'Отворете icloud.com/mail → Поставки → Правила и додајте правило.',
+  'forward.icloud2': 'Изберете пошта од компанијата што ви испраќа сметки.',
+  'forward.icloud3': 'Дејство: препрати на вашата адреса за сметки. Зачувајте.',
+  'forward.yahoo1': 'Отворете е-пошта со сметка и допрете Препрати.',
+  'forward.yahoo2': 'Испратете ја на вашата адреса за сметки.',
+  'forward.yahooNote': 'За автоматско препраќање е потребен платениот план на Yahoo.',
+  'forward.other1':
+    'Побарајте „Правила“, „Филтри“ или „Препраќање“ во поставките на вашата е-пошта.',
+  'forward.other2':
+    'Препраќајте ја поштата од компаниите што ви испраќаат сметки на вашата адреса за сметки.',
+  'forward.otherNote': 'Нема таква поставка? Препраќајте ја секоја сметка рачно.',
+  'forward.private':
+    'Не споделувајте ја оваа адреса. Чуваме износи, датуми и броеви, не текстот на е-поштата.',
+  'forward.renew': 'Земи нова адреса',
+  'forward.renewAsk':
+    'Нова адреса? Старата веднаш престанува да работи, па треба да ја смените и во вашата е-пошта.',
+  'forward.renewYes': 'Нова адреса',
+  'forward.show': 'Адреса и чекори',
+  'forward.hide': 'Сокриј',
+  'forward.on': 'Вклучено. Препратените сметки се појавуваат тука.',
+  'forward.codeTitle': 'Внесете го овој код во {provider} за да завршите',
+  'forward.linkTitle':
+    '{provider} бара да ја потврдите оваа адреса. Направете го тоа само ако штотуку сте поставиле препраќање таму.',
+  'forward.openLink': 'Потврди на {provider}',
+  'forward.done': 'Готово',
+  'mailbox.orDirect': 'Или поврзете директно',
+  'mailbox.directIntro':
+    'PennyPeak проверува за сметки еднаш дневно. Само чита: никогаш не испраќа и не менува е-пошта.',
   'forecast.monthsShort': '{n} мес.',
   'forecast.whatIfOpen': 'Што ако се сменат приходите или трошоците?',
   'coach.cut.label': 'Помалку за {name} секој месец:',
@@ -1931,13 +2011,6 @@ export const mk: Partial<Record<MessageKey, string>> = {
   'inbox.trustNext': 'Следниот пат применувај ги автоматски е-поштите од овој испраќач',
   'inbox.trustedTitle': 'Автоматски применети',
   'mailbox.title': 'Поврзи го твоето сандаче',
-  'mailbox.intro': 'PennyPeak може сам да ги чита е-поштите за сметки, па не мора да ги залепуваш.',
-  'mailbox.reads': 'Чита: фактури и потврди за плаќање од комуналии и продавници.',
-  'mailbox.never':
-    'Никогаш не испраќа, преместува или брише пошта, не отвора прилози и не го чува текстот. Се чуваат само износот, датумите и бројот на сметката.',
-  'mailbox.lookback': 'Првата проверка оди наназад',
-  'mailbox.days30': '30 дена',
-  'mailbox.days90': '3 месеци',
   'mailbox.connectOutlook': 'Поврзи Outlook',
   'mailbox.connectGmail': 'Поврзи Gmail',
   'mailbox.connected': 'Поврзано: {email}',

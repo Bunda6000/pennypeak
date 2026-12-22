@@ -1,6 +1,52 @@
 import type { MessageKey } from './messages';
 
 export const fr: Partial<Record<MessageKey, string>> = {
+  'forward.title': 'Transférez vos factures',
+  'forward.intro':
+    'Fonctionne avec toute messagerie. Envoyez vos factures à cette adresse, elles s’affichent ici pour vérification.',
+  'forward.copy': 'Copier l’adresse',
+  'forward.copyCode': 'Copier',
+  'forward.copied': 'Copié',
+  'forward.copyFailed': 'Copie impossible. Appuyez longuement sur le texte.',
+  'forward.auto': 'Automatiquement avec',
+  'forward.other': 'Autre',
+  'forward.gmail1':
+    'Sur un ordinateur, ouvrez les paramètres Gmail → Voir tous les paramètres → Transfert et POP/IMAP. Ajoutez votre adresse de factures.',
+  'forward.gmail2': 'Gmail envoie un code. Il s’affiche ici ; saisissez-le dans Gmail.',
+  'forward.gmail3':
+    'Créez un filtre pour chaque entreprise qui vous facture et choisissez « Transférer à » votre adresse de factures.',
+  'forward.outlook1':
+    'Ouvrez les paramètres Outlook → Courrier → Règles → Ajouter une nouvelle règle.',
+  'forward.outlook2': 'Condition : De, et l’entreprise qui vous facture.',
+  'forward.outlook3': 'Action : Transférer à, et votre adresse de factures. Enregistrez.',
+  'forward.icloud1': 'Ouvrez icloud.com/mail → Réglages → Règles et ajoutez une règle.',
+  'forward.icloud2': 'Choisissez les e-mails de l’entreprise qui vous facture.',
+  'forward.icloud3': 'Action : transférer à votre adresse de factures. Enregistrez.',
+  'forward.yahoo1': 'Ouvrez un e-mail de facture et touchez Transférer.',
+  'forward.yahoo2': 'Envoyez-le à votre adresse de factures.',
+  'forward.yahooNote': 'Le transfert automatique demande l’offre payante de Yahoo.',
+  'forward.other1':
+    'Cherchez « Règles », « Filtres » ou « Transfert » dans les paramètres de votre messagerie.',
+  'forward.other2':
+    'Transférez les e-mails des entreprises qui vous facturent à votre adresse de factures.',
+  'forward.otherNote': 'Pas de tel réglage ? Transférez chaque facture à la main.',
+  'forward.private':
+    'Gardez cette adresse pour vous. Nous conservons les montants, dates et numéros, pas le texte de l’e-mail.',
+  'forward.renew': 'Obtenir une nouvelle adresse',
+  'forward.renewAsk':
+    'Obtenir une nouvelle adresse ? L’ancienne cesse aussitôt de fonctionner : changez-la aussi dans votre messagerie.',
+  'forward.renewYes': 'Nouvelle adresse',
+  'forward.show': 'Adresse et étapes',
+  'forward.hide': 'Masquer',
+  'forward.on': 'Activé. Les factures transférées s’affichent ici.',
+  'forward.codeTitle': 'Saisissez ce code dans {provider} pour terminer',
+  'forward.linkTitle':
+    '{provider} vous demande de confirmer cette adresse. Faites-le seulement si vous venez d’y configurer un transfert.',
+  'forward.openLink': 'Confirmer sur {provider}',
+  'forward.done': 'Terminé',
+  'mailbox.orDirect': 'Ou connectez directement',
+  'mailbox.directIntro':
+    'PennyPeak cherche vos factures une fois par jour. En lecture seule : il n’envoie ni ne modifie jamais d’e-mail.',
   'forecast.monthsShort': '{n} mois',
   'forecast.whatIfOpen': 'Et si les revenus ou les dépenses changent ?',
   'coach.cut.label': 'Moins pour {name} chaque mois :',
@@ -618,15 +664,6 @@ export const fr: Partial<Record<MessageKey, string>> = {
   'inbox.trustNext': 'Appliquer automatiquement les e-mails de cet expéditeur la prochaine fois',
   'inbox.trustedTitle': 'Appliqué automatiquement',
   'mailbox.title': 'Connecter votre boîte mail',
-  'mailbox.intro':
-    'PennyPeak peut lire seul vos e-mails de factures, sans que vous ayez à les coller.',
-  'mailbox.reads':
-    'Il lit : les factures et confirmations de paiement de vos fournisseurs et boutiques.',
-  'mailbox.never':
-    'Il n’envoie, ne déplace et ne supprime jamais d’e-mail, n’ouvre aucune pièce jointe et ne garde pas le texte. Seuls le montant, les dates et le numéro de facture sont conservés.',
-  'mailbox.lookback': 'La première vérification remonte à',
-  'mailbox.days30': '30 jours',
-  'mailbox.days90': '3 mois',
   'mailbox.connectOutlook': 'Connecter Outlook',
   'mailbox.connectGmail': 'Connecter Gmail',
   'mailbox.connected': 'Connecté : {email}',

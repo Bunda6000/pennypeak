@@ -1,6 +1,51 @@
 import type { MessageKey } from './messages';
 
 export const de: Partial<Record<MessageKey, string>> = {
+  'forward.title': 'Rechnungen weiterleiten',
+  'forward.intro':
+    'Funktioniert mit jeder E-Mail. Sende deine Rechnungen an diese Adresse, dann erscheinen sie hier zur Prüfung.',
+  'forward.copy': 'Adresse kopieren',
+  'forward.copyCode': 'Kopieren',
+  'forward.copied': 'Kopiert',
+  'forward.copyFailed': 'Kopieren ging nicht. Halte stattdessen den Text gedrückt.',
+  'forward.auto': 'Automatisch mit',
+  'forward.other': 'Andere',
+  'forward.gmail1':
+    'Öffne am Computer die Gmail-Einstellungen → Alle Einstellungen → Weiterleitung und POP/IMAP. Füge deine Rechnungsadresse hinzu.',
+  'forward.gmail2': 'Gmail sendet einen Code. Er erscheint hier; gib ihn in Gmail ein.',
+  'forward.gmail3':
+    'Erstelle für jede Firma, die dir Rechnungen schickt, einen Filter und wähle „Weiterleiten an“ deine Rechnungsadresse.',
+  'forward.outlook1': 'Öffne die Outlook-Einstellungen → E-Mail → Regeln → Neue Regel hinzufügen.',
+  'forward.outlook2': 'Bedingung: Von, und die Firma, die dir Rechnungen schickt.',
+  'forward.outlook3': 'Aktion: Weiterleiten an, und deine Rechnungsadresse. Speichern.',
+  'forward.icloud1': 'Öffne icloud.com/mail → Einstellungen → Regeln und füge eine Regel hinzu.',
+  'forward.icloud2': 'Wähle E-Mails von der Firma, die dir Rechnungen schickt.',
+  'forward.icloud3': 'Aktion: an deine Rechnungsadresse weiterleiten. Speichern.',
+  'forward.yahoo1': 'Öffne eine Rechnungs-E-Mail und tippe auf Weiterleiten.',
+  'forward.yahoo2': 'Sende sie an deine Rechnungsadresse.',
+  'forward.yahooNote': 'Automatisches Weiterleiten braucht den kostenpflichtigen Tarif von Yahoo.',
+  'forward.other1':
+    'Suche in deinen E-Mail-Einstellungen nach „Regeln“, „Filter“ oder „Weiterleitung“.',
+  'forward.other2':
+    'Leite E-Mails von den Firmen, die dir Rechnungen schicken, an deine Rechnungsadresse weiter.',
+  'forward.otherNote': 'Keine solche Einstellung? Leite jede Rechnung von Hand weiter.',
+  'forward.private':
+    'Behalte diese Adresse für dich. Wir speichern Beträge, Daten und Nummern, nicht den E-Mail-Text.',
+  'forward.renew': 'Neue Adresse holen',
+  'forward.renewAsk':
+    'Neue Adresse holen? Die alte funktioniert sofort nicht mehr, du musst sie also auch in deiner E-Mail ändern.',
+  'forward.renewYes': 'Neue Adresse',
+  'forward.show': 'Adresse und Schritte',
+  'forward.hide': 'Ausblenden',
+  'forward.on': 'An. Weitergeleitete Rechnungen erscheinen hier.',
+  'forward.codeTitle': 'Gib diesen Code in {provider} ein, um fertig zu werden',
+  'forward.linkTitle':
+    '{provider} bittet dich, diese Adresse zu bestätigen. Tu das nur, wenn du dort gerade eine Weiterleitung eingerichtet hast.',
+  'forward.openLink': 'Bei {provider} bestätigen',
+  'forward.done': 'Fertig',
+  'mailbox.orDirect': 'Oder direkt verbinden',
+  'mailbox.directIntro':
+    'PennyPeak sucht einmal am Tag nach Rechnungen. Nur lesend: Es sendet oder ändert nie E-Mails.',
   'forecast.monthsShort': '{n} Mon.',
   'forecast.whatIfOpen': 'Was, wenn sich Einkommen oder Ausgaben ändern?',
   'coach.cut.label': 'Weniger für {name} im Monat:',
@@ -617,14 +662,6 @@ export const de: Partial<Record<MessageKey, string>> = {
   'inbox.trustNext': 'E-Mails dieses Absenders nächstes Mal automatisch anwenden',
   'inbox.trustedTitle': 'Automatisch angewendet',
   'mailbox.title': 'Postfach verbinden',
-  'mailbox.intro':
-    'PennyPeak kann deine Rechnungs-E-Mails selbst lesen, du musst sie nicht einfügen.',
-  'mailbox.reads': 'Es liest: Rechnungen und Zahlungsbestätigungen von Versorgern und Shops.',
-  'mailbox.never':
-    'Es sendet, verschiebt oder löscht nie E-Mails, öffnet keine Anhänge und speichert den Text nicht. Nur Betrag, Daten und Rechnungsnummer bleiben.',
-  'mailbox.lookback': 'Die erste Prüfung reicht zurück',
-  'mailbox.days30': '30 Tage',
-  'mailbox.days90': '3 Monate',
   'mailbox.connectOutlook': 'Outlook verbinden',
   'mailbox.connectGmail': 'Gmail verbinden',
   'mailbox.connected': 'Verbunden: {email}',

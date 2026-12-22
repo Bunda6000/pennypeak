@@ -60,17 +60,16 @@ describe('Mailbox connection', () => {
     const api = start(
       { available: ['outlook'], connection: null },
       {
-        'POST /mailbox/outlook/start?days=90': {
+        'POST /mailbox/outlook/start?days=30': {
           status: 200,
           body: { url: 'https://login.example/authorize' },
         },
       },
     );
     expect(await screen.findByText('Connect your mailbox')).toBeTruthy();
-    await userEvent.click(screen.getByLabelText('3 months'));
     await userEvent.click(screen.getByRole('button', { name: 'Connect Outlook' }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://login.example/authorize'));
-    expect(api.calls('POST /mailbox/outlook/start?days=90')).toHaveLength(1);
+    expect(api.calls('POST /mailbox/outlook/start?days=30')).toHaveLength(1);
   });
 
   it('offers Gmail next to Outlook', async () => {

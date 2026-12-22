@@ -19,6 +19,25 @@ export class InMemoryInbox implements InboxRepository {
     return Promise.resolve(token);
   }
 
+  readonly used = new Set<string>();
+
+  renewToken(userId: string): Promise<string> {
+    this.counter += 1;
+    const token = `new${String(this.counter).padStart(8, '0')}`;
+    this.tokens.set(userId, token);
+    this.used.delete(userId);
+    return Promise.resolve(token);
+  }
+
+  addressUsed(userId: string): Promise<boolean> {
+    return Promise.resolve(this.used.has(userId));
+  }
+
+  markAddressUsed(userId: string): Promise<void> {
+    this.used.add(userId);
+    return Promise.resolve();
+  }
+
   findUserIdByToken(token: string): Promise<string | null> {
     for (const [userId, t] of this.tokens) if (t === token) return Promise.resolve(userId);
     return Promise.resolve(null);

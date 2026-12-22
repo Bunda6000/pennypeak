@@ -1,7 +1,7 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   ErrorCode,
-  GMAIL_FORWARDING_SENDER,
+  type ForwardingConfirmationResponse,
   type InboxItemResponse,
   type InboxOutcome,
   type InboxResponse,
@@ -21,7 +21,12 @@ import { ObligationsService } from '../obligations/obligations.service.js';
 import { TransactionsService } from '../transactions/transactions.service.js';
 import { ApiException } from '../common/api.exception.js';
 import { Clock } from '../common/clock.js';
-import { readEmail, type EmailSender } from '@pennypeak/shared';
+import { readEmail, unwrapForwarded, type EmailSender } from '@pennypeak/shared';
+import {
+  type ForwardingConfirmation,
+  readForwardingConfirmation,
+} from './forwarding-confirmation.js';
+import { receivingReady } from './resend.js';
 import { htmlToText } from './html-text.js';
 import {
   INBOX_REPOSITORY,
@@ -55,16 +60,12 @@ export function addressFor(token: string, domain: string | undefined): string | 
   return clean ? `bills-${token}@${clean}` : null;
 }
 
-/**
- * Gmail will not forward to a new address until its owner confirms a code, which Gmail sends to
- * that address. Returns the code when this email is that message, else null.
- */
-export function gmailForwardingCode(from: string, subject: string, text: string): number | null {
-  if (!/@(mail\.)?google\.com>?\s*$/i.test(from.trim()) || !/forwarding/i.test(subject))
-    return null;
-  const code = /#(\d{6,12})/.exec(subject) ?? /(?:code|код)\D{0,20}(\d{6,12})/i.exec(text);
-  return code ? Number(code[1]) : null;
-}
+/** The sender value of a stored email that asks to confirm forwarding; `reference` is its code or link. */
+const CONFIRMATION_SENDER = 'forwarding';
+/** Stored by an earlier version for Gmail's code. */
+const OLD_CONFIRMATION_SENDER = 'gmail_forwarding';
+const isConfirmation = (r: InboxEmailRecord) =>
+  r.sender === CONFIRMATION_SENDER || r.sender === OLD_CONFIRMATION_SENDER;
 
 const notFound = () => new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NotFound, 'No such email.');
 const conflict = (message: string) =>
@@ -116,8 +117,9 @@ export class InboundEmailService {
     private readonly clock: Clock,
   ) {}
 
-  /** The forwarding address of a user; null until the email domain is configured. */
+  /** The forwarding address of a user; null until the server is set up to receive email. */
   async address(userId: string): Promise<string | null> {
+    if (!process.env.INBOX_EMAIL_DOMAIN || !receivingReady(process.env)) return null;
     return addressFor(await this.inbox.tokenFor(userId), process.env.INBOX_EMAIL_DOMAIN);
   }
 
@@ -138,7 +140,25 @@ export class InboundEmailService {
       this.log.warn('Email for an unknown address dropped');
       return { accepted: false };
     }
-    return { accepted: await this.store(userId, input) };
+    const from = senderAddress(input.from);
+    const text = readableText(input);
+    // An email the person forwarded by hand says "forwarded" too; it is never the provider asking.
+    const byHand = unwrapForwarded({ from, subject: input.subject, text }).from !== from;
+    const confirmation = byHand
+      ? null
+      : readForwardingConfirmation({ from, subject: input.subject, text, html: input.html });
+    // A bill can mention forwarding too, so an email with an amount to pay is never a confirmation.
+    if (confirmation && readEmail({ ...input, text }).amountMinor === null) {
+      await this.keepConfirmation(userId, from, confirmation);
+      return { accepted: true };
+    }
+    const accepted = await this.store(userId, input);
+    if (accepted) {
+      // A bill came through, so forwarding works and there is nothing left to confirm.
+      await this.inbox.markAddressUsed(userId);
+      await this.dropConfirmations(userId);
+    }
+    return { accepted };
   }
 
   /** An email pasted in by hand, for the signed-in user. */
@@ -154,15 +174,18 @@ export class InboundEmailService {
     userId: string,
     input: { from: string; subject: string; text?: string; html?: string },
   ): Promise<boolean> {
-    const text = input.text?.trim() ? input.text : input.html ? htmlToText(input.html) : '';
-    const code = gmailForwardingCode(input.from, input.subject, text);
-    if (code !== null) return this.keepForwardingCode(userId, input.from, code);
-    const read = readEmail({ from: input.from, subject: input.subject, text });
+    // Forwarded by hand: the bill is the email inside, and the company that sent it is the sender.
+    const original = unwrapForwarded({
+      from: input.from,
+      subject: input.subject,
+      text: readableText(input),
+    });
+    const read = readEmail(original);
     // Mail that is not about a bill is not worth the person's attention.
     if (read.kind === 'unknown' && read.amountMinor === null) return false;
     const email: NewInboxEmail = {
-      fromAddress: senderAddress(input.from),
-      subject: input.subject.slice(0, 300),
+      fromAddress: senderAddress(original.from),
+      subject: original.subject.slice(0, 300),
       kind: read.kind,
       sender: read.sender,
       amountMinor: read.amountMinor,
@@ -186,24 +209,39 @@ export class InboundEmailService {
     return true;
   }
 
-  /** Keeps Gmail's confirmation code so the person can see it and finish setting up forwarding. */
-  private async keepForwardingCode(userId: string, from: string, code: number): Promise<boolean> {
-    const email: NewInboxEmail = {
-      fromAddress: senderAddress(from),
-      subject: 'Gmail forwarding confirmation',
+  /** Keeps what a provider sent to confirm forwarding. Only the newest one counts. */
+  private async keepConfirmation(
+    userId: string,
+    from: string,
+    { provider, code, link }: ForwardingConfirmation,
+  ): Promise<void> {
+    await this.dropConfirmations(userId);
+    await this.inbox.create(userId, {
+      fromAddress: from,
+      subject: provider,
       kind: 'unknown',
-      sender: GMAIL_FORWARDING_SENDER,
+      sender: CONFIRMATION_SENDER,
       amountMinor: null,
       dueDate: null,
       paidOn: null,
-      reference: String(code),
+      reference: code ?? link,
       customerRef: null,
       hasInterest: false,
       paidItems: [],
-    };
-    if (await this.inbox.existsSame(userId, email)) return false;
-    await this.inbox.create(userId, email);
-    return true;
+    });
+  }
+
+  private async dropConfirmations(userId: string): Promise<void> {
+    for (const record of await this.inbox.listPending(userId)) {
+      if (isConfirmation(record)) await this.inbox.finish(userId, record.id, 'ignored', null);
+    }
+  }
+
+  /** A new address, for when the old one got into the wrong hands. The old one stops working at once. */
+  async renewAddress(userId: string): Promise<InboxResponse> {
+    await this.inbox.renewToken(userId);
+    await this.dropConfirmations(userId);
+    return this.list(userId);
   }
 
   /**
@@ -226,14 +264,16 @@ export class InboundEmailService {
   }
 
   async list(userId: string): Promise<InboxResponse> {
-    const [records, unpaid, trusted, address] = await Promise.all([
+    const [records, unpaid, trusted, address, forwardingInUse] = await Promise.all([
       this.inbox.listPending(userId),
       this.billRecords.listUnpaid(userId),
       this.inbox.listTrusted(userId),
       this.address(userId),
+      this.inbox.addressUsed(userId),
     ]);
     const items: InboxItemResponse[] = [];
     for (const record of records) {
+      if (isConfirmation(record)) continue;
       const plan = await this.plan(userId, record, unpaid);
       const canTrust =
         plan.outcome !== 'review' &&
@@ -242,7 +282,14 @@ export class InboundEmailService {
           APPLIED_BEFORE_OFFER;
       items.push(toItem(record, plan, canTrust));
     }
-    return { items, address, trustedSenders: trusted };
+    const waiting = records.find(isConfirmation);
+    return {
+      items,
+      address,
+      forwardingInUse,
+      confirmation: address && waiting ? toConfirmation(waiting) : null,
+      trustedSenders: trusted,
+    };
   }
 
   /** The unpaid bills of the obligation this sender was applied to before, soonest first. */
@@ -450,6 +497,22 @@ export class InboundEmailService {
     await this.inbox.finish(userId, id, 'ignored', null);
     return this.list(userId);
   }
+}
+
+/** The text to read: the plain part, else the HTML part turned into text. */
+function readableText(input: { text?: string; html?: string }): string {
+  if (input.text?.trim()) return input.text;
+  return input.html ? htmlToText(input.html) : '';
+}
+
+function toConfirmation(record: InboxEmailRecord): ForwardingConfirmationResponse {
+  const isLink = record.reference?.startsWith('https://') ?? false;
+  return {
+    id: record.id,
+    provider: record.sender === OLD_CONFIRMATION_SENDER ? 'Gmail' : record.subject,
+    code: isLink ? null : record.reference,
+    link: isLink ? record.reference : null,
+  };
 }
 
 function toItem(record: InboxEmailRecord, plan: Plan, canTrust: boolean): InboxItemResponse {

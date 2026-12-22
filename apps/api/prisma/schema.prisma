@@ -60,6 +60,8 @@ model User {
   mailboxConnection   MailboxConnection?
   /// Secret part of the address bills are forwarded to ("bills-<token>@..."). Made when first needed.
   inboxToken          String?   @unique @map("inbox_token")
+  /// When the first bill arrived at that address; empty again when the person gets a new address.
+  inboxUsedAt         DateTime? @map("inbox_used_at")
   ideaDismissals      IdeaDismissal[]
   connectorGrants     ConnectorGrant[]
   connectorCodes      ConnectorCode[]

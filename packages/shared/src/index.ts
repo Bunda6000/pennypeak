@@ -25,3 +25,4 @@ export * from './inbox.js';
 export * from './mailbox.js';
 export * from './bill-reader.js';
 export * from './backup.js';
+export * from './forwarded-email.js';

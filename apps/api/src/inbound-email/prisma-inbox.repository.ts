@@ -73,6 +73,30 @@ export class PrismaInboxRepository implements InboxRepository {
     return saved.inboxToken!;
   }
 
+  async renewToken(userId: string): Promise<string> {
+    const token = randomBytes(8).toString('hex');
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { inboxToken: token, inboxUsedAt: null },
+    });
+    return token;
+  }
+
+  async addressUsed(userId: string): Promise<boolean> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { inboxUsedAt: true },
+    });
+    return Boolean(user?.inboxUsedAt);
+  }
+
+  async markAddressUsed(userId: string): Promise<void> {
+    await this.prisma.user.updateMany({
+      where: { id: userId, inboxUsedAt: null },
+      data: { inboxUsedAt: new Date() },
+    });
+  }
+
   async findUserIdByToken(token: string): Promise<string | null> {
     const user = await this.prisma.user.findUnique({
       where: { inboxToken: token },

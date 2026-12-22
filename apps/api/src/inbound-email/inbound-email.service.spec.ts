@@ -1,5 +1,5 @@
 import { HttpException } from '@nestjs/common';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BillsService } from '../bills/bills.service.js';
 import { DEFAULT_CATEGORY_GROUPS } from '../categories/categories.seed.js';
 import { ObligationsService } from '../obligations/obligations.service.js';
@@ -11,7 +11,6 @@ import { InMemoryTransactions } from '../testing/transactions-fake.js';
 import { TransactionsService } from '../transactions/transactions.service.js';
 import {
   addressFor,
-  gmailForwardingCode,
   InboundEmailService,
   senderAddress,
   tokenFromAddress,
@@ -383,21 +382,74 @@ describe('forwarding', () => {
     expect(inbox.rows).toHaveLength(0);
   });
 
-  it('keeps the code Gmail sends to confirm forwarding, so the person can read it', async () => {
-    const from = 'Gmail Team <forwarding-noreply@google.com>';
-    const subject = 'Gmail Forwarding Confirmation - Receive Mail from me@gmail.com (#123456789)';
-    expect(gmailForwardingCode(from, subject, '')).toBe(123456789);
-    expect(gmailForwardingCode('bills@telekom.mk', subject, '')).toBeNull();
-    expect(gmailForwardingCode(from, 'Security alert', '')).toBeNull();
-    const token = await inbox.tokenFor(A);
-    await service.receive({ to: `bills-${token}@x.test`, from, subject, text: 'confirm' });
-    await service.receive({ to: `bills-${token}@x.test`, from, subject, text: 'confirm' });
-    const items = (await service.list(A)).items;
-    expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({
-      sender: 'gmail_forwarding',
-      reference: '123456789',
-      outcome: 'review',
+  const GMAIL_CODE = {
+    from: 'Gmail Team <forwarding-noreply@google.com>',
+    subject: 'Gmail Forwarding Confirmation - Receive Mail from me@gmail.com (#123456789)',
+    text: 'me@gmail.com has requested to automatically forward mail to your address.',
+  };
+  const send = async (mail: { from: string; subject: string; text?: string; html?: string }) =>
+    service.receive({ to: `bills-${await inbox.tokenFor(A)}@x.test`, ...mail });
+
+  beforeEach(() => {
+    vi.stubEnv('INBOX_EMAIL_DOMAIN', 'bills.example.com');
+    vi.stubEnv('RESEND_API_KEY', 're_test');
+    vi.stubEnv('RESEND_WEBHOOK_SECRET', 'whsec_test');
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('shows the address only when the server can receive email', async () => {
+    expect((await service.list(A)).address).toMatch(/^bills-tok\d+@bills\.example\.com$/);
+    vi.stubEnv('RESEND_API_KEY', '');
+    expect((await service.list(A)).address).toBeNull();
+  });
+
+  it("shows Gmail's newest code apart from the bills, until a bill arrives", async () => {
+    await send(GMAIL_CODE);
+    await send({ ...GMAIL_CODE, subject: GMAIL_CODE.subject.replace('123456789', '987654321') });
+    const waiting = await service.list(A);
+    expect(waiting.items).toEqual([]);
+    expect(waiting.forwardingInUse).toBe(false);
+    expect(waiting.confirmation).toMatchObject({
+      provider: 'Gmail',
+      code: '987654321',
+      link: null,
+    });
+
+    await send(TELEKOM_INVOICE);
+    const after = await service.list(A);
+    expect(after.items).toHaveLength(1);
+    expect(after).toMatchObject({ confirmation: null, forwardingInUse: true });
+  });
+
+  it('lets the person put the confirmation away', async () => {
+    await send(GMAIL_CODE);
+    const { confirmation } = await service.list(A);
+    expect((await service.ignore(A, confirmation!.id)).confirmation).toBeNull();
+  });
+
+  it('gives a new address; the old one stops working', async () => {
+    const old = await inbox.tokenFor(A);
+    await send(TELEKOM_INVOICE);
+    const after = await service.renewAddress(A);
+    expect(after.address).not.toContain(old);
+    expect(after.forwardingInUse).toBe(false);
+    expect(after.items).toHaveLength(1);
+    expect(await service.receive({ to: `bills-${old}@x.test`, ...TELEKOM_PAYMENT })).toEqual({
+      accepted: false,
+    });
+  });
+
+  it('reads a bill forwarded by hand as sent by the company, not by the person', async () => {
+    await send({
+      from: 'Me <me@yahoo.com>',
+      subject: `Fw: ${TELEKOM_INVOICE.subject}`,
+      text: `see below\n\n----- Forwarded Message -----\nFrom: Telekom <${TELEKOM_INVOICE.from}>\nTo: me@yahoo.com\nSent: Monday\nSubject: ${TELEKOM_INVOICE.subject}\n\n${TELEKOM_INVOICE.text}`,
+    });
+    expect((await service.list(A)).items[0]).toMatchObject({
+      from: TELEKOM_INVOICE.from,
+      sender: 'telekom',
+      amountMinor: 452_000,
+      reference: '100000000001',
     });
   });
 });

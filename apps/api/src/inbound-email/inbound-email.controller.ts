@@ -17,7 +17,8 @@ import { Public } from '../auth/public.decorator.js';
 import { ApiException } from '../common/api.exception.js';
 import { UuidParamPipe } from '../common/uuid-param.pipe.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
-import { InboundEmailService } from './inbound-email.service.js';
+import { InboundEmailService, tokenFromAddress } from './inbound-email.service.js';
+import { fetchReceivedEmail, isSignedByResend, readReceivedEvent } from './resend.js';
 
 /** True when the header is exactly the secret, compared in constant time. A short or missing secret closes the door. */
 export function isInboundAuthorized(
@@ -50,6 +51,36 @@ export class InboundEmailController {
     }
     return this.emails.receive(body);
   }
+
+  /**
+   * Resend's webhook for received email. The body arrives unparsed (see app.setup.ts), because the
+   * signature is over the exact bytes. An error answer makes Resend try again later.
+   */
+  @Post('resend')
+  @HttpCode(HttpStatus.OK)
+  async receiveFromResend(
+    @Headers('svix-id') id: string | undefined,
+    @Headers('svix-timestamp') timestamp: string | undefined,
+    @Headers('svix-signature') signature: string | undefined,
+    @Body() body: unknown,
+  ): Promise<{ received: true }> {
+    const { RESEND_WEBHOOK_SECRET: secret, RESEND_API_KEY: apiKey } = process.env;
+    const now = Math.floor(Date.now() / 1000);
+    if (
+      !apiKey ||
+      !Buffer.isBuffer(body) ||
+      !isSignedByResend(body, { id, timestamp, signature }, secret, now)
+    ) {
+      throw new ApiException(HttpStatus.UNAUTHORIZED, ErrorCode.Unauthorized, 'Not authorized.');
+    }
+    const event = readReceivedEvent(body);
+    const to = event?.recipients.find((address) => tokenFromAddress(address) !== null);
+    // Other events, and mail to an address that is not a bills address, are answered and dropped.
+    if (event && to) {
+      await this.emails.receive({ to, ...(await fetchReceivedEmail(event.emailId, apiKey)) });
+    }
+    return { received: true };
+  }
 }
 
 @Controller('inbox')
@@ -59,6 +90,13 @@ export class InboxController {
   @Get()
   list(@CurrentUser() user: AuthenticatedUser): Promise<InboxResponse> {
     return this.emails.list(user.id);
+  }
+
+  /** A new forwarding address; the old one stops working. */
+  @Post('address/new')
+  @HttpCode(HttpStatus.OK)
+  renewAddress(@CurrentUser() user: AuthenticatedUser): Promise<InboxResponse> {
+    return this.emails.renewAddress(user.id);
   }
 
   /** Paste an email by hand: for your own account. */

@@ -11,6 +11,7 @@ import { useT } from '../../i18n/translate';
 import { formatMoney } from '../../money';
 import { useAuth } from '../auth/AuthContext';
 import { formatDueDate } from '../obligations/obligationText';
+import { ForwardingPanel } from './ForwardingPanel';
 import { MailboxPanel } from './MailboxPanel';
 
 type Load =
@@ -194,6 +195,18 @@ export function InboxPage() {
     };
   }, [fetchAll]);
 
+  // The person goes to their mail and comes back: the code or the first bill is there without a reload.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      fetchAll()
+        .then(setLoad)
+        .catch(() => undefined);
+    };
+    document.addEventListener('visibilitychange', refresh);
+    return () => document.removeEventListener('visibilitychange', refresh);
+  }, [fetchAll]);
+
   async function act(run: () => Promise<unknown>) {
     setBusy(true);
     setMessage(null);
@@ -221,6 +234,20 @@ export function InboxPage() {
     });
   }
 
+  const inbox = load.status === 'ready' ? load.inbox : null;
+  const forwarding = inbox?.address ? (
+    <ForwardingPanel
+      address={inbox.address}
+      confirmation={inbox.confirmation}
+      inUse={inbox.forwardingInUse}
+      busy={busy}
+      onRenew={() => void act(() => authedSend('POST', '/inbox/address/new', {}))}
+      onConfirmed={(id) => void act(() => authedSend('POST', `/inbox/${id}/ignore`, {}))}
+    />
+  ) : null;
+  // Setting up comes first; once there are bills to review, they do.
+  const setUpFirst = load.status === 'ready' && load.inbox.items.length === 0;
+
   return (
     <section className="mx-auto max-w-md p-4 md:p-6">
       <Link to="/bills" className="text-sm text-emerald-700 underline">
@@ -236,14 +263,17 @@ export function InboxPage() {
       )}
       {load.status === 'ready' && (
         <>
-          <p className="mt-1 text-sm text-gray-600">{t('inbox.pasteHint')}</p>
+          {!forwarding && <p className="mt-1 text-sm text-gray-600">{t('inbox.pasteHint')}</p>}
           {message && (
             <p role="status" className="mt-3 text-sm text-gray-800">
               {message}
             </p>
           )}
           {load.inbox.items.length === 0 ? (
-            <p className="mt-4 text-gray-700">{t('inbox.empty')}</p>
+            // While forwarding is being set up, the card itself says what this screen is for.
+            (!forwarding || load.inbox.forwardingInUse) && (
+              <p className="mt-4 text-gray-700">{t('inbox.empty')}</p>
+            )
           ) : (
             <ul className="mt-4 space-y-3">
               {load.inbox.items.map((item) => (
@@ -266,6 +296,8 @@ export function InboxPage() {
             </ul>
           )}
 
+          {setUpFirst && forwarding}
+
           {load.inbox.trustedSenders.length > 0 && (
             <div className="mt-6">
               <h2 className="font-display text-base font-semibold">{t('inbox.trustedTitle')}</h2>
@@ -287,7 +319,11 @@ export function InboxPage() {
             </div>
           )}
 
-          <MailboxPanel onChanged={() => void act(async () => undefined)} />
+          {!setUpFirst && forwarding}
+          <MailboxPanel
+            second={forwarding !== null}
+            onChanged={() => void act(async () => undefined)}
+          />
 
           <div className="mt-6">
             {!pasting ? (

@@ -18,13 +18,19 @@ const quiet = `${button} border border-gray-300 bg-white text-gray-800 hover:bg-
  * provider's own page; PennyPeak keeps what it reads (amounts, dates, invoice number), not the email.
  * Shown only when the server has a provider set up.
  */
-export function MailboxPanel({ onChanged }: { onChanged: () => void }) {
+export function MailboxPanel({
+  second = false,
+  onChanged,
+}: {
+  /** True when forwarding is offered above, so this is the other way. */
+  second?: boolean;
+  onChanged: () => void;
+}) {
   const { authedGet, authedSend } = useAuth();
   const { t } = useT();
   const [params, setParams] = useSearchParams();
   const [state, setState] = useState<MailboxResponse | null>(null);
   const [busy, setBusy] = useState(false);
-  const [days, setDays] = useState<30 | 90>(30);
   const [asking, setAsking] = useState(false);
   const [purge, setPurge] = useState(false);
   const returned = params.get('mailbox');
@@ -77,7 +83,7 @@ export function MailboxPanel({ onChanged }: { onChanged: () => void }) {
     run(async () => {
       const { url } = await authedSend<MailboxStartResponse>(
         'POST',
-        `/mailbox/${provider}/start?days=${days}`,
+        `/mailbox/${provider}/start?days=30`,
         {},
       );
       window.location.assign(url);
@@ -115,34 +121,23 @@ export function MailboxPanel({ onChanged }: { onChanged: () => void }) {
     if (state.available.length === 0) return noteLine;
     return (
       <div className="mt-4 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-        <h2 className="font-display text-base font-semibold">{t('mailbox.title')}</h2>
-        <p className="mt-1 text-sm text-gray-700">{t('mailbox.intro')}</p>
-        <p className="mt-2 text-sm text-gray-700">{t('mailbox.reads')}</p>
-        <p className="mt-1 text-sm text-gray-700">{t('mailbox.never')}</p>
-        <fieldset className="mt-3">
-          <legend className="text-sm text-gray-700">{t('mailbox.lookback')}</legend>
-          {([30, 90] as const).map((value) => (
-            <label key={value} className="mr-4 inline-flex min-h-11 items-center gap-2 text-sm">
-              <input
-                type="radio"
-                name="mailbox-days"
-                checked={days === value}
-                onChange={() => setDays(value)}
-              />
-              {t(value === 30 ? 'mailbox.days30' : 'mailbox.days90')}
-            </label>
-          ))}
-        </fieldset>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
+        <h2 className="font-display text-base font-semibold">
+          {t(second ? 'mailbox.orDirect' : 'mailbox.title')}
+        </h2>
+        <p className="mt-1 text-sm text-gray-700">{t('mailbox.directIntro')}</p>
+        <div className="mt-3 grid grid-cols-2 gap-2">
           {state.available.map((provider) => (
             <button
               key={provider}
               type="button"
-              className={primary}
+              className={quiet}
+              aria-label={t(
+                provider === 'gmail' ? 'mailbox.connectGmail' : 'mailbox.connectOutlook',
+              )}
               disabled={busy}
               onClick={() => connect(provider)}
             >
-              {t(provider === 'gmail' ? 'mailbox.connectGmail' : 'mailbox.connectOutlook')}
+              {provider === 'gmail' ? 'Gmail' : 'Outlook'}
             </button>
           ))}
         </div>

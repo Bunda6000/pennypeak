@@ -52,10 +52,23 @@ export interface InboxItemResponse {
   canTrust: boolean;
 }
 
+/** What the person needs to finish setting up forwarding: a code to type in, or a page to open. */
+export interface ForwardingConfirmationResponse {
+  id: string;
+  /** "Gmail", or the provider's site such as "yahoo.com". */
+  provider: string;
+  code: string | null;
+  link: string | null;
+}
+
 export interface InboxResponse {
   items: InboxItemResponse[];
-  /** The address to forward bills to; null while no email domain is set up. */
+  /** The address to forward bills to; null while the server cannot receive email. */
   address: string | null;
+  /** True once a bill has arrived at that address. */
+  forwardingInUse: boolean;
+  /** A mail provider asks the person to confirm the address before it forwards to it. */
+  confirmation: ForwardingConfirmationResponse | null;
   /** Senders whose emails are applied without asking. */
   trustedSenders: string[];
 }
@@ -77,9 +90,6 @@ export const inboundEmailSchema = z.object({
   html: z.string().max(2_000_000).optional(),
 });
 export type InboundEmailData = z.output<typeof inboundEmailSchema>;
-
-/** The sender value of the email Gmail sends to confirm a forwarding address; `reference` holds its code. */
-export const GMAIL_FORWARDING_SENDER = 'gmail_forwarding';
 
 /**
  * Confirm an email. `billIds` is optional: left out, PennyPeak does what the email says on its own

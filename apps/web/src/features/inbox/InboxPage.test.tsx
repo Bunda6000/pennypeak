@@ -181,4 +181,93 @@ describe('Review inbox', () => {
       from: 'e-smetka@smetki.telekom.mk',
     });
   });
+
+  describe('forwarding', () => {
+    const address = 'bills-abc12345@bills.example.com';
+    const now = new Date();
+    const asOf = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+    ].join('-');
+    const inboxWith = (over: Record<string, unknown> = {}) => ({
+      items: [],
+      trustedSenders: [],
+      address,
+      forwardingInUse: false,
+      confirmation: null,
+      ...over,
+    });
+    const open = (body: () => unknown, extra: Handlers = {}) =>
+      start({
+        'GET /inbox': () => ({ status: 200, body: body() }),
+        [`GET /bills/inbox?tab=due&asOf=${asOf}`]: billsInbox('due', [bill]),
+        [`GET /bills/inbox?tab=overdue&asOf=${asOf}`]: billsInbox('overdue', []),
+        ...extra,
+      });
+
+    it('shows the address, copies it and opens the steps for one provider at a time', async () => {
+      setLanguage('en');
+      const user = userEvent.setup();
+      open(() => inboxWith());
+      await user.click(await screen.findByRole('button', { name: 'Copy address' }));
+      expect(await navigator.clipboard.readText()).toBe(address);
+      expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
+      expect(screen.queryByText('Nothing to review.')).toBeNull();
+
+      await user.click(screen.getByRole('button', { name: 'Gmail' }));
+      expect(screen.getByText(/Gmail sends a code/)).toBeTruthy();
+      await user.click(screen.getByRole('button', { name: 'Yahoo' }));
+      expect(screen.queryByText(/Gmail sends a code/)).toBeNull();
+      expect(screen.getByText(/paid plan/)).toBeTruthy();
+    });
+
+    it("puts the provider's code first, and away when done", async () => {
+      setLanguage('en');
+      let confirmation: unknown = { id: 'c1', provider: 'Gmail', code: '123456789', link: null };
+      const api = open(() => inboxWith({ confirmation }), {
+        'POST /inbox/c1/ignore': () => {
+          confirmation = null;
+          return { status: 200, body: {} };
+        },
+      });
+      expect(await screen.findByText('123 456 789')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Copy address' })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+      expect(await screen.findByRole('button', { name: 'Copy address' })).toBeTruthy();
+      expect(api.calls('POST /inbox/c1/ignore')).toHaveLength(1);
+    });
+
+    it('offers the page of a provider that sends a link', async () => {
+      setLanguage('en');
+      const link = 'https://mail.provider.test/verify?x=1';
+      open(() =>
+        inboxWith({ confirmation: { id: 'c1', provider: 'provider.test', code: null, link } }),
+      );
+      const page = await screen.findByRole('link', { name: 'Confirm at provider.test' });
+      expect(page.getAttribute('href')).toBe(link);
+      expect(page.getAttribute('rel')).toContain('noopener');
+    });
+
+    it('is one line below the bills once it works, and can give a new address', async () => {
+      setLanguage('en');
+      let current = address;
+      const api = open(
+        () => inboxWith({ items: [item()], forwardingInUse: true, address: current }),
+        {
+          'POST /inbox/address/new': () => {
+            current = 'bills-new00001@bills.example.com';
+            return { status: 200, body: {} };
+          },
+        },
+      );
+      expect(await screen.findByText('On. Forwarded bills show up here.')).toBeTruthy();
+      await userEvent.click(screen.getByRole('button', { name: 'Address and steps' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Get a new address' }));
+      expect(api.calls('POST /inbox/address/new')).toHaveLength(0);
+      await userEvent.click(screen.getByRole('button', { name: 'New address' }));
+      expect(await screen.findByText(/bills-new00001/)).toBeTruthy();
+      expect(api.calls('POST /inbox/address/new')).toHaveLength(1);
+    });
+  });
 });

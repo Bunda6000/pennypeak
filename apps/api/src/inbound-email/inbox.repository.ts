@@ -33,6 +33,13 @@ export interface InboxRepository {
   /** The secret part of the user's forwarding address; made the first time it is asked for. */
   tokenFor(userId: string): Promise<string>;
 
+  /** Gives the user a new token. The old address stops working, and counts as not used yet. */
+  renewToken(userId: string): Promise<string>;
+
+  /** True once a bill has arrived at the user's current address. */
+  addressUsed(userId: string): Promise<boolean>;
+  markAddressUsed(userId: string): Promise<void>;
+
   /** Whose address the token is, or null. The one lookup that starts from the secret in an address. */
   findUserIdByToken(token: string): Promise<string | null>;
 
