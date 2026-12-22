@@ -23,7 +23,9 @@ const SECOND_LEVEL = new Set(['com', 'co', 'org', 'net', 'edu', 'gov', 'inf', 'a
 export function siteOf(host: string): string {
   const parts = host.toLowerCase().split('.').filter(Boolean);
   const twoPartEnding =
-    parts.length > 2 && parts.at(-1)!.length === 2 && SECOND_LEVEL.has(parts.at(-2)!);
+    parts.length > 2 &&
+    parts[parts.length - 1]!.length === 2 &&
+    SECOND_LEVEL.has(parts[parts.length - 2]!);
   return parts.slice(twoPartEnding ? -3 : -2).join('.');
 }
 

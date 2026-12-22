@@ -61,6 +61,12 @@ interface Delegate {
   count(args: { where: { userId: string } }): Promise<number>;
 }
 
+/**
+ * A long history takes longer to write than the 5 seconds a transaction gets by default; running out
+ * of time looked like an unreadable file.
+ */
+const IMPORT_TIME = { timeout: 30_000, maxWait: 10_000 };
+
 /** Tables whose rows mean the account is already in use (the default categories do not count). */
 const IN_USE_TABLES = ['transaction', 'income', 'obligation', 'savingsGoal', 'balanceCheckIn'];
 
@@ -122,7 +128,7 @@ export class BackupService {
           await this.delegate(tx, name).createMany({ data });
           rows += data.length;
         }
-      });
+      }, IMPORT_TIME);
     } catch {
       throw new ApiException(
         HttpStatus.BAD_REQUEST,
@@ -205,7 +211,7 @@ export class BackupService {
           await this.delegate(tx, name).createMany({ data });
           rows += data.length;
         }
-      });
+      }, IMPORT_TIME);
     } catch {
       throw new ApiException(
         HttpStatus.BAD_REQUEST,
