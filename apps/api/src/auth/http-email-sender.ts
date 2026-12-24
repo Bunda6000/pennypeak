@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { EmailMessage, EmailSender } from './email-sender.js';
 
 export interface HttpEmailConfig {
-  /** Full address of the mail endpoint, e.g. https://barmenu.pro/api/mail.php */
+  /** Full address of the mail endpoint, e.g. https://example.com/api/mail.php */
   url: string;
   /** Sent as a Bearer token. Comes from the environment, never from the code. */
   token: string;
