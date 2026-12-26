@@ -1,14 +1,10 @@
+import { pdfPageLines, type PdfTextItem } from '@pennypeak/shared';
 import { readPhoto } from './readPhoto';
 
 /** Pages read from a PDF: an invoice is one or two pages, and a long file should not freeze the phone. */
 const MAX_PAGES = 5;
 /** A PDF with less text than this is a scan (a picture of a page), so it is read like a photo. */
 const MIN_TEXT = 40;
-
-interface TextItem {
-  str?: string;
-  hasEOL?: boolean;
-}
 
 /**
  * Reads a PDF on this device. A PDF made by a billing system already holds its text, which is read
@@ -30,10 +26,7 @@ export async function readPdf(
     for (let n = 1; n <= pages; n++) {
       onProgress?.(0.1 + (0.5 * (n - 1)) / pages);
       const content = await (await doc.getPage(n)).getTextContent();
-      for (const item of content.items as TextItem[]) {
-        text += (item.str ?? '') + (item.hasEOL ? '\n' : ' ');
-      }
-      text += '\n';
+      text += `${pdfPageLines(content.items as PdfTextItem[]).join('\n')}\n`;
     }
     if (text.replace(/\s/g, '').length >= MIN_TEXT) return text;
 

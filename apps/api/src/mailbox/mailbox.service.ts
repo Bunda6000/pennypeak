@@ -121,8 +121,13 @@ export class MailboxService {
       );
       let added = 0;
       for (const m of messages) {
-        if (await this.emails.store(userId, { from: m.from, subject: m.subject, text: m.text }))
-          added += 1;
+        const pdfs = m.pdfs.map((pdf) => ({
+          fileName: pdf.fileName,
+          // One file that cannot be fetched must not stop the check: the bill is shown as unread.
+          load: () => pdf.load().catch(() => null),
+        }));
+        const { from, subject, text } = m;
+        if (await this.emails.store(userId, { from, subject, text, pdfs })) added += 1;
       }
       const now = this.clock.now();
       const latest = messages.reduce((max, m) => Math.max(max, m.receivedAt.getTime()), 0);

@@ -94,6 +94,7 @@ const message = (subject: string, at: string): MailMessage => ({
   from: 'bills@x.mk',
   subject,
   text: 'body',
+  pdfs: [],
   receivedAt: new Date(at),
 });
 
@@ -347,10 +348,73 @@ describe('Gmail provider', () => {
     expect(urls.some((u) => u.includes('after%3A'))).toBe(true);
   });
 
+  it('names the PDFs, also inside a forwarded message, and downloads one only when asked', async () => {
+    const urls: string[] = [];
+    const pdf = { mimeType: 'application/pdf', filename: 'bill.pdf' };
+    const http = ((input: RequestInfo | URL) => {
+      const url = String(input);
+      urls.push(url);
+      if (url.includes('oauth2.googleapis.com')) return json({ access_token: 'at' });
+      if (url.includes('/messages?')) return json({ messages: [{ id: 'm1' }] });
+      if (url.includes('/attachments/')) return json({ data: b64('%PDF-1') });
+      return json({
+        internalDate: '1000',
+        payload: {
+          mimeType: 'multipart/mixed',
+          parts: [
+            { mimeType: 'image/png', filename: 'logo.png', body: { attachmentId: 'a0' } },
+            { mimeType: 'multipart/mixed', parts: [{ ...pdf, body: { attachmentId: 'a1' } }] },
+            { ...pdf, filename: 'huge.pdf', body: { attachmentId: 'a2', size: 50_000_000 } },
+          ],
+        },
+      });
+    }) as typeof fetch;
+    const { messages } = await new GmailProvider(env, http).fetchSince('rt', new Date(), 10);
+    const pdfs = messages[0]!.pdfs;
+    expect(pdfs.map((p) => p.fileName)).toEqual(['bill.pdf', 'huge.pdf']);
+    expect(urls.some((u) => u.includes('/attachments/'))).toBe(false);
+    expect(Buffer.from((await pdfs[0]!.load())!).toString()).toBe('%PDF-1');
+    expect(urls.at(-1)).toContain('/messages/m1/attachments/a1');
+    expect(await pdfs[1]!.load()).toBeNull();
+  });
+
   it('treats a refused refresh token as revoked access', async () => {
     const http = (() => json({ error: 'invalid_grant' }, 400)) as typeof fetch;
     await expect(
       new GmailProvider(env, http).fetchSince('rt', new Date(), 10),
     ).rejects.toBeInstanceOf(MailAccessRevoked);
+  });
+});
+
+describe('Outlook attachments', () => {
+  it('asks for them only when a message has some, and downloads one only when asked', async () => {
+    const env = { MICROSOFT_CLIENT_ID: 'id', MICROSOFT_CLIENT_SECRET: 's' } as NodeJS.ProcessEnv;
+    const urls: string[] = [];
+    const message = (id: string, hasAttachments: boolean) => ({
+      id,
+      hasAttachments,
+      receivedDateTime: '2026-12-01T00:00:00Z',
+    });
+    const http = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      urls.push(url);
+      if (url.includes('/token')) return Response.json({ access_token: 'at' });
+      if (url.endsWith('/$value')) return new Response('%PDF-1');
+      if (url.includes('/attachments?')) {
+        return Response.json({
+          value: [
+            { id: 'a1', name: 'bill.PDF', contentType: 'application/octet-stream', size: 10 },
+            { id: 'a2', name: 'photo.jpg', contentType: 'image/jpeg', size: 10 },
+          ],
+        });
+      }
+      return Response.json({ value: [message('m1', false), message('m2', true)] });
+    }) as typeof fetch;
+    const out = await new OutlookProvider(env, http).fetchSince('rt', new Date(), 10);
+    expect(out.messages.map((m) => m.pdfs.map((p) => p.fileName))).toEqual([[], ['bill.PDF']]);
+    expect(urls.filter((u) => u.includes('/attachments'))).toHaveLength(1);
+    const data = await out.messages[1]!.pdfs[0]!.load();
+    expect(Buffer.from(data!).toString()).toBe('%PDF-1');
+    expect(urls.at(-1)).toContain('/me/messages/m2/attachments/a1/$value');
   });
 });

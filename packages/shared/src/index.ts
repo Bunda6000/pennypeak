@@ -26,3 +26,5 @@ export * from './mailbox.js';
 export * from './bill-reader.js';
 export * from './backup.js';
 export * from './forwarded-email.js';
+export * from './pdf-layout.js';
+export * from './bill-attachment.js';

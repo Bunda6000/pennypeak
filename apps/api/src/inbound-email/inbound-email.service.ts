@@ -21,7 +21,16 @@ import { ObligationsService } from '../obligations/obligations.service.js';
 import { TransactionsService } from '../transactions/transactions.service.js';
 import { ApiException } from '../common/api.exception.js';
 import { Clock } from '../common/clock.js';
-import { readEmail, unwrapForwarded, type EmailSender } from '@pennypeak/shared';
+import {
+  type EmailSender,
+  looksLikeBillName,
+  needsAttachment,
+  readEmail,
+  type ReadEmail,
+  readWithAttachments,
+  unwrapForwarded,
+} from '@pennypeak/shared';
+import { type IncomingPdf, readPdfs } from './pdf-text.js';
 import {
   type ForwardingConfirmation,
   readForwardingConfirmation,
@@ -133,6 +142,7 @@ export class InboundEmailService {
     subject: string;
     text?: string;
     html?: string;
+    pdfs?: IncomingPdf[];
   }) {
     const token = tokenFromAddress(input.to);
     const userId = token ? await this.inbox.findUserIdByToken(token) : null;
@@ -152,7 +162,7 @@ export class InboundEmailService {
       await this.keepConfirmation(userId, from, confirmation);
       return { accepted: true };
     }
-    const accepted = await this.store(userId, input);
+    const accepted = await this.store(userId, input, { sentOnPurpose: true });
     if (accepted) {
       // A bill came through, so forwarding works and there is nothing left to confirm.
       await this.inbox.markAddressUsed(userId);
@@ -169,10 +179,15 @@ export class InboundEmailService {
   /**
    * Reads an email and keeps it for review (or applies it at once when the sender is trusted).
    * Used by pasting and by the mailbox sync. Mail that is not about a bill is dropped: `false`.
+   *
+   * When the email does not say enough, its PDFs are read. From a connected mailbox, which holds all
+   * of a person's mail, only those of an email that looks like a bill are opened; mail sent to the
+   * bills address (`sentOnPurpose`) was meant for us.
    */
   async store(
     userId: string,
-    input: { from: string; subject: string; text?: string; html?: string },
+    input: { from: string; subject: string; text?: string; html?: string; pdfs?: IncomingPdf[] },
+    { sentOnPurpose = false } = {},
   ): Promise<boolean> {
     // Forwarded by hand: the bill is the email inside, and the company that sent it is the sender.
     const original = unwrapForwarded({
@@ -180,7 +195,28 @@ export class InboundEmailService {
       subject: input.subject,
       text: readableText(input),
     });
-    const read = readEmail(original);
+    const said = readEmail(original);
+    const billLike = said.kind !== 'unknown' || looksLikeBillName(original.subject);
+    const pdfs = needsAttachment(said)
+      ? (input.pdfs ?? []).filter((p) => sentOnPurpose || billLike || looksLikeBillName(p.fileName))
+      : [];
+    const { read: attached, unreadable } = await readPdfs(pdfs);
+    let kept = false;
+    for (const read of readWithAttachments(said, attached)) {
+      // A bill we cannot read (a scan, a password) is still shown, so that it is not missed.
+      const seen =
+        read.kind === 'unknown' && unreadable > 0 ? { ...read, kind: 'invoice' as const } : read;
+      if (await this.keep(userId, original, seen)) kept = true;
+    }
+    return kept;
+  }
+
+  /** Files one bill or payment. */
+  private async keep(
+    userId: string,
+    original: { from: string; subject: string },
+    read: ReadEmail,
+  ): Promise<boolean> {
     // Mail that is not about a bill is not worth the person's attention.
     if (read.kind === 'unknown' && read.amountMinor === null) return false;
     const email: NewInboxEmail = {

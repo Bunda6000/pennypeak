@@ -39,5 +39,5 @@ key cannot read received mail) and `RESEND_WEBHOOK_SECRET`.
 
 - Resend keeps received mail for 30 days; the privacy policy says so. We keep only what was read.
 - Resend's free plan counts received mail: 100 a day and 3,000 a month for the whole app.
-- Attachments are not read, so a bill that is only a PDF is not recognised yet.
+- Bills that are only a PDF are read since ADR-066.
 - The provider steps name menus we do not control and can go out of date.

@@ -1,4 +1,5 @@
 import type { MailboxProvider } from '@pennypeak/shared';
+import type { IncomingPdf } from '../inbound-email/pdf-text.js';
 
 export const MAIL_PROVIDERS = Symbol('MAIL_PROVIDERS');
 
@@ -6,6 +7,8 @@ export interface MailMessage {
   from: string;
   subject: string;
   text: string;
+  /** PDFs that came with it; not downloaded yet. */
+  pdfs: IncomingPdf[];
   receivedAt: Date;
 }
 

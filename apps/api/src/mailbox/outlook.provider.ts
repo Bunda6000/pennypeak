@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { publicBase } from '../connector/connector.urls.js';
+import { type IncomingPdf, isPdfName, MAX_PDF_BYTES } from '../inbound-email/pdf-text.js';
 import { MailAccessRevoked, type MailMessage, type MailProvider } from './mail-provider.js';
 
 const AUTHORITY = 'https://login.microsoftonline.com/common/oauth2/v2.0';
@@ -14,7 +15,16 @@ interface TokenReply {
   error?: string;
 }
 
+interface GraphAttachment {
+  id: string;
+  name?: string | null;
+  contentType?: string | null;
+  size?: number;
+}
+
 interface GraphMessage {
+  id: string;
+  hasAttachments?: boolean;
   subject?: string | null;
   receivedDateTime: string;
   from?: { emailAddress?: { address?: string } };
@@ -80,7 +90,7 @@ export class OutlookProvider implements MailProvider {
     const filter = `receivedDateTime gt ${since.toISOString()}`;
     let next: string | null =
       `/me/messages?$filter=${encodeURIComponent(filter)}&$orderby=receivedDateTime asc` +
-      `&$select=subject,from,receivedDateTime,body&$top=${Math.min(PAGE, limit)}`;
+      `&$select=id,hasAttachments,subject,from,receivedDateTime,body&$top=${Math.min(PAGE, limit)}`;
     while (next && messages.length < limit) {
       const page: { value: GraphMessage[]; '@odata.nextLink'?: string } = await this.graph(
         token.access_token,
@@ -91,6 +101,7 @@ export class OutlookProvider implements MailProvider {
           from: m.from?.emailAddress?.address ?? '',
           subject: m.subject ?? '',
           text: m.body?.content ?? '',
+          pdfs: m.hasAttachments ? await this.pdfsOf(token.access_token, m.id) : [],
           receivedAt: new Date(m.receivedDateTime),
         });
       }
@@ -100,6 +111,28 @@ export class OutlookProvider implements MailProvider {
       messages: messages.slice(0, limit),
       refreshToken: token.refresh_token ?? refreshToken,
     };
+  }
+
+  /** The PDFs attached to a message: their names now, the files only if they are opened. */
+  private async pdfsOf(accessToken: string, messageId: string): Promise<IncomingPdf[]> {
+    const path = `/me/messages/${encodeURIComponent(messageId)}/attachments`;
+    const { value } = await this.graph<{ value: GraphAttachment[] }>(
+      accessToken,
+      `${path}?$select=id,name,contentType,size`,
+    );
+    return value
+      .filter((a) => isPdfName(a.name ?? '', a.contentType ?? ''))
+      .map((a) => ({
+        fileName: a.name ?? '',
+        load: async () => {
+          if ((a.size ?? 0) > MAX_PDF_BYTES) return null;
+          const file = await this.request(
+            accessToken,
+            `${path}/${encodeURIComponent(a.id)}/$value`,
+          );
+          return new Uint8Array(await file.arrayBuffer());
+        },
+      }));
   }
 
   private async token(params: Record<string, string>): Promise<TokenReply> {
@@ -121,6 +154,10 @@ export class OutlookProvider implements MailProvider {
   }
 
   private async graph<T>(accessToken: string, path: string): Promise<T> {
+    return (await (await this.request(accessToken, path)).json()) as T;
+  }
+
+  private async request(accessToken: string, path: string): Promise<Response> {
     const response = await this.http(`${GRAPH}${path}`, {
       headers: {
         authorization: `Bearer ${accessToken}`,
@@ -130,6 +167,6 @@ export class OutlookProvider implements MailProvider {
     if (response.status === 401 || response.status === 403)
       throw new MailAccessRevoked('Access denied.');
     if (!response.ok) throw new Error(`Graph request failed (${response.status}).`);
-    return (await response.json()) as T;
+    return response;
   }
 }

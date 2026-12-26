@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { type IncomingPdf, isPdfName, readLimited } from './pdf-text.js';
 
 /**
  * Resend receives the mail sent to the bills addresses. Its webhook carries only who and what; the
@@ -75,6 +76,7 @@ export interface ReceivedEmail {
   subject: string;
   text?: string;
   html?: string;
+  pdfs: IncomingPdf[];
 }
 
 /** Fetches the text of a received email. Throws when it cannot, so that Resend tries again. */
@@ -95,7 +97,46 @@ export async function fetchReceivedEmail(
     subject: text(email.subject) ?? '',
     text: text(email.text),
     html: text(email.html),
+    pdfs: pdfsOf(
+      email.attachments,
+      `${API}/${encodeURIComponent(emailId)}/attachments`,
+      apiKey,
+      http,
+    ),
   };
+}
+
+/** The PDFs in the list of attachments. Each is fetched in two steps: its short-lived link, then the file. */
+function pdfsOf(
+  attachments: unknown,
+  url: string,
+  apiKey: string,
+  http: typeof fetch,
+): IncomingPdf[] {
+  if (!Array.isArray(attachments)) return [];
+  return (attachments as Record<string, unknown>[]).flatMap((attachment) => {
+    const { id, filename, content_type: type } = attachment ?? {};
+    const fileName = typeof filename === 'string' ? filename : '';
+    if (typeof id !== 'string' || !isPdfName(fileName, typeof type === 'string' ? type : '')) {
+      return [];
+    }
+    const load = async () => {
+      const found = await http(`${url}/${encodeURIComponent(id)}`, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+        signal: AbortSignal.timeout(10_000),
+      });
+      // Gone for good: asking again later would not help. Anything else throws, so Resend retries.
+      if (found.status === 404) return null;
+      if (!found.ok) throw new Error(`Resend answered ${found.status} for an attachment`);
+      const { download_url: link } = (await found.json()) as { download_url?: unknown };
+      if (typeof link !== 'string' || !link.startsWith('https://')) return null;
+      // The link is signed by itself; the API key is not sent along.
+      const file = await http(link, { signal: AbortSignal.timeout(20_000) });
+      if (!file.ok) throw new Error(`Attachment download answered ${file.status}`);
+      return readLimited(file);
+    };
+    return [{ fileName, load }];
+  });
 }
 
 /** True when mail can really arrive: the address is only shown to people then. */

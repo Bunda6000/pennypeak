@@ -65,18 +65,20 @@ export function PrivacyPolicyPage() {
         <strong>Bill emails.</strong> If you forward bills to your personal PennyPeak address, paste
         an email into the app, or connect your mailbox, PennyPeak reads it to find the bill. It
         keeps only the sender&rsquo;s address, the subject and what it read (amounts, dates, invoice
-        and customer numbers), not the text of the email. It also keeps the list of senders you
-        chose to trust.
+        and customer numbers), not the text of the email. When the email does not say what is owed,
+        a PDF that came with it is read on our server in the same way and is not kept. It also keeps
+        the list of senders you chose to trust.
       </p>
       <p>
         <strong>Your mailbox, if you connect it.</strong> You approve read-only access on your mail
         provider&rsquo;s own page (Microsoft for Outlook, Google for Gmail). PennyPeak then checks
         for new email about once a day and when you press Check now. It never sends, moves or
-        deletes mail and never opens attachments. Emails that are not bills or payments are read and
-        dropped at once. To keep checking, we store an access token for your mailbox, encrypted. You
-        can pause or disconnect at any time in the Review inbox; disconnecting deletes the token,
-        and you can also remove the emails still waiting for review. You can also remove the access
-        at your mail provider.
+        deletes mail. It opens a PDF only when the email or the name of the file looks like a bill,
+        and no other attachments. Emails that are not bills or payments are read and dropped at
+        once. To keep checking, we store an access token for your mailbox, encrypted. You can pause
+        or disconnect at any time in the Review inbox; disconnecting deletes the token, and you can
+        also remove the emails still waiting for review. You can also remove the access at your mail
+        provider.
       </p>
       <p>
         <strong>Feedback you send.</strong> If you send a suggestion or bug report from the app, we
@@ -115,9 +117,10 @@ export function PrivacyPolicyPage() {
       <p>
         <strong>Files you import.</strong> A budget spreadsheet you upload is read on our server and
         only the entries you confirm are saved; the file itself is not kept. Bank statements and
-        photos or PDFs of bills are read on your own device. The photos are never uploaded: only the
-        entries you confirm are sent and saved. The text recognition engine that reads photos is
-        part of the app and runs on your device; no outside service is contacted to scan a bill.
+        photos or PDFs of bills that you scan or choose in the app are read on your own device. The
+        photos are never uploaded: only the entries you confirm are sent and saved. The text
+        recognition engine that reads photos is part of the app and runs on your device; no outside
+        service is contacted to scan a bill.
       </p>
       <p>
         <strong>Camera.</strong> If you scan a bill with the camera, the picture is used on your

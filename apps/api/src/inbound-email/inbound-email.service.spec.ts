@@ -1,4 +1,5 @@
 import { HttpException } from '@nestjs/common';
+import { readFile } from 'node:fs/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BillsService } from '../bills/bills.service.js';
 import { DEFAULT_CATEGORY_GROUPS } from '../categories/categories.seed.js';
@@ -450,6 +451,65 @@ describe('forwarding', () => {
       sender: 'telekom',
       amountMinor: 452_000,
       reference: '100000000001',
+    });
+  });
+
+  describe('bills that are a PDF', () => {
+    const pdf = (name: string, fileName = name) => ({
+      fileName,
+      load: vi.fn(
+        async () =>
+          new Uint8Array(await readFile(new URL(`../testing/pdfs/${name}`, import.meta.url))),
+      ),
+    });
+    const forward = async (subject: string, pdfs: ReturnType<typeof pdf>[], text = '') =>
+      service.receive({
+        to: `bills-${await inbox.tokenFor(A)}@x.test`,
+        from: 'smetki@energija.example',
+        subject,
+        text,
+        pdfs,
+      });
+
+    it('reads the amount, due date and number from the PDF', async () => {
+      await forward('Декември', [pdf('invoice-mk.pdf')]);
+      expect((await service.list(A)).items).toMatchObject([
+        {
+          from: 'smetki@energija.example',
+          kind: 'invoice',
+          amountMinor: 328_500,
+          dueDate: '2026-12-28',
+          reference: '2026-118842',
+        },
+      ]);
+    });
+
+    it('does not open the PDF when the email says it all', async () => {
+      const file = pdf('invoice-en.pdf');
+      await service.receive({
+        to: `bills-${await inbox.tokenFor(A)}@x.test`,
+        ...TELEKOM_INVOICE,
+        pdfs: [file],
+      });
+      expect(file.load).not.toHaveBeenCalled();
+    });
+
+    it('shows a bill it cannot read, once, so that it is not missed', async () => {
+      await forward('December', [pdf('scan.pdf')]);
+      await forward('December', [pdf('scan.pdf')]);
+      expect((await service.list(A)).items).toMatchObject([
+        { kind: 'invoice', amountMinor: null, dueDate: null, outcome: 'review' },
+      ]);
+    });
+
+    it('opens PDFs of a connected mailbox only when something says it is a bill', async () => {
+      const mail = { from: 'x@firm.example', subject: 'Our contract', text: 'See attached.' };
+      const contract = pdf('invoice-en.pdf', 'contract.pdf');
+      expect(await service.store(A, { ...mail, pdfs: [contract] })).toBe(false);
+      expect(contract.load).not.toHaveBeenCalled();
+      expect(
+        await service.store(A, { ...mail, pdfs: [pdf('invoice-en.pdf', 'Invoice 77.pdf')] }),
+      ).toBe(true);
     });
   });
 });

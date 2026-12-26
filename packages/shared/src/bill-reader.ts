@@ -74,9 +74,29 @@ export function parseDay(raw: string): string | null {
   return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** How each month begins in English, German and French, without accents. */
+const MONTHS = [
+  /^jan/,
+  /^f[ae]?[bv]/,
+  /^mar/,
+  /^a[pv]r/,
+  /^ma[iy]/,
+  /^jui?n/,
+  /^jui?l/,
+  /^a(?:ug|ou)/,
+  /^sep/,
+  /^o[ck]t/,
+  /^nov/,
+  /^de[cz]/,
+];
 
-const monthNumber = (word: string): number => MONTHS.indexOf(word.slice(0, 3).toLowerCase()) + 1;
+const monthNumber = (word: string): number => {
+  const plain = word
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  return MONTHS.findIndex((month) => month.test(plain)) + 1;
+};
 
 const realDay = (y: number, mo: number, d: number): string | null => {
   const date = new Date(Date.UTC(y, mo - 1, d));
@@ -92,7 +112,7 @@ const realDay = (y: number, mo: number, d: number): string | null => {
 };
 
 const MONTH_WORD =
-  '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+  '(jan(?:uary?|vier)?|feb(?:ruary?)?|février|mar(?:ch|s)?|märz|apr(?:il)?|avril|ma[iy]|jun[ei]?|juin|jul[iy]?|juillet|aug(?:ust)?|août|sep(?:t(?:emb(?:er|re))?)?|o[ck]t(?:ob(?:er|re))?|nov(?:emb(?:er|re))?|de[cz](?:ember)?|décembre)';
 
 /**
  * A day written in words or numbers: "21 December 2026", "Dec 21st, 2026", "2026-12-21",
@@ -102,7 +122,7 @@ export function parseDayText(raw: string): string | null {
   const text = raw.trim().replace(/(\d)(st|nd|rd|th)\b/gi, '$1');
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
   if (iso) return realDay(Number(iso[1]), Number(iso[2]), Number(iso[3]));
-  const dayFirst = new RegExp(`^(\\d{1,2}) ${MONTH_WORD}\\.?,? (\\d{4})$`, 'i').exec(text);
+  const dayFirst = new RegExp(`^(\\d{1,2})\\.? ${MONTH_WORD}\\.?,? (\\d{4})$`, 'i').exec(text);
   if (dayFirst) return realDay(Number(dayFirst[3]), monthNumber(dayFirst[2]!), Number(dayFirst[1]));
   const monthFirst = new RegExp(`^${MONTH_WORD}\\.? (\\d{1,2}),? (\\d{4})$`, 'i').exec(text);
   if (monthFirst) {
@@ -112,7 +132,7 @@ export function parseDayText(raw: string): string | null {
 }
 
 /** Any of the ways a day is written in a bill, for use inside a larger pattern. */
-const DAY_TEXT = `(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[./]\\d{1,2}[./]\\d{4}|\\d{1,2}(?:st|nd|rd|th)? ${MONTH_WORD}\\.?,? \\d{4}|${MONTH_WORD}\\.? \\d{1,2}(?:st|nd|rd|th)?,? \\d{4})`;
+const DAY_TEXT = `(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[./]\\d{1,2}[./]\\d{4}|\\d{1,2}(?:st|nd|rd|th|\\.)? ${MONTH_WORD}\\.?,? \\d{4}|${MONTH_WORD}\\.? \\d{1,2}(?:st|nd|rd|th)?,? \\d{4})`;
 
 function period(raw: string): string | null {
   const m = /^(\d{1,2})[-/](\d{4})$/.exec(raw);
@@ -133,12 +153,12 @@ const EMPTY: ReadEmail = {
 };
 
 const PAYMENT_WORDS =
-  /потврда за (извршена )?(уплата|плаќање)|успешно плаќање|плаќањето е успешно|платено|payment (confirmation|confirmed|received|successful|processed|receipt)|(thank you for|thanks for) your payment|we(?:'ve| have) received your payment|receipt for your payment|\bpaid\b/i;
+  /потврда за (извршена )?(уплата|плаќање)|успешно плаќање|плаќањето е успешно|платено|payment (confirmation|confirmed|received|successful|processed|receipt)|(thank you for|thanks for) your payment|we(?:'ve| have) received your payment|receipt for your payment|\bpaid\b|zahlungsbestätigung|zahlung (?:erhalten|eingegangen)|confirmation de paiement|paiement (?:reçu|confirmé|effectué)/i;
 const INVOICE_WORDS =
-  /достава на сметка|електронска сметка|е-сметка|сметка за месец|фактура|\binvoice\b|\bbill\b|\bstatement\b|amount due|payment due/i;
+  /достава на сметка|електронска сметка|е-сметка|сметка за месец|фактура|\binvoice\b|\bbill\b|\bstatement\b|amount due|payment due|rechnung|\bfacture\b/i;
 /** Wording that only an unpaid bill uses; beats a stray "paid" in the body. */
 const DUE_WORDS =
-  /amount due|balance due|total due|payment due|due (?:date|on|by)|please pay|pay by/i;
+  /amount due|balance due|total due|payment due|due (?:date|on|by)|please pay|pay by|zahlbar bis|fällig (?:am|bis)|net à payer|montant à payer|échéance|рок (?:на|за) плаќање|доспева/i;
 
 function senderOf(from: string): EmailSender {
   const f = from.toLowerCase();
@@ -232,6 +252,16 @@ const STRONG_AMOUNT_LABELS = [
   'please pay',
   'вкупно за плаќање',
   'за плаќање',
+  'zu zahlender betrag',
+  'zahlbetrag',
+  'offener betrag',
+  'rechnungsbetrag',
+  'gesamtbetrag',
+  'net à payer',
+  'montant à payer',
+  'total à payer',
+  'montant dû',
+  'total ttc',
   'вкупен износ',
   'износ',
 ];
@@ -245,7 +275,8 @@ const WEAK_AMOUNT_LABELS = [
   'payment of',
 ];
 
-const AMOUNT = '(\\d[\\d.,]*\\d|\\d)';
+/** Also "1 234,50": a space may group thousands, but only when the decimals show it is money. */
+const AMOUNT = '(\\d{1,3}(?: \\d{3})+[.,]\\d{2}|\\d[\\d.,]*\\d|\\d)';
 
 /** A day such as "21.12.2026", which must never be read as an amount. */
 const LOOKS_LIKE_DAY = /^\d{1,2}[./]\d{1,2}[./]\d{2,4}$/;
@@ -290,7 +321,7 @@ function findAmount(body: string): number | null {
 /** Any other sender: only what the words say, so it is shown as a guess for the person to check. */
 function readGeneric(kind: EmailKind, body: string): Partial<ReadEmail> {
   const due = new RegExp(
-    `(?:рок (?:на|за) плаќање|payment due(?: date)?|due(?: date| on| by)?|pay by|pay before)[: ]+(?:on |by )?${DAY_TEXT}`,
+    `(?:рок (?:на|за) плаќање|payment due(?: date)?|due(?: date| on| by)?|pay by|pay before|датум на доспевање|доспева на|zahlbar bis(?: zum)?|fällig(?:keitsdatum| am| bis)|fälligkeit|date d['’]échéance|échéance|à payer avant le|date limite de paiement)[: ]+(?:on |by )?${DAY_TEXT}`,
     'i',
   ).exec(body);
   const paidOn = new RegExp(
@@ -298,11 +329,11 @@ function readGeneric(kind: EmailKind, body: string): Partial<ReadEmail> {
     'i',
   ).exec(body);
   const number =
-    /(?:број на (?:сметка|фактура)|invoice (?:no|number|id)\.?|invoice #|bill number|statement number)[: #]*([A-Za-z0-9][\w-]{3,})/i.exec(
+    /(?:број на (?:сметка|фактура)|invoice (?:no|number|id)\.?|invoice #|фактура (?:број|бр\.?)|bill number|statement number|rechnungs-?(?:nummer|nr\.?)|(?:numéro|n[°º]) de facture|facture n[°º])[: #]*([A-Za-z0-9][\w/-]{3,})/i.exec(
       body,
     );
   const customer =
-    /(?:account (?:number|no\.?)|customer (?:number|no\.?|id)|subscriber number|код на претплатник)[: #]*([A-Za-z0-9][\w.-]{3,})/i.exec(
+    /(?:account (?:number|no\.?)|customer (?:number|no\.?|id)|subscriber number|код на претплатник|kunden-?(?:nummer|nr\.?)|(?:numéro|n[°º]) (?:de )?client)[: #]*([A-Za-z0-9][\w.-]{3,})/i.exec(
       body,
     );
   return {

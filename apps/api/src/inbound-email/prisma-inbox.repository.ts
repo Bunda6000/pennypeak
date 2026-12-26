@@ -126,7 +126,23 @@ export class PrismaInboxRepository implements InboxRepository {
   }
 
   async existsSame(userId: string, email: NewInboxEmail): Promise<boolean> {
-    if (!email.reference && email.paidItems.length === 0) return false;
+    if (!email.reference && email.paidItems.length === 0) {
+      // No number to go by: the same email read twice in a day (a repeated delivery or check).
+      const again = await this.prisma.inboundEmail.findFirst({
+        where: {
+          userId,
+          fromAddress: email.fromAddress,
+          subject: email.subject,
+          kind: email.kind,
+          amountMinor: email.amountMinor,
+          dueDate: toDay(email.dueDate),
+          paidOn: toDay(email.paidOn),
+          receivedAt: { gt: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+        },
+        select: { id: true },
+      });
+      return again !== null;
+    }
     const found = await this.prisma.inboundEmail.findFirst({
       where: {
         userId,

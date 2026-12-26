@@ -66,6 +66,7 @@ describe('fetchReceivedEmail', () => {
       subject: 'S',
       text: undefined,
       html: 'H',
+      pdfs: [],
     });
     expect(ok).toHaveBeenCalledWith(
       'https://api.resend.com/emails/receiving/e%2F1',
@@ -74,6 +75,45 @@ describe('fetchReceivedEmail', () => {
     await expect(
       fetchReceivedEmail('e', 'key', async () => new Response('', { status: 500 })),
     ).rejects.toThrow('500');
+  });
+});
+
+describe('attachments of a received email', () => {
+  const open = async (answers: Record<string, () => Response>) => {
+    const asked: { url: string; headers: unknown }[] = [];
+    const http = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      asked.push({ url: String(input), headers: init?.headers });
+      const answer = Object.entries(answers).find(([end]) => String(input).endsWith(end));
+      if (answer) return answer[1]();
+      return Response.json({
+        attachments: [
+          { id: 'a1', filename: 'bill.pdf', content_type: 'application/pdf' },
+          { id: 'a2', filename: 'logo.png', content_type: 'image/png' },
+        ],
+      });
+    }) as typeof fetch;
+    return { asked, pdfs: (await fetchReceivedEmail('e1', 'key', http)).pdfs };
+  };
+  const link = () => Response.json({ download_url: 'https://cdn.example/file' });
+
+  it('downloads a PDF only when asked, without sending the key to the file server', async () => {
+    const { asked, pdfs } = await open({ '/a1': link, '/file': () => new Response('%PDF-1') });
+    expect(pdfs.map((p) => p.fileName)).toEqual(['bill.pdf']);
+    expect(asked).toHaveLength(1);
+    expect(Buffer.from((await pdfs[0]!.load())!).toString()).toBe('%PDF-1');
+    expect(asked[2]).toEqual({ url: 'https://cdn.example/file', headers: undefined });
+  });
+
+  it('tries again later after an error, but not for a file that is gone or too big', async () => {
+    const failed = await open({ '/a1': () => new Response('', { status: 500 }) });
+    await expect(failed.pdfs[0]!.load()).rejects.toThrow('500');
+    const gone = await open({ '/a1': () => new Response('', { status: 404 }) });
+    expect(await gone.pdfs[0]!.load()).toBeNull();
+    const big = await open({
+      '/a1': link,
+      '/file': () => new Response(new Uint8Array(6 * 1024 * 1024)),
+    });
+    expect(await big.pdfs[0]!.load()).toBeNull();
   });
 });
 
@@ -126,6 +166,7 @@ describe('POST /inbound/resend', () => {
       subject: 'Invoice',
       text: 'Amount due: 5',
       html: undefined,
+      pdfs: [],
     });
   });
 });

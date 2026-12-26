@@ -58,7 +58,20 @@ export class InMemoryInbox implements InboxRepository {
   }
 
   existsSame(userId: string, email: NewInboxEmail): Promise<boolean> {
-    if (!email.reference && email.paidItems.length === 0) return Promise.resolve(false);
+    if (!email.reference && email.paidItems.length === 0) {
+      return Promise.resolve(
+        this.rows.some(
+          (r) =>
+            r.userId === userId &&
+            r.fromAddress === email.fromAddress &&
+            r.subject === email.subject &&
+            r.kind === email.kind &&
+            r.amountMinor === email.amountMinor &&
+            r.dueDate === email.dueDate &&
+            r.paidOn === email.paidOn,
+        ),
+      );
+    }
     return Promise.resolve(
       this.rows.some(
         (r) =>

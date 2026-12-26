@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { htmlToText } from '../inbound-email/html-text.js';
+import { isPdfName, MAX_PDF_BYTES } from '../inbound-email/pdf-text.js';
 import { publicBase } from '../connector/connector.urls.js';
 import { MailAccessRevoked, type MailMessage, type MailProvider } from './mail-provider.js';
 
@@ -19,7 +20,9 @@ interface TokenReply {
 
 interface Part {
   mimeType?: string;
-  body?: { data?: string };
+  filename?: string;
+  /** Attachments have an id instead of their data. */
+  body?: { data?: string; attachmentId?: string; size?: number };
   parts?: Part[];
 }
 
@@ -46,6 +49,16 @@ export function bodyText(part: Part | undefined): string {
   if (plain.trim()) return plain;
   const html = find(part, 'text/html');
   return html ? htmlToText(html) : '';
+}
+
+/** The PDF attachments in a message, also inside a forwarded one. */
+export function pdfParts(part: Part | undefined): { fileName: string; id: string; size: number }[] {
+  if (!part) return [];
+  const own =
+    part.body?.attachmentId && isPdfName(part.filename ?? '', part.mimeType ?? '')
+      ? [{ fileName: part.filename ?? '', id: part.body.attachmentId, size: part.body.size ?? 0 }]
+      : [];
+  return [...own, ...(part.parts ?? []).flatMap(pdfParts)];
 }
 
 /** Gmail API (Google accounts). */
@@ -113,6 +126,7 @@ export class GmailProvider implements MailProvider {
       page = listed.nextPageToken;
     } while (page && ids.length < MAX_LISTED);
 
+    const accessToken = token.access_token;
     const messages: MailMessage[] = [];
     // Gmail lists newest first; read the oldest first so a long backlog is worked through in order.
     for (const id of ids.reverse().slice(0, limit)) {
@@ -123,6 +137,17 @@ export class GmailProvider implements MailProvider {
         from: header('from'),
         subject: header('subject'),
         text: bodyText(m.payload),
+        pdfs: pdfParts(m.payload).map((pdf) => ({
+          fileName: pdf.fileName,
+          load: async () => {
+            if (pdf.size > MAX_PDF_BYTES) return null;
+            const file = await this.get<{ data?: string }>(
+              accessToken,
+              `/messages/${id}/attachments/${encodeURIComponent(pdf.id)}`,
+            );
+            return file.data ? new Uint8Array(Buffer.from(file.data, 'base64url')) : null;
+          },
+        })),
         receivedAt: new Date(Number(m.internalDate ?? Date.now())),
       });
     }

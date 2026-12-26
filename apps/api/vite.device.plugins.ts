@@ -5,11 +5,12 @@ const src = (path: string) => fileURLToPath(new URL(`./src/${path}`, import.meta
 
 /**
  * What the device build swaps in (docs/adr/060-storage-modes.md). The API source stays as it is;
- * only these three imports are redirected, so a repository written for the server runs unchanged
+ * only these imports are redirected, so a repository written for the server runs unchanged
  * on a phone.
  *  - the database client: PGlite in the browser instead of a Postgres connection
  *  - the generated Prisma client: the build made for edge runtimes, which needs no Node
  *  - the AI provider: absent, so nothing a person types leaves the device
+ *  - the reader of PDFs in emails: absent, because a device receives no email
  */
 export function deviceAliases(): Plugin {
   return {
@@ -20,6 +21,8 @@ export function deviceAliases(): Plugin {
         // Nest itself also reaches for it when it builds a web server, which a device never does.
         return src('device/platform-express.stub.ts');
       }
+      // Emails and their PDFs arrive at the server only.
+      if (source === 'unpdf') return src('device/unavailable.ts');
       if (!importer || importer.includes('node_modules')) return null;
       let target: string | null = null;
       if (/(^|\/)prisma\/prisma\.service\.js$/.test(source)) {
