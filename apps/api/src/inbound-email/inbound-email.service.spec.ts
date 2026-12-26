@@ -5,8 +5,9 @@ import { BillsService } from '../bills/bills.service.js';
 import { DEFAULT_CATEGORY_GROUPS } from '../categories/categories.seed.js';
 import { ObligationsService } from '../obligations/obligations.service.js';
 import { InMemoryBills } from '../testing/bills-fake.js';
-import { FakeClock, InMemoryCategories } from '../testing/fakes.js';
+import { FakeClock, InMemoryCategories, InMemoryUsers } from '../testing/fakes.js';
 import { InMemoryInbox } from '../testing/inbox-fake.js';
+import type { Conversion, ExchangeRates } from './exchange-rates.js';
 import { InMemoryObligations } from '../testing/obligations-fake.js';
 import { InMemoryTransactions } from '../testing/transactions-fake.js';
 import { TransactionsService } from '../transactions/transactions.service.js';
@@ -48,6 +49,12 @@ const TELEKOM_PAYMENT = {
 };
 
 let inbox: InMemoryInbox;
+const RATE: Conversion | null = {
+  amountMinor: 114_989,
+  rate: 57.4946,
+  rateDay: '2026-11-07',
+};
+let rates: { convert: ReturnType<typeof vi.fn> };
 let obligations: InMemoryObligations;
 let obligationsService: ObligationsService;
 let categories: InMemoryCategories;
@@ -68,6 +75,12 @@ beforeEach(async () => {
   const billRecords = new InMemoryBills(obligations, transactions);
   bills = new BillsService(billRecords, obligations, clock);
   inbox = new InMemoryInbox();
+  const users = new InMemoryUsers();
+  users.rows.push(
+    { id: A, baseCurrency: 'MKD' } as (typeof users.rows)[number],
+    { id: B, baseCurrency: 'USD' } as (typeof users.rows)[number],
+  );
+  rates = { convert: vi.fn(async () => RATE) };
   service = new InboundEmailService(
     inbox,
     billRecords,
@@ -76,6 +89,8 @@ beforeEach(async () => {
     obligationsService,
     new TransactionsService(transactions, categories, clock),
     clock,
+    users,
+    rates as unknown as ExchangeRates,
   );
 });
 
@@ -338,7 +353,7 @@ describe('what an email does to the plan', () => {
     const item = (await service.list(A)).items[0]!;
     expect(item).toMatchObject({ outcome: 'new_bill', dueDate: null });
     expect((await failure(service.confirm(A, item.id))).getStatus()).toBe(400);
-    await service.confirm(A, item.id, [], false, '2026-12-15');
+    await service.confirm(A, item.id, [], false, { dueDate: '2026-12-15' });
     expect(await planned('2026-12', '1100000001')).toMatchObject({ dueDate: '2026-12-15' });
   });
 
@@ -403,6 +418,64 @@ describe('what an email does to the plan', () => {
     const waiting = (await service.list(A)).items;
     expect(waiting).toHaveLength(1);
     expect(waiting[0]!.outcome).toBe('paid_differs');
+  });
+});
+
+describe('a bill in another currency', () => {
+  const RECEIPT = {
+    from: 'Anthropic, PBC <invoice+statements@mail.anthropic.com>',
+    subject: 'Your receipt from Anthropic, PBC #1000-2000-3000',
+    text: 'Receipt from Anthropic, PBC $20.00 Paid on November 7, 2026 with [Visa] Total $20.00 Amount paid $20.00',
+  };
+
+  it('converts a receipt at the rate of the day it was paid', async () => {
+    await service.paste(A, RECEIPT);
+    expect(rates.convert).toHaveBeenCalledWith(2_000, 'USD', 'MKD', '2026-11-07');
+    const item = (await service.list(A)).items[0]!;
+    expect(item).toMatchObject({
+      name: 'Anthropic',
+      outcome: 'add_expense',
+      amountMinor: 114_989,
+      foreign: { currency: 'USD', amountMinor: 2_000, rate: 57.4946, rateDay: '2026-11-07' },
+    });
+    await service.confirm(A, item.id);
+    expect(transactions.rows[0]).toMatchObject({ amountMinor: 114_989, occurredOn: '2026-11-07' });
+  });
+
+  it("takes the person's own amount over the converted one", async () => {
+    await service.paste(A, RECEIPT);
+    const { id } = (await service.list(A)).items[0]!;
+    await service.confirm(A, id, [], false, { amountMinor: 117_000 });
+    expect(transactions.rows[0]).toMatchObject({ amountMinor: 117_000 });
+  });
+
+  it('leaves an amount in the own currency alone', async () => {
+    await service.paste(B, RECEIPT);
+    expect((await service.list(B)).items[0]).toMatchObject({ amountMinor: 2_000, foreign: null });
+    expect(rates.convert).not.toHaveBeenCalled();
+  });
+
+  it('asks for the amount when there is no rate', async () => {
+    rates.convert.mockResolvedValue(null);
+    await service.paste(A, RECEIPT);
+    const item = (await service.list(A)).items[0]!;
+    expect(item).toMatchObject({
+      outcome: 'add_expense',
+      amountMinor: null,
+      foreign: { currency: 'USD', amountMinor: 2_000, rate: null },
+    });
+    expect((await failure(service.confirm(A, item.id))).getStatus()).toBe(400);
+    await service.confirm(A, item.id, [], false, { amountMinor: 116_000 });
+    expect(transactions.rows[0]).toMatchObject({ amountMinor: 116_000 });
+  });
+
+  it('waits for the person even from a trusted sender, and is not filed twice', async () => {
+    await inbox.trust(A, 'invoice+statements@mail.anthropic.com');
+    await service.paste(A, RECEIPT);
+    rates.convert.mockResolvedValue({ amountMinor: 115_500, rate: 57.75, rateDay: '2026-11-08' });
+    expect(await service.paste(A, RECEIPT)).toEqual({ accepted: false });
+    expect((await service.list(A)).items).toHaveLength(1);
+    expect(transactions.rows).toHaveLength(0);
   });
 });
 

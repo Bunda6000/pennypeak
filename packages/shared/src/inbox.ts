@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { MAX_BULK_PAY } from './bills.js';
-import { isoDateSchema } from './transactions.js';
+import { amountMinorSchema, isoDateSchema } from './transactions.js';
 
 /** What an email turned out to be. */
 export type InboxEmailKind = 'invoice' | 'payment' | 'unknown';
@@ -26,6 +26,18 @@ export interface InboxPaidItem {
   period: string | null;
 }
 
+/** An amount in another currency than the person's own, and how it was converted. */
+export interface ForeignAmount {
+  /** ISO code, such as "USD". */
+  currency: string;
+  /** What the email says, in hundredths of that currency. */
+  amountMinor: number;
+  /** What one unit was worth in the person's currency; null when no rate was found. */
+  rate: number | null;
+  /** The day of the rate, "YYYY-MM-DD". */
+  rateDay: string | null;
+}
+
 /** An email waiting for the person to confirm what it means. Only what was read is kept, never the email text. */
 export interface InboxItemResponse {
   id: string;
@@ -37,7 +49,10 @@ export interface InboxItemResponse {
   kind: InboxEmailKind;
   /** Who sent it when the app knows the sender's layout ("vodovod", "telekom"), else "generic". */
   sender: string;
+  /** In the person's own currency; null when it was not read or could not be converted. */
   amountMinor: number | null;
+  /** Set when the email is in another currency. */
+  foreign: ForeignAmount | null;
   /** Invoices: the last day to pay, "YYYY-MM-DD". */
   dueDate: string | null;
   /** Payments: the day it was paid, "YYYY-MM-DD". */
@@ -107,6 +122,8 @@ export const confirmInboxSchema = z.object({
     .default([]),
   /** A new planned bill whose email did not say when it is due. */
   dueDate: isoDateSchema.optional(),
+  /** The amount in the person's own currency, when they corrected a converted one or typed it in. */
+  amountMinor: amountMinorSchema.optional(),
   /** Apply emails from this sender automatically from now on. */
   trustSender: z.boolean().optional(),
 });

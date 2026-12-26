@@ -9,6 +9,17 @@ export function setCurrency(currency: CurrencyCode): void {
   current = isCurrencyCode(currency) ? currency : DEFAULT_CURRENCY;
 }
 
+/** An amount in another currency, with its code: 2000 USD → "USD 20.00". */
+export function formatForeign(minor: number, currency: string, locale = currentLocale()): string {
+  return new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency,
+    currencyDisplay: 'code',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(minor / 100);
+}
+
 export const getCurrency = (): CurrencyCode => current;
 
 /**

@@ -1,6 +1,6 @@
 # ADR-038: One currency per user, no conversion
 
-**Status:** Accepted · **Date:** 2026-12-08 · **Supersedes in part:** ADR-008, ADR-028
+**Status:** Accepted · **Date:** 2026-12-08 · **Supersedes in part:** ADR-008, ADR-028 · **Changed for incoming bills by:** ADR-069
 
 **Context:** PennyPeak began as a copy of Budget.xlsx: amounts in denars with a euro column at a rate of 61.5. The app is meant for people anywhere, who will not know MKD. The product owner asked for a choice of currency in which amounts are shown, and that changing it must **not** change the numbers, only the currency.
 

@@ -8,8 +8,10 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { localDay } from '../../format';
 import { useT } from '../../i18n/translate';
-import { formatMoney } from '../../money';
+import { currentLocale } from '../../i18n/language';
+import { formatForeign, formatMoney, getCurrency } from '../../money';
 import { useAuth } from '../auth/AuthContext';
+import { editableAmount, parseMinor } from '../spending/amount';
 import { formatMonth } from '../spending/months';
 import { formatDueDate } from '../obligations/obligationText';
 import { ForwardingPanel } from './ForwardingPanel';
@@ -36,6 +38,16 @@ function billLabel(bill: BillResponse): string {
   return `${bill.obligationName} · ${formatDueDate(bill)} · ${formatMoney(bill.amountMinor)}`;
 }
 
+/** What the person added to what the email says. */
+interface Said {
+  dueDate?: string;
+  amountMinor?: number;
+}
+
+/** "57.4946": enough digits to check the sum, whatever the two currencies are. */
+const rateText = (rate: number) =>
+  new Intl.NumberFormat(currentLocale(), { maximumSignificantDigits: 6 }).format(rate);
+
 function Card({
   item,
   bills,
@@ -46,7 +58,7 @@ function Card({
   item: InboxItemResponse;
   bills: BillResponse[];
   busy: boolean;
-  onConfirm: (ids: string[], trust: boolean, dueDate?: string) => void;
+  onConfirm: (ids: string[], trust: boolean, said: Said) => void;
   onIgnore: () => void;
 }) {
   const { t } = useT();
@@ -55,32 +67,68 @@ function Card({
   const [trust, setTrust] = useState(false);
   const [due, setDue] = useState('');
   const [askDue, setAskDue] = useState(false);
+  const [amountText, setAmountText] = useState('');
+  const [changing, setChanging] = useState(false);
+  const [askAmount, setAskAmount] = useState(false);
   const suggested = item.suggestedBillIds
     .map((id) => bills.find((b) => b.id === id))
     .filter((b): b is BillResponse => b !== undefined);
   const invoice = item.kind === 'invoice';
+  const { foreign } = item;
+  const amount =
+    item.amountMinor !== null
+      ? formatMoney(item.amountMinor)
+      : foreign
+        ? formatForeign(foreign.amountMinor, foreign.currency)
+        : '?';
   const headline = invoice
     ? t(item.dueDate ? 'inbox.invoice' : 'inbox.invoiceNoDue', {
         name: item.name,
-        amount: item.amountMinor === null ? '?' : formatMoney(item.amountMinor),
+        amount,
         due: item.dueDate ? dueText(item.dueDate) : '',
       })
     : t('inbox.payment', {
-        amount: item.amountMinor === null ? '?' : formatMoney(item.amountMinor),
+        name: item.name,
+        amount,
         day: item.paidOn ? dayText(item.paidOn) : t('inbox.today'),
       });
-  const ready = !fixing && item.outcome !== 'review' && item.amountMinor !== null;
+  const ready = !fixing && item.outcome !== 'review' && (item.amountMinor !== null || !!foreign);
   // An invoice nobody planned: it goes into the plan, and only a missing due date is asked for.
   const newBill = ready && item.outcome === 'new_bill';
   const needsDue = newBill && !item.dueDate;
-  const paid = item.amountMinor === null ? '?' : formatMoney(item.amountMinor);
+  // An amount in another currency without a rate is asked for; a converted one can be corrected.
+  const typesAmount = foreign !== null && (item.amountMinor === null || changing);
+  const paid = amount;
   const planned = item.plannedAmountMinor === null ? '?' : formatMoney(item.plannedAmountMinor);
   const billNames = suggested.map(billLabel).join(', ');
+
+  /** Confirms with what the person typed, or shows what is still missing. */
+  const confirm = (ids: string[]) => {
+    const typed = typesAmount ? parseMinor(amountText) : null;
+    const noAmount = typesAmount && !(typed && typed > 0);
+    const noDue = needsDue && !due;
+    setAskAmount(noAmount);
+    setAskDue(noDue);
+    if (noAmount || noDue) return;
+    onConfirm(ids, trust, {
+      ...(typed && { amountMinor: typed }),
+      ...(needsDue && { dueDate: due }),
+    });
+  };
 
   return (
     <li className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
       <p className="text-xs uppercase tracking-wide text-gray-500">{item.from}</p>
       <p className="mt-1 font-medium">{headline}</p>
+      {foreign && foreign.rate !== null && foreign.rateDay && (
+        <p className="text-sm text-gray-600">
+          {t('inbox.rate', {
+            original: formatForeign(foreign.amountMinor, foreign.currency),
+            rate: rateText(foreign.rate),
+            day: dueText(foreign.rateDay),
+          })}
+        </p>
+      )}
       {item.reference && (
         <p className="text-sm text-gray-600">{t('inbox.ref', { ref: item.reference })}</p>
       )}
@@ -96,9 +144,41 @@ function Card({
             t('inbox.newBill', { month: formatMonth(item.dueDate.slice(0, 7)) })}
           {item.outcome === 'paid_match' && t('inbox.paidMatch', { planned, bill: billNames })}
           {item.outcome === 'paid_differs' &&
-            t('inbox.paidDiffers', { planned, paid, bill: billNames })}
+            t(item.amountMinor === null ? 'inbox.markPaid' : 'inbox.paidDiffers', {
+              planned,
+              paid,
+              bill: billNames,
+            })}
           {item.outcome === 'add_expense' && t('inbox.addExpense')}
         </p>
+      )}
+      {typesAmount && (
+        <div className="mt-2">
+          <label htmlFor={`amount-${item.id}`} className="block text-sm text-gray-800">
+            {t(item.amountMinor === null ? 'inbox.howMuch' : 'inbox.amountIn', {
+              currency: getCurrency(),
+            })}
+          </label>
+          <input
+            id={`amount-${item.id}`}
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            className="mt-1 min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3 py-2"
+            value={amountText}
+            onChange={(e) => {
+              setAmountText(e.target.value);
+              setAskAmount(false);
+            }}
+            aria-invalid={askAmount || undefined}
+            aria-describedby={askAmount ? `amount-error-${item.id}` : undefined}
+          />
+          {askAmount && (
+            <p id={`amount-error-${item.id}`} role="alert" className="mt-1 text-sm text-red-700">
+              {t('inbox.amountMissing')}
+            </p>
+          )}
+        </div>
       )}
       {needsDue && (
         <div className="mt-2">
@@ -167,17 +247,7 @@ function Card({
             type="button"
             className={primary}
             disabled={busy}
-            onClick={() => {
-              if (needsDue && !due) {
-                setAskDue(true);
-                return;
-              }
-              onConfirm(
-                suggested.map((b) => b.id),
-                trust,
-                needsDue ? due : undefined,
-              );
-            }}
+            onClick={() => confirm(suggested.map((b) => b.id))}
           >
             {t(newBill ? 'inbox.addToPlan' : 'inbox.confirm')}
           </button>
@@ -187,7 +257,7 @@ function Card({
             type="button"
             className={primary}
             disabled={busy || chosen.length === 0}
-            onClick={() => onConfirm(chosen, trust)}
+            onClick={() => confirm(chosen)}
           >
             {t('inbox.confirm')}
           </button>
@@ -200,6 +270,19 @@ function Card({
           {t('inbox.ignore')}
         </button>
       </div>
+      {foreign && item.amountMinor !== null && !changing && (
+        <button
+          type="button"
+          className="mt-2 mr-4 min-h-11 text-sm text-emerald-700 underline"
+          disabled={busy}
+          onClick={() => {
+            setAmountText(editableAmount(item.amountMinor!));
+            setChanging(true);
+          }}
+        >
+          {t('inbox.changeAmount')}
+        </button>
+      )}
       {item.outcome === 'new_bill' && bills.length > 0 && (
         <button
           type="button"
@@ -334,12 +417,12 @@ export function InboxPage() {
                   item={item}
                   bills={load.bills}
                   busy={busy}
-                  onConfirm={(ids, trust, dueDate) =>
+                  onConfirm={(ids, trust, said) =>
                     act(() =>
                       authedSend('POST', `/inbox/${item.id}/confirm`, {
                         billIds: ids,
                         ...(trust && { trustSender: true }),
-                        ...(dueDate && { dueDate }),
+                        ...said,
                       }),
                     )
                   }

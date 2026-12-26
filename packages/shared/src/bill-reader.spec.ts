@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseDay, parseMoney, readEmail } from './bill-reader.js';
+import { emailCurrency, parseDay, parseMoney, readEmail } from './bill-reader.js';
 
 // Invented numbers and names, laid out the way the real emails are.
 const WATER_INVOICE = `Почитувани,
@@ -290,5 +290,35 @@ describe('EVN electricity bills', () => {
       customerRef: '100000001',
       hasInterest: true,
     });
+  });
+});
+
+describe('the currency of an amount', () => {
+  const read = (text: string) => readEmail({ from: 'a@b.test', subject: 'Invoice', text });
+  it.each([
+    ['Total $20.00', '$'],
+    ['Amount due: US$20.00', 'USD'],
+    ['Amount due $20.00 CAD', 'CAD'],
+    ['Total: 20.00 USD', 'USD'],
+    ['Amount due: 20.00 €', 'EUR'],
+    ['Amount due: EUR 20.00', 'EUR'],
+    ['Rechnungsbetrag: 20,00 €', 'EUR'],
+    ['Total £20.00', 'GBP'],
+    ['Износ: 20 ден.', 'MKD'],
+    ['на износ од 20.00 денари', 'MKD'],
+    ['Currency: CHF. Amount due: 20.00', 'CHF'],
+    ['Amount due: 20.00. All amounts in SGD.', 'SGD'],
+    ['Amount due: 20.00', null],
+  ])('%s', (text, currency) => {
+    expect(read(text)).toMatchObject({ amountMinor: 2_000, currency });
+  });
+
+  it('reads "$" and "¥" as the own currency when it is written that way', () => {
+    expect(emailCurrency('$', 'MKD')).toBe('USD');
+    expect(emailCurrency('$', 'AUD')).toBe('AUD');
+    expect(emailCurrency('¥', 'CNY')).toBe('CNY');
+    expect(emailCurrency('¥', 'EUR')).toBe('JPY');
+    expect(emailCurrency(null, 'MKD')).toBe('MKD');
+    expect(emailCurrency('EUR', 'MKD')).toBe('EUR');
   });
 });

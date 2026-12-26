@@ -19,6 +19,8 @@ export interface ReadEmail {
   kind: EmailKind;
   sender: EmailSender;
   amountMinor: number | null;
+  /** "USD", or a bare "$" or "¥" (see `emailCurrency`); null when the email does not say. */
+  currency: string | null;
   /** Invoices: the last day to pay. */
   dueDate: string | null;
   /** Payments: the day it was paid, when the email says. */
@@ -144,6 +146,7 @@ const EMPTY: ReadEmail = {
   kind: 'unknown',
   sender: 'generic',
   amountMinor: null,
+  currency: null,
   dueDate: null,
   paidOn: null,
   reference: null,
@@ -240,7 +243,55 @@ function readTelekom(kind: EmailKind, body: string): Partial<ReadEmail> {
   return {};
 }
 
-const CURRENCY = '(?:[£$€]|eur|usd|gbp|chf|mkd|ден\\.?|денари)';
+/** Codes that can stand next to an amount. "TRY" and "ALL" are left out: they are English words. */
+const CODES =
+  'usd|eur|gbp|chf|mkd|jpy|cny|aud|cad|hkd|sgd|nzd|sek|nok|dkk|pln|czk|huf|ron|bgn|rsd|bam|ils|inr|krw|mxn|thb|zar|brl';
+const CODE = `(?:${CODES})(?![a-z])`;
+const CURRENCY = `(?:(?:us|au|a|ca|c|hk|s|nz|r)\\$|[£$€¥₹₺]|${CODE}|euros?(?![a-z])|dollars?(?![a-z])|zł|kč|денари|ден\\.?|евра|евро|долари)`;
+const CURRENCY_NAMES: Record<string, string> = {
+  us$: 'USD',
+  au$: 'AUD',
+  a$: 'AUD',
+  ca$: 'CAD',
+  c$: 'CAD',
+  hk$: 'HKD',
+  s$: 'SGD',
+  nz$: 'NZD',
+  r$: 'BRL',
+  '£': 'GBP',
+  '€': 'EUR',
+  '₹': 'INR',
+  '₺': 'TRY',
+  euro: 'EUR',
+  euros: 'EUR',
+  евра: 'EUR',
+  евро: 'EUR',
+  dollar: '$',
+  dollars: '$',
+  долари: 'USD',
+  денари: 'MKD',
+  ден: 'MKD',
+  'ден.': 'MKD',
+  zł: 'PLN',
+  kč: 'CZK',
+};
+const currencyOf = (raw: string): string => {
+  const text = raw.toLowerCase();
+  return CURRENCY_NAMES[text] ?? text.toUpperCase();
+};
+
+const DOLLARS = ['USD', 'AUD', 'CAD', 'HKD', 'SGD', 'NZD'];
+const YENS = ['JPY', 'CNY'];
+/**
+ * The currency of an email for a person whose own currency is `own`. A bare "$" is their own dollar
+ * if they use one, else the American one; "¥" works the same way.
+ */
+export function emailCurrency(read: string | null, own: string): string {
+  if (read === '$') return DOLLARS.includes(own) ? own : 'USD';
+  if (read === '¥') return YENS.includes(own) ? own : 'JPY';
+  return read ?? own;
+}
+
 /** Labels that are clearly about what to pay, so the amount may be written bare. */
 const STRONG_AMOUNT_LABELS = [
   // EVN: this bill alone. "Вкупно за плаќање" further down adds the unpaid bills before it.
@@ -278,44 +329,64 @@ const WEAK_AMOUNT_LABELS = [
 ];
 
 /** Also "1 234,50": a space may group thousands, but only when the decimals show it is money. */
-const AMOUNT = '(\\d{1,3}(?: \\d{3})+[.,]\\d{2}|\\d[\\d.,]*\\d|\\d)';
+const AMOUNT = '\\d{1,3}(?: \\d{3})+[.,]\\d{2}|\\d[\\d.,]*\\d|\\d';
 
 /** A day such as "21.12.2026", which must never be read as an amount. */
 const LOOKS_LIKE_DAY = /^\d{1,2}[./]\d{1,2}[./]\d{2,4}$/;
 
-/** The first money amount that follows `pattern` in the text, skipping dates and "due date" labels. */
-function amountAfter(
-  body: string,
-  pattern: string,
-  group: (m: RegExpMatchArray) => string | undefined,
-) {
+interface Money {
+  amountMinor: number;
+  currency: string | null;
+}
+
+/**
+ * The first money amount that follows `pattern` in the text, skipping dates and "due date" labels.
+ * The pattern names the amount `a` or `b`, and the currency written before and after it `x` and `y`.
+ */
+function amountAfter(body: string, pattern: string): Money | null {
   for (const m of body.matchAll(new RegExp(pattern, 'gi'))) {
     // "Рок за плаќање" is a due date, not "за плаќање" (to pay).
     if (/рок $/i.test(body.slice(Math.max(0, m.index! - 4), m.index!))) continue;
-    const raw = group(m);
+    const { a, b, x, y, z } = m.groups ?? {};
+    const raw = a ?? b;
     if (!raw || LOOKS_LIKE_DAY.test(raw)) continue;
-    const value = parseMoney(raw);
-    if (value) return value;
+    const amountMinor = parseMoney(raw);
+    if (!amountMinor) continue;
+    // "$20.00 CAD": the code says more than the sign.
+    const signs = [y ?? z, x].filter((c) => c !== undefined).map(currencyOf);
+    const currency = signs.find((c) => c.length === 3) ?? signs[0] ?? null;
+    return { amountMinor, currency };
   }
   return null;
 }
 
-function findAmount(body: string): number | null {
-  for (const label of STRONG_AMOUNT_LABELS) {
-    const value = amountAfter(
-      body,
-      `${label}[: ]+(?:е |од |of |is )?${CURRENCY}? ?${AMOUNT}`,
-      (m) => m[1],
-    );
-    if (value) return value;
-  }
-  for (const label of WEAK_AMOUNT_LABELS) {
-    const value = amountAfter(
-      body,
-      `${label}[: ]+(?:of |is )?(?:${CURRENCY} ?${AMOUNT}|${AMOUNT} ?${CURRENCY})`,
-      (m) => m[1] ?? m[2],
-    );
-    if (value) return value;
+/** "Currency: USD", "all amounts in EUR": said once for the whole bill. */
+function statedCurrency(body: string): string | null {
+  const m = new RegExp(
+    `(?:currency|валута|währung|devise)[: ]+(${CODE})|(?:amounts?|prices) (?:are )?(?:shown )?in (${CODE})`,
+    'i',
+  ).exec(body);
+  return m ? (m[1] ?? m[2])!.toUpperCase() : null;
+}
+
+function findAmount(body: string): Money | null {
+  const patterns = [
+    ...STRONG_AMOUNT_LABELS.map(
+      (label) =>
+        `${label}[: ]+(?:е |од |of |is )?(?<x>${CURRENCY})? ?(?<a>${AMOUNT})(?: ?(?<y>${CURRENCY}))?`,
+    ),
+    ...WEAK_AMOUNT_LABELS.map(
+      (label) =>
+        `${label}[: ]+(?:of |is )?(?:(?<x>${CURRENCY}) ?(?<a>${AMOUNT})(?: ?(?<y>${CODE}))?|(?<b>${AMOUNT}) ?(?<z>${CURRENCY}))`,
+    ),
+  ];
+  for (const pattern of patterns) {
+    const found = amountAfter(body, pattern);
+    if (!found) continue;
+    if (found.currency?.length === 3) return found;
+    const stated = statedCurrency(body);
+    const fits = found.currency !== '$' || (stated && DOLLARS.includes(stated));
+    return stated && fits ? { ...found, currency: stated } : found;
   }
   return null;
 }
@@ -340,8 +411,10 @@ function readGeneric(kind: EmailKind, body: string): Partial<ReadEmail> {
     /(?:account (?:number|no\.?)|customer (?:number|no\.?|id)|subscriber number|код на претплатник|број на корисник|kunden-?(?:nummer|nr\.?)|(?:numéro|n[°º]) (?:de )?client)[: #]*([A-Za-z0-9][\w.-]{3,})/i.exec(
       body,
     );
+  const money = findAmount(body);
   return {
-    amountMinor: findAmount(body),
+    amountMinor: money?.amountMinor ?? null,
+    currency: money?.currency ?? null,
     dueDate: kind === 'invoice' && due ? parseDayText(due[1]!) : null,
     paidOn: kind === 'payment' && paidOn ? parseDayText(paidOn[1]!) : null,
     reference: kind === 'invoice' ? (number?.[1] ?? null) : null,
@@ -361,6 +434,7 @@ export function readEmail(input: EmailInput): ReadEmail {
         : readGeneric(kind, body);
   return {
     ...EMPTY,
+    ...(sender !== 'generic' && { currency: 'MKD' }),
     ...found,
     kind,
     sender,

@@ -22,6 +22,7 @@ import { TransactionsService } from '../transactions/transactions.service.js';
 import { ApiException } from '../common/api.exception.js';
 import { Clock } from '../common/clock.js';
 import {
+  emailCurrency,
   type EmailSender,
   looksLikeBillName,
   needsAttachment,
@@ -30,6 +31,8 @@ import {
   readWithAttachments,
   unwrapForwarded,
 } from '@pennypeak/shared';
+import { USERS_REPOSITORY, type UsersRepository } from '../users/users.repository.js';
+import { ExchangeRates } from './exchange-rates.js';
 import { type IncomingPdf, readPdfs } from './pdf-text.js';
 import {
   type ForwardingConfirmation,
@@ -139,6 +142,8 @@ export class InboundEmailService {
     private readonly obligations: ObligationsService,
     private readonly transactions: TransactionsService,
     private readonly clock: Clock,
+    @Inject(USERS_REPOSITORY) private readonly users: UsersRepository,
+    private readonly rates: ExchangeRates,
   ) {}
 
   /** The forwarding address of a user; null until the server is set up to receive email. */
@@ -239,7 +244,7 @@ export class InboundEmailService {
       subject: original.subject.slice(0, 300),
       kind: read.kind,
       sender: read.sender,
-      amountMinor: read.amountMinor,
+      ...(await this.inOwnCurrency(userId, read)),
       dueDate: read.dueDate,
       paidOn: read.paidOn,
       reference: read.reference,
@@ -260,6 +265,33 @@ export class InboundEmailService {
     return true;
   }
 
+  /**
+   * The amount in the person's own currency. A receipt is converted at the rate of the day it was
+   * paid, an invoice at the rate of the day it arrived. Without a rate the person is asked.
+   */
+  private async inOwnCurrency(
+    userId: string,
+    read: ReadEmail,
+  ): Promise<Pick<NewInboxEmail, 'amountMinor' | 'foreign'>> {
+    const { amountMinor } = read;
+    const own = (await this.users.findById(userId))?.baseCurrency;
+    const currency = own && emailCurrency(read.currency, own);
+    if (amountMinor === null || !currency || currency === own)
+      return { amountMinor, foreign: null };
+    const today = this.clock.now().toISOString().slice(0, 10);
+    const day = read.kind === 'payment' && read.paidOn && read.paidOn < today ? read.paidOn : today;
+    const converted = await this.rates.convert(amountMinor, currency, own, day);
+    return {
+      amountMinor: converted?.amountMinor ?? null,
+      foreign: {
+        currency,
+        amountMinor,
+        rate: converted?.rate ?? null,
+        rateDay: converted?.rateDay ?? null,
+      },
+    };
+  }
+
   /** Keeps what a provider sent to confirm forwarding. Only the newest one counts. */
   private async keepConfirmation(
     userId: string,
@@ -273,6 +305,7 @@ export class InboundEmailService {
       kind: 'unknown',
       sender: CONFIRMATION_SENDER,
       amountMinor: null,
+      foreign: null,
       dueDate: null,
       paidOn: null,
       reference: code ?? link,
@@ -302,6 +335,8 @@ export class InboundEmailService {
   private async applyIfTrusted(userId: string, record: InboxEmailRecord): Promise<void> {
     const trusted = await this.inbox.listTrusted(userId);
     if (!trusted.includes(record.fromAddress)) return;
+    // A converted amount is close, not exact: the bank uses its own rate.
+    if (record.foreign) return;
     const plan = await this.plan(userId, record, await this.billRecords.listUnpaid(userId));
     if (plan.outcome === 'review' || plan.outcome === 'paid_differs') return;
     // Without a due date, or with one far ahead (it may be misread), the person has a look first.
@@ -330,6 +365,7 @@ export class InboundEmailService {
       const plan = await this.plan(userId, record, unpaid);
       const canTrust =
         plan.outcome !== 'review' &&
+        !record.foreign &&
         !trusted.includes(record.fromAddress) &&
         (await this.inbox.senderHistory(userId, record.fromAddress)).applied >=
           APPLIED_BEFORE_OFFER;
@@ -363,8 +399,10 @@ export class InboundEmailService {
   /** Decides what an email means for the person's plan. Reads only; nothing is changed. */
   private async plan(userId: string, email: InboxEmailRecord, unpaid: BillRecord[]): Promise<Plan> {
     const review: Plan = { outcome: 'review', billIds: [], plannedMinor: null };
+    // An amount without a rate is known all the same: the person says what it is in their currency.
+    const noAmount = email.amountMinor === null && !email.foreign;
     if (email.kind === 'invoice') {
-      if (email.amountMinor === null) return review;
+      if (noAmount) return review;
       const byRef = email.reference ? unpaid.find((b) => b.invoiceRef === email.reference) : null;
       if (byRef) return { outcome: 'update_bill', billIds: [byRef.id], plannedMinor: null };
       const mine = await this.knownBills(userId, email, unpaid);
@@ -376,7 +414,7 @@ export class InboundEmailService {
       return { outcome: 'new_bill', billIds: [], plannedMinor: null };
     }
     if (email.kind === 'payment') {
-      if (email.amountMinor === null) return review;
+      if (noAmount) return review;
       const refs = new Set(email.paidItems.map((p) => p.reference));
       let matched = unpaid.filter((b) => b.invoiceRef && refs.has(b.invoiceRef));
       if (matched.length === 0) {
@@ -410,18 +448,23 @@ export class InboundEmailService {
   /**
    * The person confirmed the email. With bills chosen, an invoice fills in the amount of that one
    * bill and a payment pays those bills. Without, PennyPeak does what the email says (see `Plan`).
-   * `dueDate` is asked for a new bill whose email did not say it.
+   * `said` is what the person added: when a new bill is due if the email did not say it, and the
+   * amount in their own currency if the email is in another one.
    */
   async confirm(
     userId: string,
     id: string,
     billIds: string[] = [],
     trustSender = false,
-    dueDate?: string,
+    said: { dueDate?: string; amountMinor?: number } = {},
   ): Promise<InboxResponse> {
     const found = await this.inbox.find(userId, id);
     if (!found) throw notFound();
-    const email = { ...found, dueDate: found.dueDate ?? dueDate ?? null };
+    const email = {
+      ...found,
+      dueDate: found.dueDate ?? said.dueDate ?? null,
+      amountMinor: (found.foreign && said.amountMinor) || found.amountMinor,
+    };
     if (email.status !== 'pending') throw conflict('This email was already handled.');
     let plan: Plan;
     if (billIds.length > 0) {
@@ -440,6 +483,7 @@ export class InboundEmailService {
 
   /** Does what the plan says, then marks the email applied. */
   private async apply(userId: string, email: InboxEmailRecord, plan: Plan): Promise<void> {
+    if (email.foreign && email.amountMinor === null) throw invalid('Enter the amount.');
     let obligationId: string | null = null;
     switch (plan.outcome) {
       case 'update_bill': {
@@ -588,6 +632,7 @@ function toItem(record: InboxEmailRecord, plan: Plan, canTrust: boolean): InboxI
     kind: record.kind,
     sender: record.sender,
     amountMinor: record.amountMinor,
+    foreign: record.foreign,
     dueDate: record.dueDate,
     paidOn: record.paidOn,
     reference: record.reference,

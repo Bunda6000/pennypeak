@@ -59,9 +59,9 @@ model User {
   pushSubscriptions   PushSubscription[]
   mailboxConnection   MailboxConnection?
   /// Secret part of the address bills are forwarded to ("bills-<token>@..."). Made when first needed.
-  inboxToken          String?   @unique @map("inbox_token")
+  inboxToken          String?              @unique @map("inbox_token")
   /// When the first bill arrived at that address; empty again when the person gets a new address.
-  inboxUsedAt         DateTime? @map("inbox_used_at")
+  inboxUsedAt         DateTime?            @map("inbox_used_at")
   ideaDismissals      IdeaDismissal[]
   connectorGrants     ConnectorGrant[]
   connectorCodes      ConnectorCode[]
@@ -478,26 +478,32 @@ enum InboundEmailStatus {
 /// A forwarded email the app has read and the person has not yet confirmed. Only what was read is
 /// stored (amounts, dates, invoice number), never the text of the email.
 model InboundEmail {
-  id           String             @id @default(uuid()) @db.Uuid
-  userId       String             @map("user_id") @db.Uuid
-  receivedAt   DateTime           @default(now()) @map("received_at")
-  fromAddress  String             @map("from_address")
-  subject      String
-  status       InboundEmailStatus @default(pending)
+  id              String             @id @default(uuid()) @db.Uuid
+  userId          String             @map("user_id") @db.Uuid
+  receivedAt      DateTime           @default(now()) @map("received_at")
+  fromAddress     String             @map("from_address")
+  subject         String
+  status          InboundEmailStatus @default(pending)
   /// invoice, payment or unknown.
-  kind         String
+  kind            String
   /// The sender layout that was used: vodovod, telekom or generic.
-  sender       String
-  amountMinor  BigInt?            @map("amount_minor")
-  dueDate      DateTime?          @map("due_date") @db.Date
-  paidOn       DateTime?          @map("paid_on") @db.Date
-  reference    String?
-  customerRef  String?            @map("customer_ref")
-  hasInterest  Boolean            @default(false) @map("has_interest")
+  sender          String
+  /// In the person's own currency; empty when it was not read or could not be converted.
+  amountMinor     BigInt?            @map("amount_minor")
+  /// Set when the email is in another currency: what it says, and the rate it was converted at.
+  foreignCurrency String?            @map("foreign_currency")
+  foreignMinor    BigInt?            @map("foreign_minor")
+  foreignRate     Decimal?           @map("foreign_rate") @db.Decimal(20, 10)
+  foreignRateDay  DateTime?          @map("foreign_rate_day") @db.Date
+  dueDate         DateTime?          @map("due_date") @db.Date
+  paidOn          DateTime?          @map("paid_on") @db.Date
+  reference       String?
+  customerRef     String?            @map("customer_ref")
+  hasInterest     Boolean            @default(false) @map("has_interest")
   /// For payment confirmations: the invoices it covered, as [{reference, amountMinor, period}].
-  paidItems    Json               @default("[]") @map("paid_items")
+  paidItems       Json               @default("[]") @map("paid_items")
   /// The obligation the person confirmed this email for; the next email from the same sender and customer is matched to it.
-  obligationId String?            @map("obligation_id") @db.Uuid
+  obligationId    String?            @map("obligation_id") @db.Uuid
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

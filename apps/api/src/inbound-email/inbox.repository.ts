@@ -1,4 +1,4 @@
-import type { PaidItem } from '@pennypeak/shared';
+import type { ForeignAmount, PaidItem } from '@pennypeak/shared';
 
 export const INBOX_REPOSITORY = Symbol('INBOX_REPOSITORY');
 
@@ -10,7 +10,10 @@ export interface NewInboxEmail {
   subject: string;
   kind: 'invoice' | 'payment' | 'unknown';
   sender: string;
+  /** In the person's own currency. */
   amountMinor: number | null;
+  /** What the email said, when that is another currency. */
+  foreign: ForeignAmount | null;
   /** "YYYY-MM-DD". */
   dueDate: string | null;
   paidOn: string | null;

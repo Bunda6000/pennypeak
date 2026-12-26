@@ -116,7 +116,7 @@ export class InboxController {
     @Param('id', UuidParamPipe) id: string,
     @Body(new ZodValidationPipe<ConfirmInboxData>(confirmInboxSchema)) body: ConfirmInboxData,
   ): Promise<InboxResponse> {
-    return this.emails.confirm(user.id, id, body.billIds, body.trustSender, body.dueDate);
+    return this.emails.confirm(user.id, id, body.billIds, body.trustSender, body);
   }
 
   /** Stop applying a sender's emails automatically. */

@@ -43,6 +43,11 @@ function fill(email: ReadEmail, pdf: ReadEmail): ReadEmail {
   const base = {
     ...email,
     amountMinor: email.amountMinor ?? pdf.amountMinor,
+    // The currency belongs to its amount; the same amount in the PDF may say it when the email does not.
+    currency:
+      email.amountMinor === null || (!email.currency && email.amountMinor === pdf.amountMinor)
+        ? pdf.currency
+        : email.currency,
     customerRef: email.customerRef ?? pdf.customerRef,
   };
   if (email.kind === 'payment') {

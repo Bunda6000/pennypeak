@@ -21,6 +21,10 @@ interface Row {
   kind: string;
   sender: string;
   amountMinor: bigint | null;
+  foreignCurrency: string | null;
+  foreignMinor: bigint | null;
+  foreignRate: unknown;
+  foreignRateDay: Date | null;
   dueDate: Date | null;
   paidOn: Date | null;
   reference: string | null;
@@ -40,6 +44,15 @@ function toRecord(row: Row): InboxEmailRecord {
     kind: row.kind as InboxEmailRecord['kind'],
     sender: row.sender,
     amountMinor: row.amountMinor === null ? null : Number(row.amountMinor),
+    foreign:
+      row.foreignCurrency && row.foreignMinor !== null
+        ? {
+            currency: row.foreignCurrency,
+            amountMinor: Number(row.foreignMinor),
+            rate: row.foreignRate === null ? null : Number(row.foreignRate),
+            rateDay: day(row.foreignRateDay),
+          }
+        : null,
     dueDate: day(row.dueDate),
     paidOn: day(row.paidOn),
     reference: row.reference,
@@ -114,6 +127,10 @@ export class PrismaInboxRepository implements InboxRepository {
         kind: email.kind,
         sender: email.sender,
         amountMinor: email.amountMinor,
+        foreignCurrency: email.foreign?.currency,
+        foreignMinor: email.foreign?.amountMinor,
+        foreignRate: email.foreign?.rate,
+        foreignRateDay: toDay(email.foreign?.rateDay ?? null),
         dueDate: toDay(email.dueDate),
         paidOn: toDay(email.paidOn),
         reference: email.reference,
@@ -126,6 +143,10 @@ export class PrismaInboxRepository implements InboxRepository {
   }
 
   async existsSame(userId: string, email: NewInboxEmail): Promise<boolean> {
+    // The same foreign amount can be converted at another day's rate.
+    const amount = email.foreign
+      ? { foreignCurrency: email.foreign.currency, foreignMinor: email.foreign.amountMinor }
+      : { amountMinor: email.amountMinor, foreignCurrency: null };
     if (!email.reference && email.paidItems.length === 0) {
       // No number to go by: the same email read twice in a day (a repeated delivery or check).
       const again = await this.prisma.inboundEmail.findFirst({
@@ -134,7 +155,7 @@ export class PrismaInboxRepository implements InboxRepository {
           fromAddress: email.fromAddress,
           subject: email.subject,
           kind: email.kind,
-          amountMinor: email.amountMinor,
+          ...amount,
           dueDate: toDay(email.dueDate),
           paidOn: toDay(email.paidOn),
           receivedAt: { gt: new Date(Date.now() - 24 * 60 * 60 * 1000) },
@@ -149,7 +170,7 @@ export class PrismaInboxRepository implements InboxRepository {
         kind: email.kind,
         sender: email.sender,
         reference: email.reference,
-        amountMinor: email.amountMinor,
+        ...amount,
         paidOn: toDay(email.paidOn),
         status: { not: 'ignored' },
       },

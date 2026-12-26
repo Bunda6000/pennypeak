@@ -39,6 +39,7 @@ const item = (over: Record<string, unknown> = {}) => ({
   kind: 'invoice',
   sender: 'telekom',
   amountMinor: 452_000,
+  foreign: null,
   dueDate: '2026-12-21',
   paidOn: null,
   reference: '100000000001',
@@ -238,6 +239,71 @@ describe('Review inbox', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
       expect(await screen.findByText('Nothing to review.')).toBeTruthy();
       expect(sent(api)).toEqual({ billIds: ['b1'] });
+    });
+  });
+
+  describe('a receipt in another currency', () => {
+    const open2 = (over: Record<string, unknown>) => {
+      let items: unknown[] = [
+        item({
+          kind: 'payment',
+          name: 'Anthropic',
+          outcome: 'add_expense',
+          suggestedBillIds: [],
+          reference: null,
+          dueDate: null,
+          paidOn: '2026-12-25',
+          amountMinor: 114_989,
+          foreign: { currency: 'USD', amountMinor: 2_000, rate: 57.4946, rateDay: '2026-12-25' },
+          ...over,
+        }),
+      ];
+      const d = new Date();
+      const asOf = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      return start({
+        'GET /inbox': () => ({ status: 200, body: { items, trustedSenders: [] } }),
+        [`GET /bills/inbox?tab=due&asOf=${asOf}`]: billsInbox('due', []),
+        [`GET /bills/inbox?tab=overdue&asOf=${asOf}`]: billsInbox('overdue', []),
+        'POST /inbox/e1/confirm': () => {
+          items = [];
+          return { status: 200, body: {} };
+        },
+      });
+    };
+    const sent = (api: ReturnType<typeof start>) =>
+      JSON.parse(String(api.calls('POST /inbox/e1/confirm')[0]![1]?.body));
+
+    it('shows the converted amount with its rate, which can be corrected', async () => {
+      setLanguage('en');
+      const api = open2({});
+      expect(await screen.findByText(/^Anthropic, .*1,149\.89, paid Dec 25$/)).toBeTruthy();
+      expect(
+        screen.getByText(/^USD\s20\.00 at 57\.4946, National Bank rate for Dec 25/),
+      ).toBeTruthy();
+      await userEvent.click(screen.getByRole('button', { name: 'Change amount' }));
+      const box = screen.getByLabelText(/^Amount in/);
+      expect((box as HTMLInputElement).value).toBe('1149.89');
+      await userEvent.clear(box);
+      await userEvent.type(box, '1170');
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+      expect(await screen.findByText('Nothing to review.')).toBeTruthy();
+      expect(sent(api)).toEqual({ billIds: [], amountMinor: 117_000 });
+    });
+
+    it('asks for the amount when there is no rate', async () => {
+      setLanguage('en');
+      const api = open2({
+        amountMinor: null,
+        foreign: { currency: 'USD', amountMinor: 2_000, rate: null, rateDay: null },
+      });
+      expect(await screen.findByText(/^Anthropic, USD\s20\.00, paid Dec 25$/)).toBeTruthy();
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+      expect(screen.getByRole('alert').textContent).toBe('Enter the amount.');
+      expect(api.calls('POST /inbox/e1/confirm')).toHaveLength(0);
+      await userEvent.type(screen.getByLabelText(/How much is it in/), '1160');
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+      expect(await screen.findByText('Nothing to review.')).toBeTruthy();
+      expect(sent(api)).toEqual({ billIds: [], amountMinor: 116_000 });
     });
   });
 

@@ -5,6 +5,10 @@ import type {
 } from '../inbound-email/inbox.repository.js';
 
 /** Keeps each user's inbox emails apart, like the database's user_id filter does. */
+const sameAmount = (a: NewInboxEmail, b: NewInboxEmail) =>
+  a.foreign?.currency === b.foreign?.currency &&
+  (b.foreign ? a.foreign?.amountMinor === b.foreign.amountMinor : a.amountMinor === b.amountMinor);
+
 export class InMemoryInbox implements InboxRepository {
   readonly rows: (InboxEmailRecord & { userId: string })[] = [];
   readonly tokens = new Map<string, string>();
@@ -66,7 +70,7 @@ export class InMemoryInbox implements InboxRepository {
             r.fromAddress === email.fromAddress &&
             r.subject === email.subject &&
             r.kind === email.kind &&
-            r.amountMinor === email.amountMinor &&
+            sameAmount(r, email) &&
             r.dueDate === email.dueDate &&
             r.paidOn === email.paidOn,
         ),
@@ -80,7 +84,7 @@ export class InMemoryInbox implements InboxRepository {
           r.kind === email.kind &&
           r.sender === email.sender &&
           r.reference === email.reference &&
-          r.amountMinor === email.amountMinor &&
+          sameAmount(r, email) &&
           r.paidOn === email.paidOn,
       ),
     );
