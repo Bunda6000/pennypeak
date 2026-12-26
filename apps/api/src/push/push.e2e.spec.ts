@@ -32,6 +32,7 @@ describe.skipIf(!process.env.DATABASE_URL)('push', () => {
     expect((await e2e.get('/push/config', user).expect(200)).body).toEqual({
       publicKey: null,
       subscribed: false,
+      kinds: { newBills: true, dueSoon: true, coachNotes: true },
     });
     await e2e.post('/push/subscriptions', user, subscription('https://push.example/a')).expect(204);
     expect(
