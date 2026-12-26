@@ -59,7 +59,9 @@ export function TransactionItem(props: TransactionItemProps) {
     );
   }
 
-  const summary = `${label(t.categoryName)}, ${formatMoney(t.amountMinor)}, ${formatDay(t.occurredOn)}`;
+  // The one rough number for the start of the month is called what it is, not "Other".
+  const title = t.kind === 'estimate' ? tr('guess.name') : label(t.categoryName);
+  const summary = `${title}, ${formatMoney(t.amountMinor)}, ${formatDay(t.occurredOn)}`;
 
   const removeLabel = tr(t.billId ? 'bills.undo' : 'exp.deleteBtn');
   const removeName = t.billId
@@ -90,7 +92,7 @@ export function TransactionItem(props: TransactionItemProps) {
     >
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="font-medium">{label(t.categoryName)}</p>
+          <p className="font-medium">{title}</p>
           {t.kind === 'cash_withdrawal' && (
             <p className="text-xs font-medium text-emerald-700">{tr('exp.cashWithdrawal')}</p>
           )}

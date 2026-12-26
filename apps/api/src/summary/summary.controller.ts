@@ -21,12 +21,14 @@ export class SummaryController {
     return this.summary.month(user.id, parseMonthQuery(month));
   }
 
-  /** What is still free to spend in the month, with its parts. `?month=2026-11` is required. */
+  /** What is still free to spend in the month, with its parts. `?month=2026-11` is required;
+   * `today` is the device's own day. */
   @Get('left-to-spend')
   leftToSpend(
     @CurrentUser() user: AuthenticatedUser,
     @Query('month') month?: unknown,
+    @Query('today') today?: string,
   ): Promise<LeftToSpendResponse> {
-    return this.left.month(user.id, parseMonthQuery(month));
+    return this.left.month(user.id, parseMonthQuery(month), today);
   }
 }

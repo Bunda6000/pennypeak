@@ -36,7 +36,10 @@ export interface ForecastBasisResponse {
 }
 
 export interface ForecastResponse extends ForecastBasisResponse {
-  forecast: ForecastTotalsResponse;
+  /** Null until one whole month of spending is known (ADR-073). */
+  forecast: ForecastTotalsResponse | null;
+  /** "YYYY-MM-DD": the first day there can be a forecast; null when there is one. */
+  readyOn: string | null;
 }
 
 export interface CutResponse {

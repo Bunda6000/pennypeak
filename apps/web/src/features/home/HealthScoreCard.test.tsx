@@ -38,6 +38,8 @@ describe('HealthScoreCard', () => {
       factors: [savings, factor('spending_ratio', 100)],
       improvements: [savings],
       nextStep: null,
+      readyOn: null,
+      savedMinor: 0,
     } satisfies HealthScoreResponse);
     renderCard();
     expect(await screen.findByLabelText('Score 60 of 100')).toBeTruthy();
@@ -56,6 +58,8 @@ describe('HealthScoreCard', () => {
       factors: [],
       improvements: [],
       nextStep: null,
+      readyOn: null,
+      savedMinor: 0,
     });
     renderCard();
     expect(await screen.findByText('Add your income to see your score.')).toBeTruthy();
@@ -78,6 +82,8 @@ describe('HealthScoreCard', () => {
       factors: [factor('emergency_fund', 20)],
       improvements: [],
       nextStep: { kind: 'emergency_fund', amountMinor: 615_000, points },
+      readyOn: null,
+      savedMinor: 0,
     }) satisfies HealthScoreResponse;
 
   it('shows the next step with the amount, the points and a way to the goals', async () => {
@@ -97,5 +103,32 @@ describe('HealthScoreCard', () => {
     renderCard();
     await screen.findByLabelText('Score 60 of 100');
     expect(screen.queryByTestId('next-step')).toBeNull();
+  });
+
+  it('says what is known and when there can be a score, instead of guessing one', async () => {
+    auth.authedGet.mockImplementation(async (path: string) =>
+      path === '/health-score'
+        ? {
+            score: null,
+            label: null,
+            months: [],
+            factors: [],
+            improvements: [],
+            nextStep: null,
+            readyOn: '2027-02-01',
+            savedMinor: 0,
+          }
+        : {
+            incomeMinor: 18_000_000,
+            billsPaidMinor: 0,
+            billsToPayMinor: 452_000,
+            spending: { known: 'unknown', entryDays: 0, neededDays: 5, quietDays: null },
+          },
+    );
+    renderCard();
+    expect(await screen.findByText('No score yet')).toBeTruthy();
+    expect(screen.getByText(/Ready on (1 February|February 1)/)).toBeTruthy();
+    expect((await screen.findByText('Everyday spending')).nextSibling?.textContent).toBe('Not yet');
+    expect(screen.getByText('Income').nextSibling?.textContent).toBe('Known');
   });
 });

@@ -3,12 +3,15 @@ import {
   type CreateExpenseData,
   ErrorCode,
   type MonthTransactionsResponse,
+  type SpendingEstimateData,
   type TransactionResponse,
   type TransactionsResponse,
   type UpdateExpenseData,
 } from '@pennypeak/shared';
+import { DEFAULT_CATEGORY_GROUPS } from '../categories/categories.seed.js';
 import { ApiException } from '../common/api.exception.js';
 import { Clock } from '../common/clock.js';
+import { deviceDay } from '../common/device-day.js';
 import {
   CATEGORIES_REPOSITORY,
   type CategoriesRepository,
@@ -46,6 +49,56 @@ export class TransactionsService {
       amountMinor: input.amountMinor,
       occurredOn: input.occurredOn,
       note: input.note ? input.note : null,
+    });
+  }
+
+  /**
+   * Keeps one rough number for the month so far (ADR-073). What was already added this month is
+   * taken off, so nothing counts twice; a new number replaces the earlier one. The category is
+   * "Other", or the first one there is when the person has removed it.
+   */
+  async setEstimate(userId: string, input: SpendingEstimateData): Promise<TransactionResponse> {
+    const today = deviceDay(this.clock.now(), input.today);
+    const everyday = (await this.transactions.listMonth(userId, today.slice(0, 7))).filter(
+      (t) => t.billId === null,
+    );
+    const earlier = everyday.find((t) => t.kind === 'estimate');
+    const addedMinor = everyday
+      .filter((t) => t.kind !== 'estimate')
+      .reduce((sum, t) => sum + t.amountMinor, 0);
+    const amountMinor = input.amountMinor - addedMinor;
+    if (amountMinor <= 0) {
+      throw new ApiException(
+        HttpStatus.BAD_REQUEST,
+        ErrorCode.ValidationFailed,
+        'Some fields are invalid.',
+        { amountMinor: 'That is not more than what you already added this month' },
+      );
+    }
+    if (earlier) {
+      const updated = await this.transactions.update(userId, earlier.id, {
+        amountMinor,
+        occurredOn: today,
+      });
+      if (!updated) throw notFound('Transaction');
+      return updated;
+    }
+    // The default categories are made on first use, and this can be the very first thing.
+    if (await this.categories.needsSeeding(userId)) {
+      await this.categories.seedDefaultsOnce(userId, DEFAULT_CATEGORY_GROUPS, this.clock.now());
+    }
+    const { groups } = await this.categories.list(userId, false);
+    const other = groups
+      .find((g) => g.name === 'Other')
+      ?.categories.find((c) => c.name === 'Other');
+    const category = other ?? groups.flatMap((g) => g.categories)[0];
+    if (!category) throw notFound('Category');
+    return this.transactions.create(userId, {
+      kind: 'estimate',
+      categoryId: category.id,
+      amountMinor,
+      occurredOn: today,
+      note: null,
     });
   }
 

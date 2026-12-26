@@ -1,6 +1,7 @@
 import type { GoalResponse, HealthScoreResponse, SavingsIdeaResponse } from '@pennypeak/shared';
 import { useState } from 'react';
 import { useT } from '../../i18n/translate';
+import { formatDayMonth } from '../../format';
 import { formatMoney } from '../../money';
 import { useAuth } from '../auth/AuthContext';
 import { goalAdvice } from '../goals/goalText';
@@ -49,7 +50,13 @@ export function CoachQuestions({ ideas, goals }: CoachQuestionsProps) {
     }
     if (failed) return [t('forecast.coach.failed')];
     if (!health) return [t('home.loading')];
-    if (health.score === null) return [t('hs.addIncome')];
+    if (health.score === null) {
+      return [
+        health.readyOn
+          ? t('ready.score', { day: formatDayMonth(health.readyOn) })
+          : t('hs.addIncome'),
+      ];
+    }
     const weakest = health.improvements[0];
     return [
       t('hs.scoreAria', { score: health.score }),

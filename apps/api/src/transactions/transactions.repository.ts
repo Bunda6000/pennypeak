@@ -1,9 +1,13 @@
+import type { SpendingDay } from '@pennypeak/finance-engine';
 import type {
   CategoryTotalResponse,
   GroupMonthTotal,
   TransactionKind,
   TransactionResponse,
 } from '@pennypeak/shared';
+
+/** How the notes of expenses from the spreadsheet import start: a month's totals, all on its first day. */
+export const SHEET_NOTE = 'Import Budget.xlsx: ';
 
 export const TRANSACTIONS_REPOSITORY = Symbol('TRANSACTIONS_REPOSITORY');
 
@@ -84,6 +88,12 @@ export interface TransactionsRepository {
     fromMonth: string,
     toMonth: string,
   ): Promise<GroupMonthTotal[]>;
+
+  /**
+   * The days with everyday spending (bill payments left out) from `fromMonth` to `toMonth`, both
+   * "YYYY-MM" and included, each with where it came from.
+   */
+  everydayDays(userId: string, fromMonth: string, toMonth: string): Promise<SpendingDay[]>;
 
   /** `null` when the user has no such transaction. */
   find(userId: string, id: string): Promise<TransactionResponse | null>;

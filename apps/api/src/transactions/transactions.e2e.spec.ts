@@ -674,4 +674,76 @@ describe.skipIf(!process.env.DATABASE_URL)('transactions', () => {
       expect(await repo.find(alice.id, saved.id)).toBeNull();
     });
   });
+
+  describe('one rough number for the month so far', () => {
+    const today = () => new Date().toISOString().slice(0, 10);
+
+    it('keeps the part that was not added yet, and replaces it when asked again', async () => {
+      const user = await e2e.newUser();
+      const { groups } = (await e2e.get('/categories', user).expect(200)).body as {
+        groups: { categories: { id: string }[] }[];
+      };
+      await e2e
+        .post('/transactions', user, {
+          categoryId: groups[0]!.categories[0]!.id,
+          amountMinor: 3_000,
+          occurredOn: today(),
+        })
+        .expect(201);
+      const first = await e2e
+        .put('/transactions/estimate', user, { amountMinor: 10_000 })
+        .expect(200);
+      expect(first.body).toMatchObject({
+        kind: 'estimate',
+        amountMinor: 7_000,
+        categoryName: 'Other',
+        occurredOn: today(),
+      });
+      const second = await e2e
+        .put('/transactions/estimate', user, { amountMinor: 12_000, today: today() })
+        .expect(200);
+      expect(second.body).toMatchObject({ id: first.body.id, amountMinor: 9_000 });
+      const left = await e2e
+        .get(`/summary/left-to-spend?month=${today().slice(0, 7)}`, user)
+        .expect(200);
+      expect(left.body).toMatchObject({ everydayMinor: 12_000, spending: { known: 'about' } });
+      const low = await e2e.put('/transactions/estimate', user, { amountMinor: 3_000 }).expect(400);
+      expect(low.body.error.details).toHaveProperty('amountMinor');
+      await e2e.http().put('/api/v1/transactions/estimate').send({ amountMinor: 1 }).expect(401);
+    });
+
+    it('works as the very first thing a new person does', async () => {
+      const user = await e2e.newUser();
+      await e2e.put('/transactions/estimate', user, { amountMinor: 10_000 }).expect(200);
+    });
+
+    it('gives way to a bank file that covers the month up to then', async () => {
+      const user = await e2e.newUser();
+      const { groups } = (await e2e.get('/categories', user).expect(200)).body as {
+        groups: { categories: { id: string }[] }[];
+      };
+      const now = Number(today().slice(8));
+      if (now < 5) return; // Too early in the month for five different days.
+      await e2e.put('/transactions/estimate', user, { amountMinor: 10_000 }).expect(200);
+      const days = [1, 2, 3, 4, now].map(
+        (d) => `${today().slice(0, 8)}${String(d).padStart(2, '0')}`,
+      );
+      await e2e
+        .post('/smart-import/commit', user, {
+          expenses: days.map((occurredOn) => ({
+            categoryId: groups[0]!.categories[0]!.id,
+            amountMinor: 1_000,
+            occurredOn,
+          })),
+          incomes: [],
+          rules: [],
+        })
+        .expect((r) => expect([200, 201]).toContain(r.status));
+      const list = await e2e.get('/transactions?limit=50', user).expect(200);
+      const kinds = (list.body as { transactions: { kind: string }[] }).transactions.map(
+        (t) => t.kind,
+      );
+      expect(kinds).toEqual(['expense', 'expense', 'expense', 'expense', 'expense']);
+    });
+  });
 });

@@ -1,3 +1,4 @@
+import type { SpendingDay } from '@pennypeak/finance-engine';
 import { Injectable } from '@nestjs/common';
 import type {
   CategoryTotalResponse,
@@ -10,6 +11,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   type NewTransaction,
+  SHEET_NOTE,
   type TransactionChange,
   TransactionInUseError,
   type TransactionsRepository,
@@ -224,6 +226,29 @@ export class PrismaTransactionsRepository implements TransactionsRepository {
       result[month] = (result[month] ?? 0) + Number(day._sum.amountMinor ?? 0);
     }
     return result;
+  }
+
+  async everydayDays(userId: string, fromMonth: string, toMonth: string): Promise<SpendingDay[]> {
+    const where = {
+      userId,
+      occurredOn: { gte: monthRange(fromMonth).from, lt: monthRange(toMonth).to },
+      bill: { is: null },
+    };
+    const [days, sheet] = await Promise.all([
+      this.prisma.transaction.groupBy({ by: ['occurredOn', 'kind'], where }),
+      this.prisma.transaction.groupBy({
+        by: ['occurredOn'],
+        where: { ...where, note: { startsWith: SHEET_NOTE } },
+      }),
+    ]);
+    const day = (date: Date) => date.toISOString().slice(0, 10);
+    return [
+      ...days.map((row) => ({
+        day: day(row.occurredOn),
+        source: row.kind === 'estimate' ? ('estimate' as const) : ('entry' as const),
+      })),
+      ...sheet.map((row) => ({ day: day(row.occurredOn), source: 'sheet' as const })),
+    ];
   }
 
   async find(userId: string, id: string): Promise<TransactionResponse | null> {

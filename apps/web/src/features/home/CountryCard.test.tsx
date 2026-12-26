@@ -8,12 +8,13 @@ const auth = vi.hoisted(() => ({
   changeCountry: vi.fn(async () => undefined),
 }));
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => auth }));
+const guess = vi.hoisted(() => ({ guessCountry: () => 'AT' }));
+vi.mock('../../countryGuess', () => guess);
 
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
   auth.state.user.country = null;
-  vi.stubGlobal('navigator', { ...navigator, languages: ['de-Latn-AT'] });
 });
 afterEach(() => {
   cleanup();

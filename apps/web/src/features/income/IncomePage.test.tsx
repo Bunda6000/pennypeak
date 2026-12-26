@@ -280,7 +280,9 @@ describe('adding a monthly salary', () => {
     expect(untilBox().value).toBe('');
     expect(nameBox().value).toBe('');
     expect(payDayBox().value).toBe('');
-    expect(document.activeElement).toBe(nameBox());
+    // A salary needs no name of its own, so typing starts at the amount.
+    expect(nameBox().placeholder).toBe('Salary');
+    expect(document.activeElement).toBe(amountBox());
   });
 
   it('saves it, closes the form and shows it in the list', async () => {
@@ -372,13 +374,24 @@ describe('adding one-off income', () => {
 });
 
 describe('checking before sending', () => {
+  it('calls a salary without a name "Salary"', async () => {
+    const { user, api } = setup([]);
+    await ready();
+    await openAdd(user);
+    await user.type(amountBox(), '180000');
+    await user.type(payDayBox(), '1');
+    await user.click(button('Save income'));
+    await waitFor(() => expect(api.sent('POST')).toHaveLength(1));
+    expect(JSON.stringify(api.sent('POST'))).toContain('"name":"Salary"');
+  });
+
   it('asks for everything that is missing, and sends nothing', async () => {
     const { user, api } = setup([]);
     await ready();
     await openAdd(user);
     await user.click(button('Save income'));
 
-    expect(screen.getByText('Enter a name')).toBeTruthy();
+    expect(screen.queryByText('Enter a name')).toBeNull();
     expect(screen.getByText('Enter an amount')).toBeTruthy();
     expect(screen.getByText('Choose the day of the month')).toBeTruthy();
     expect(api.sent('POST')).toEqual([]);

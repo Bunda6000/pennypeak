@@ -42,7 +42,7 @@ describe.skipIf(!process.env.DATABASE_URL)('coach', () => {
     it('has nothing to say without a plan for the month', async () => {
       const user = await e2e.newUser();
       const body = (await e2e.get('/coach/note', user).expect(200)).body as CoachNoteEnvelope;
-      expect(body).toEqual({ note: null });
+      expect(body).toEqual({ note: null, waiting: null });
     });
 
     it('accepts the device day, and ignores one that is wrong', async () => {

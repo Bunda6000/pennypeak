@@ -7,8 +7,10 @@ import {
   type ForecastInput,
   goalProgress,
   incomeInMonth,
+  isFullMonth,
   monthsBetween,
   monthsEndingAt,
+  readyOn,
   shiftMonth,
   usualSpending,
 } from '@pennypeak/finance-engine';
@@ -40,6 +42,7 @@ import {
 interface Basis extends ForecastBasisResponse {
   input: Omit<ForecastInput, 'months'>;
   current: string;
+  readyOn: string | null;
 }
 
 const toTotals = (f: Forecast): ForecastTotalsResponse => ({
@@ -71,22 +74,24 @@ export class ForecastService {
 
   /**
    * What the forecast stands on: the usual month's spending (average of the last complete months
-   * that had any), the salaries as entered, and the balance (last check-in plus what happened
+   * whose spending is known, ADR-073), the salaries as entered, and the balance (last check-in plus what happened
    * since). Every number is shown to the user so the forecast can be judged.
    */
   private async basis(userId: string): Promise<Basis & { pastMonths: string[] }> {
-    const current = this.clock.now().toISOString().slice(0, 7);
+    const today = this.clock.now().toISOString().slice(0, 10);
+    const current = today.slice(0, 7);
     const previous = shiftMonth(current, -1);
     const baselineWindow = monthsEndingAt(previous, BASELINE_MONTHS);
     const checkIn = await this.checkIns.findBefore(userId, current);
     const from = checkIn ? [checkIn.month, baselineWindow[0]!].sort()[0]! : baselineWindow[0]!;
 
-    const [sources, spent] = await Promise.all([
+    const [sources, spent, days] = await Promise.all([
       this.income.list(userId),
       this.transactions.sumByMonth(userId, from, previous),
+      this.transactions.everydayDays(userId, baselineWindow[0]!, current),
     ]);
 
-    const withSpending = baselineWindow.filter((m) => (spent[m] ?? 0) > 0);
+    const withSpending = baselineWindow.filter((m) => (spent[m] ?? 0) > 0 && isFullMonth(m, days));
     const usualExpensesMinor = usualSpending(withSpending.map((m) => spent[m]!));
 
     let startingBalanceMinor: number | null = null;
@@ -101,6 +106,7 @@ export class ForecastService {
 
     return {
       current,
+      readyOn: withSpending.length === 0 ? readyOn(today, days) : null,
       pastMonths: withSpending,
       basedOnMonths: withSpending,
       usualExpensesMinor,
@@ -123,12 +129,20 @@ export class ForecastService {
     const basis = await this.basis(userId);
     return {
       ...this.describe(basis),
-      forecast: toTotals(runForecast({ ...basis.input, months })),
+      forecast: basis.readyOn ? null : toTotals(runForecast({ ...basis.input, months })),
+      readyOn: basis.readyOn,
     };
   }
 
   async scenario(userId: string, request: ScenarioData): Promise<ScenarioResponse> {
     const basis = await this.basis(userId);
+    if (basis.readyOn) {
+      throw new ApiException(
+        HttpStatus.CONFLICT,
+        ErrorCode.Conflict,
+        'A what-if needs one whole month of your spending first.',
+      );
+    }
     const cuts = await this.resolveCuts(userId, request, basis);
     const adjustments: Adjustments = {
       incomeChange: (request.incomeChangePercent ?? 0) / 100,

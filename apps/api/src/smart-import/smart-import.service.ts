@@ -1,3 +1,4 @@
+import { KNOWN_GAP_DAYS, MIN_SPENDING_DAYS } from '@pennypeak/finance-engine';
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   BILL_AI_DAILY_LIMIT,
@@ -90,6 +91,31 @@ export async function saveRules(
       data: { type: rule.type, categoryId: rule.categoryId ?? null, hits: { increment: 1 } },
     });
   }
+}
+
+/**
+ * A bank file that covers the month up to its rough number (ADR-073) replaces that number: keeping
+ * both would count the same spending twice.
+ */
+async function dropCoveredEstimates(
+  tx: Pick<PrismaService, 'transaction'>,
+  userId: string,
+  importedDays: readonly string[],
+): Promise<void> {
+  const estimates = await tx.transaction.findMany({
+    where: { userId, kind: 'estimate' },
+    select: { id: true, occurredOn: true },
+  });
+  const covered = estimates.filter((estimate) => {
+    const until = day(estimate.occurredOn);
+    const days = [...new Set(importedDays)].filter((d) => d.startsWith(until.slice(0, 7))).sort();
+    if (days.length < MIN_SPENDING_DAYS) return false;
+    const first = Number(days[0]!.slice(8));
+    const last = Number(days[days.length - 1]!.slice(8));
+    return first <= KNOWN_GAP_DAYS && Number(until.slice(8)) - last <= KNOWN_GAP_DAYS;
+  });
+  if (covered.length === 0) return;
+  await tx.transaction.deleteMany({ where: { userId, id: { in: covered.map((e) => e.id) } } });
 }
 
 /** What the web app calls the "Don't import" answer; the AI may suggest it, the person confirms. */
@@ -346,6 +372,11 @@ export class SmartImportService {
           });
         }
         expensesAdded = fresh.length;
+        await dropCoveredEstimates(
+          tx,
+          userId,
+          fresh.map((e) => e.occurredOn),
+        );
       }
 
       if (incomes.length > 0) {

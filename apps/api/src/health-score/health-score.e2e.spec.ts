@@ -21,6 +21,7 @@ describe.skipIf(!process.env.DATABASE_URL)('health score', () => {
       factors: [],
       months: [],
       nextStep: null,
+      readyOn: null,
     });
   });
 
@@ -37,13 +38,22 @@ describe.skipIf(!process.env.DATABASE_URL)('health score', () => {
       .expect(201);
     const { groups } = (await e2e.get('/categories', user).expect(200)).body as CategoriesResponse;
     const groceries = groups.flatMap((g) => g.categories).find((c) => c.name === 'Groceries')!;
-    await e2e
-      .post('/transactions', user, {
-        categoryId: groceries.id,
-        amountMinor: 10_000,
-        occurredOn: new Date().toISOString().slice(0, 10),
-      })
-      .expect(201);
+    // A salary alone would score best of all: no score until a month of spending is known (ADR-073).
+    const early = (await e2e.get('/health-score', user).expect(200)).body as HealthScoreResponse;
+    expect(early.score).toBeNull();
+    expect(early.readyOn).toMatch(/^\d{4}-\d{2}-01$/);
+
+    const lastMonth = new Date();
+    lastMonth.setUTCDate(0);
+    for (const day of ['01', '08', '15', '22', '28']) {
+      await e2e
+        .post('/transactions', user, {
+          categoryId: groceries.id,
+          amountMinor: 2_000,
+          occurredOn: `${lastMonth.toISOString().slice(0, 7)}-${day}`,
+        })
+        .expect(201);
+    }
     await e2e
       .post('/goals', user, {
         kind: 'monthly',
@@ -55,7 +65,8 @@ describe.skipIf(!process.env.DATABASE_URL)('health score', () => {
 
     const body = (await e2e.get('/health-score', user).expect(200)).body as HealthScoreResponse;
     expect(body.score).not.toBeNull();
-    expect(body.months).toHaveLength(6);
+    expect(body.months).toHaveLength(1);
+    expect(body).toMatchObject({ readyOn: null, savedMinor: 50_000 });
     expect(body.factors.map((f) => f.key)).toContain('savings_rate');
     expect(body.factors.reduce((t, f) => t + f.weight, 0)).toBe(100);
 

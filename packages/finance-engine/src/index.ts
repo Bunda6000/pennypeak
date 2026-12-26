@@ -16,3 +16,4 @@ export * from './forecast.js';
 export * from './savings-ideas.js';
 export * from './coach-note.js';
 export * from './left-to-spend.js';
+export * from './spending-known.js';

@@ -158,6 +158,8 @@ model Category {
 enum TransactionKind {
   expense
   cash_withdrawal
+  /// One rough number for everyday spending since the start of the month (ADR-073).
+  estimate
 
   @@map("transaction_kind")
 }

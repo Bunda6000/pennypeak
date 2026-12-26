@@ -30,4 +30,16 @@ export interface LeftToSpendResponse {
   leftMinor: number;
   /** What everyday spending may come to: income minus bills and goals. */
   everydayBudgetMinor: number;
+  spending: SpendingKnownResponse;
+}
+
+/** How well the month's everyday spending is known, so the app only judges what it knows (ADR-073). */
+export interface SpendingKnownResponse {
+  /** `about`: the person gave one rough number. `unknown`: the start of the month is missing. */
+  known: 'exact' | 'about' | 'unknown';
+  /** Different days this month with everyday spending added, and how many a judgement needs. */
+  entryDays: number;
+  neededDays: number;
+  /** Days since the last thing added; null when nothing was. */
+  quietDays: number | null;
 }

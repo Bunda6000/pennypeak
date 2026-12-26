@@ -1,11 +1,16 @@
-import type { BillResponse, BillsInboxResponse } from '@pennypeak/shared';
+import type {
+  BillResponse,
+  BillsInboxResponse,
+  InboxItemResponse,
+  InboxResponse,
+} from '@pennypeak/shared';
 import { LoadErrorText } from '../../components/LoadErrorText';
 import { useDataChanged } from '../../api/dataChanged';
 import { lastAnswer } from '../../api/lastAnswer';
 import { useT } from '../../i18n/translate';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { localDay } from '../../format';
+import { formatDay, localDay } from '../../format';
 import { useAuth } from '../auth/AuthContext';
 import { describeLate, formatDueDate } from '../obligations/obligationText';
 import { PayTick } from '../obligations/PayTick';
@@ -22,26 +27,36 @@ interface AttentionPanelProps {
 }
 
 type Load =
-  { status: 'loading' } | { status: 'error' } | { status: 'ready'; bills: BillResponse[] };
+  | { status: 'loading' }
+  | { status: 'error' }
+  | { status: 'ready'; bills: BillResponse[]; toCheck: InboxItemResponse[] };
 
 const OVERDUE = '/bills/inbox?tab=overdue';
 const DUE = '/bills/inbox?tab=due';
+/** Emails waiting to be checked. A device has no server, so no emails either. */
+const EMAILS = '/inbox';
 
 /** What was here last time, so the panel is there at once while it checks again. */
-function remembered(today: string): Load {
+function remembered(today: string, onDevice: boolean): Load {
   const overdue = lastAnswer<BillsInboxResponse>(OVERDUE);
   const due = lastAnswer<BillsInboxResponse>(DUE);
-  return overdue && due
-    ? { status: 'ready', bills: needsAttention(overdue.bills, due.bills, today) }
+  const emails = onDevice ? { items: [] } : lastAnswer<InboxResponse>(EMAILS);
+  return overdue && due && emails
+    ? {
+        status: 'ready',
+        bills: needsAttention(overdue.bills, due.bills, today),
+        toCheck: emails.items,
+      }
     : { status: 'loading' };
 }
 
 /** NM-30: overdue bills and bills due within a week, each paid with one tap. */
 export function AttentionPanel({ onPaid }: AttentionPanelProps) {
-  const { authedGet, authedSend } = useAuth();
+  const { authedGet, authedSend, mode } = useAuth();
+  const onDevice = mode === 'device';
   const { t } = useT();
   const today = localDay();
-  const [load, setLoad] = useState<Load>(() => remembered(today));
+  const [load, setLoad] = useState<Load>(() => remembered(today, onDevice));
   const [attempt, setAttempt] = useState(0);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   useDataChanged(reload);
@@ -53,12 +68,17 @@ export function AttentionPanel({ onPaid }: AttentionPanelProps) {
       try {
         // Catch up first, so a bill that came due since the Bills screen was last opened is here too.
         await authedSend('POST', '/bills/sync', {});
-        const [overdue, due] = await Promise.all([
+        const [overdue, due, emails] = await Promise.all([
           authedGet<BillsInboxResponse>(OVERDUE),
           authedGet<BillsInboxResponse>(DUE),
+          onDevice ? null : authedGet<InboxResponse>(EMAILS),
         ]);
         if (active)
-          setLoad({ status: 'ready', bills: needsAttention(overdue.bills, due.bills, today) });
+          setLoad({
+            status: 'ready',
+            bills: needsAttention(overdue.bills, due.bills, today),
+            toCheck: emails?.items ?? [],
+          });
       } catch {
         if (active) setLoad({ status: 'error' });
       }
@@ -66,7 +86,7 @@ export function AttentionPanel({ onPaid }: AttentionPanelProps) {
     return () => {
       active = false;
     };
-  }, [authedGet, authedSend, attempt, today]);
+  }, [authedGet, authedSend, attempt, today, onDevice]);
 
   if (load.status === 'loading') return null;
 
@@ -88,7 +108,7 @@ export function AttentionPanel({ onPaid }: AttentionPanelProps) {
     );
   }
 
-  if (load.bills.length === 0) {
+  if (load.bills.length === 0 && load.toCheck.length === 0) {
     return (
       <section
         aria-label={t('att.title')}
@@ -101,6 +121,7 @@ export function AttentionPanel({ onPaid }: AttentionPanelProps) {
     );
   }
 
+  const first = load.toCheck[0];
   const shown = load.bills.slice(0, MAX_ROWS);
   const rest = load.bills.slice(MAX_ROWS);
   const restTotal = rest.reduce((sum, bill) => sum + bill.amountMinor, 0);
@@ -123,6 +144,32 @@ export function AttentionPanel({ onPaid }: AttentionPanelProps) {
         <p role="alert" className="mt-2 text-sm text-red-700">
           {problem}
         </p>
+      )}
+      {first && (
+        <div className="mt-2 flex items-center gap-3 rounded-xl bg-amber-50 p-3">
+          <div className="min-w-0 flex-1">
+            <p className="font-medium text-amber-800">
+              {load.toCheck.length === 1
+                ? t('att.checkOne')
+                : t('att.checkMany', { n: load.toCheck.length })}
+            </p>
+            <p className="text-sm text-gray-700">
+              {[
+                first.name,
+                first.amountMinor !== null && formatMoney(first.amountMinor),
+                first.dueDate && t('att.badgeDue', { day: formatDay(first.dueDate) }),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          </div>
+          <Link
+            to="/inbox"
+            className="inline-flex min-h-12 shrink-0 items-center rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800"
+          >
+            {t('att.check')}
+          </Link>
+        </div>
       )}
       <ul className="mt-2 divide-y divide-gray-100">
         {shown.map((bill) => {

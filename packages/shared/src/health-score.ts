@@ -39,7 +39,7 @@ export interface HealthNextStepResponse {
 
 /** The financial health score of NM-51: 0 to 100 with its parts, so the number is never a mystery. */
 export interface HealthScoreResponse {
-  /** Null until there is a month with income to judge. */
+  /** Null until there is a whole month with income and known spending (ADR-073). */
   score: number | null;
   label: 'excellent' | 'good' | 'fair' | 'needs_attention' | null;
   /** The months the score looked at, oldest first ("YYYY-MM"). */
@@ -48,4 +48,8 @@ export interface HealthScoreResponse {
   improvements: HealthFactorResponse[];
   /** Null when there is no score yet or no step worth suggesting. */
   nextStep: HealthNextStepResponse | null;
+  /** "YYYY-MM-DD": the first day there can be a score; null when there is one, or no income yet. */
+  readyOn: string | null;
+  /** What all goals together hold now. */
+  savedMinor: number;
 }

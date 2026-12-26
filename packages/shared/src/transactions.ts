@@ -10,7 +10,8 @@ const EARLIEST_DATE = '2000-01-01';
  * expense (decision of 2026-11), but is tagged so the balance check-in can tell it apart.
  */
 export const TRANSACTION_KINDS = ['expense', 'cash_withdrawal'] as const;
-export type TransactionKind = (typeof TRANSACTION_KINDS)[number];
+/** `estimate` is the one rough number for the month so far (ADR-073); it has its own request. */
+export type TransactionKind = (typeof TRANSACTION_KINDS)[number] | 'estimate';
 
 /** A money movement as shown in lists. Amounts are in hundredths (minor units). */
 export interface TransactionResponse {
@@ -97,6 +98,19 @@ export const updateExpenseSchema = z
 
 export type UpdateExpenseInput = z.input<typeof updateExpenseSchema>;
 export type UpdateExpenseData = z.output<typeof updateExpenseSchema>;
+
+/**
+ * "About how much have you spent since the 1st?", bills left out. The server takes off what was
+ * already added this month and keeps the rest as one expense.
+ */
+export const spendingEstimateSchema = z
+  .object({
+    amountMinor: amountMinorSchema,
+    /** The device's own day, so "this month" is the person's month. */
+    today: isoDateSchema.optional(),
+  })
+  .strict();
+export type SpendingEstimateData = z.output<typeof spendingEstimateSchema>;
 
 /** A calendar month as "YYYY-MM", e.g. "2026-11". */
 export const monthSchema = z

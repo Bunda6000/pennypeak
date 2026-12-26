@@ -1,3 +1,4 @@
+import { SHEET_NOTE } from '../transactions/transactions.repository.js';
 import type { BudgetImportDecisions, BudgetImportPreviewResponse } from '@pennypeak/shared';
 import { addMonths } from '@pennypeak/finance-engine';
 import type { NewIncome } from '../income/income.repository.js';
@@ -130,7 +131,7 @@ export function buildPlan(
         categoryId: decision.categoryId,
         amountMinor: amounts[month]!,
         occurredOn: `${month}-01`,
-        note: `Import Budget.xlsx: ${line.section} / ${line.name}`,
+        note: `${SHEET_NOTE}${line.section} / ${line.name}`,
       });
     }
   }

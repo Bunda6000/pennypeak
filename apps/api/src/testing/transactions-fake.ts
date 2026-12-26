@@ -1,3 +1,4 @@
+import type { SpendingDay } from '@pennypeak/finance-engine';
 import type {
   CategoryTotalResponse,
   GroupMonthTotal,
@@ -5,6 +6,7 @@ import type {
 } from '@pennypeak/shared';
 import {
   type NewTransaction,
+  SHEET_NOTE,
   type TransactionChange,
   TransactionInUseError,
   type TransactionsRepository,
@@ -148,6 +150,17 @@ export class InMemoryTransactions implements TransactionsRepository {
       }
     }
     return result;
+  }
+
+  async everydayDays(userId: string, fromMonth: string, toMonth: string): Promise<SpendingDay[]> {
+    return this.own(userId)
+      .filter((r) => r.occurredOn.slice(0, 7) >= fromMonth && r.occurredOn.slice(0, 7) <= toMonth)
+      .filter((r) => r.billId === null && !this.locked.has(r.id))
+      .map((r) => ({
+        day: r.occurredOn,
+        source:
+          r.kind === 'estimate' ? 'estimate' : r.note?.startsWith(SHEET_NOTE) ? 'sheet' : 'entry',
+      }));
   }
 
   async find(userId: string, id: string): Promise<TransactionResponse | null> {

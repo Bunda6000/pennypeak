@@ -5,7 +5,10 @@ import type { MessageKey } from '../../i18n/messages';
 import { useT } from '../../i18n/translate';
 import { formatMoney } from '../../money';
 import { useAuth } from '../auth/AuthContext';
+import { localDay } from '../../format';
 import { currentMonth, formatMonth } from '../spending/months';
+import { SpendingGuessButton } from './SpendingGuess';
+import { QUIET_DAYS } from './spendingKnown';
 
 const PARTS = [
   { key: 'everydayMinor', label: 'home.part.everyday', color: 'var(--part-everyday)' },
@@ -34,7 +37,7 @@ export function HomeHero({ month, netMinor, version = 0 }: HomeHeroProps) {
   const { authedGet } = useAuth();
   const { t } = useT();
   const running = month === currentMonth();
-  const path = `/summary/left-to-spend?month=${month}`;
+  const path = `/summary/left-to-spend?month=${month}&today=${localDay()}`;
   const [left, setLeft] = useState(() => lastAnswer<LeftToSpendResponse>(path));
 
   useEffect(() => {
@@ -63,10 +66,28 @@ export function HomeHero({ month, netMinor, version = 0 }: HomeHeroProps) {
     );
   }
 
+  // An older server does not say how well the spending is known.
+  const { known, quietDays } = left.spending ?? { known: 'exact', quietDays: null };
+
+  // Without the start of the month this is not what is left, so it must not look like it (ADR-073).
+  if (known === 'unknown') {
+    return (
+      <div role="group" aria-label={t('home.afterBills')} data-testid="home-hero">
+        <p className="text-sm">{t('home.afterBills')}</p>
+        <p className={number}>{formatMoney(left.everydayBudgetMinor)}</p>
+        <p className="mt-2 text-sm">{t('home.unknownSpent')}</p>
+        <SpendingGuessButton onGold />
+      </div>
+    );
+  }
+
+  const amount = formatMoney(Math.abs(left.leftMinor));
+  const quiet = quietDays !== null && quietDays >= QUIET_DAYS;
+
   return (
     <div role="group" aria-label={t('home.left')} data-testid="home-hero">
       <p className="text-sm">{t(left.leftMinor < 0 ? 'home.leftOver' : 'home.left')}</p>
-      <p className={number}>{formatMoney(Math.abs(left.leftMinor))}</p>
+      <p className={number}>{known === 'about' ? t('home.about', { amount }) : amount}</p>
       <div
         aria-hidden="true"
         className="mt-3 flex h-3 gap-0.5 overflow-hidden rounded-full bg-white/30"
@@ -82,7 +103,7 @@ export function HomeHero({ month, netMinor, version = 0 }: HomeHeroProps) {
       </div>
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-[13px]">
         {PARTS.map((part) => (
-          <div key={part.key} className="flex items-baseline justify-between gap-2">
+          <div key={part.key} className="flex flex-wrap items-baseline justify-between gap-x-2">
             <dt className="flex items-center gap-1.5">
               <span
                 aria-hidden="true"
@@ -95,6 +116,13 @@ export function HomeHero({ month, netMinor, version = 0 }: HomeHeroProps) {
           </div>
         ))}
       </dl>
+      {known === 'about' && !quiet && <p className="mt-3 text-[13px]">{t('home.aboutText')}</p>}
+      {quiet && (
+        <>
+          <p className="mt-3 text-sm">{t('home.quiet', { days: quietDays })}</p>
+          <SpendingGuessButton onGold />
+        </>
+      )}
     </div>
   );
 }

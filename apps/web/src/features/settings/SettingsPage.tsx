@@ -1,8 +1,9 @@
 import { CURRENCY_CODES, type CurrencyCode } from '@pennypeak/shared';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import type { MessageKey } from '../../i18n/messages';
 import { currencyName } from '../../currencyName';
+import { currencyFor } from '../../countryGuess';
 import { CountryField } from '../../components/CountryField';
 import { PageHeader } from '../../components/PageHeader';
 import { useT } from '../../i18n/translate';
@@ -36,8 +37,25 @@ export function SettingsPage() {
   const currency = getCurrency();
   const [theme, setTheme] = useThemePreference();
 
-  const pick = (next: CurrencyCode) => next !== currency && save(() => changeCurrency(next));
-  const move = (next: string) => next !== country && save(() => changeCountry(next));
+  const navigate = useNavigate();
+  /** The money of the country just chosen, when it is not the one in use. */
+  const [offer, setOffer] = useState<CurrencyCode | null>(null);
+
+  const pick = (next: CurrencyCode) => {
+    if (next === currency) return;
+    setOffer(null);
+    // A new currency draws every screen again; the address keeps this section open through it.
+    void navigate('#currency', { replace: true });
+    void save(() => changeCurrency(next));
+  };
+  const move = (next: string) => {
+    if (next === country) return;
+    void save(async () => {
+      await changeCountry(next);
+      const local = currencyFor(next);
+      setOffer(local && local !== currency ? local : null);
+    });
+  };
 
   async function save(change: () => Promise<void>) {
     if (saving) return;
@@ -60,14 +78,38 @@ export function SettingsPage() {
       <PageHeader backTo="/" backLabel={t('goals.home')} title={t('nav.settings')} />
 
       <SettingsGroup id="currency" title={t('set.title')} hint={currencyName(currency)}>
-        <CountryField value={country} disabled={saving} onChange={(next) => void move(next)} />
+        <CountryField value={country} disabled={saving} onChange={move} />
+        {offer && (
+          <div className="mt-3 rounded-xl bg-emerald-50 p-3 text-sm">
+            <p className="text-emerald-900">
+              {t('set.offerCurrency', { currency: currencyName(offer) })}
+            </p>
+            <div className="mt-2 flex gap-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => pick(offer)}
+                className="min-h-11 rounded-xl bg-emerald-700 px-4 font-medium text-white shadow-sm hover:bg-emerald-800 disabled:opacity-50"
+              >
+                {t('set.offerYes', { code: offer })}
+              </button>
+              <button
+                type="button"
+                onClick={() => setOffer(null)}
+                className="min-h-11 rounded-xl border border-gray-300 bg-white px-4 font-medium text-gray-800"
+              >
+                {t('set.offerNo', { code: currency })}
+              </button>
+            </div>
+          </div>
+        )}
         <p className="mt-6 text-sm text-gray-600">{t('set.intro')}</p>
         <label className="mt-4 block text-sm">
           <span className="text-gray-700">{t('set.currencyLabel')}</span>
           <select
             value={currency}
             disabled={saving}
-            onChange={(event) => void pick(event.target.value as CurrencyCode)}
+            onChange={(event) => pick(event.target.value as CurrencyCode)}
             className="mt-1 block w-full max-w-xs rounded-xl border border-gray-300 bg-white px-3 py-2"
           >
             {CURRENCY_CODES.map((code) => (

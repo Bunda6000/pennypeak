@@ -105,6 +105,16 @@ export function GoalCard({ goal, busy, open, onToggle, onContribute, onArchive }
         </span>
       </button>
 
+      {!open && !goal.archived && !done && (
+        <button
+          type="button"
+          onClick={() => onToggle(true)}
+          className="mt-3 min-h-12 w-full rounded-xl border border-emerald-700 px-4 text-sm font-semibold text-emerald-700"
+        >
+          {t('goals.addMoney')}
+        </button>
+      )}
+
       <Expand open={open}>
         {goal.achievability !== null && goal.status !== 'done' && (
           <p className="mt-2 text-xs text-gray-600">

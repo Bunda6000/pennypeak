@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { ErrorCode } from '@pennypeak/shared';
+import { ErrorCode, type TransactionKind } from '@pennypeak/shared';
 import { ApiException } from '../common/api.exception.js';
 import { Clock } from '../common/clock.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -118,7 +118,7 @@ export class ConnectorTrashService {
               id: String(p.id),
               userId,
               categoryId: String(p.categoryId),
-              kind: p.kind as 'expense' | 'cash_withdrawal',
+              kind: p.kind as TransactionKind,
               amountMinor: BigInt(String(p.amountMinor)),
               occurredOn: day(p.occurredOn),
               note: (p.note as string | null) ?? null,

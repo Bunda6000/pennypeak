@@ -1,6 +1,7 @@
 import { daysOverdue } from '@pennypeak/finance-engine';
 import type { BillResponse, ObligationResponse } from '@pennypeak/shared';
-import { getLanguage } from '../../i18n/language';
+import { dateFormat } from '../../i18n/dates';
+import { currentLocale, getLanguage } from '../../i18n/language';
 import { translate } from '../../i18n/translate';
 import { ordinal } from '../income/incomeText';
 import { formatMonth } from '../spending/months';
@@ -103,9 +104,9 @@ export function describeObligation(obligation: ObligationResponse): string {
 
 /** "Nov 15" for a bill's due date ("2026-11-15"). */
 export function formatDueDate(bill: Pick<BillResponse, 'dueDate'>): string {
-  const month = Number(bill.dueDate.slice(5, 7));
-  const names = monthNames();
-  return `${names[month - 1]} ${Number(bill.dueDate.slice(8, 10))}`;
+  return dateFormat(currentLocale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
+    new Date(`${bill.dueDate}T00:00:00Z`),
+  );
 }
 
 /** "1 day late" or "3 days late" for an unpaid bill; empty when it is not late yet. */

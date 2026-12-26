@@ -1,6 +1,7 @@
 import type { GoalsResponse, IncomesResponse, TransactionsResponse } from '@pennypeak/shared';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { useDataChanged } from '../../api/dataChanged';
 import type { MessageKey } from '../../i18n/messages';
 import { useT } from '../../i18n/translate';
 import { useAuth } from '../auth/AuthContext';
@@ -42,6 +43,9 @@ export function GetStartedCard() {
   const [closed, setClosed] = useState(() => saved() !== null);
   const [done, setDone] = useState<Record<Step, boolean> | null>(null);
 
+  const [version, setVersion] = useState(0);
+  useDataChanged(useCallback(() => setVersion((n) => n + 1), []));
+
   useEffect(() => {
     if (closed) return;
     let active = true;
@@ -69,7 +73,7 @@ export function GetStartedCard() {
     return () => {
       active = false;
     };
-  }, [authedGet, closed]);
+  }, [authedGet, closed, version]);
 
   if (closed || !done) return null;
   const count = STEPS.filter((step) => done[step.id]).length;

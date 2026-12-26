@@ -226,3 +226,14 @@
     transition: none;
   }
 }
+
+/* The add button floats above the page: it steps aside while a form there has its own Save. */
+main:has([data-hides-add]) ~ .pp-add:not([data-open='true']) {
+  visibility: hidden;
+}
+
+/* The main button on the month card, which is ink in the light theme and gold in the dark one. */
+.pp-on-hero {
+  background: var(--color-white);
+  color: var(--color-emerald-900);
+}

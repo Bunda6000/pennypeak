@@ -25,9 +25,9 @@ export INBOX_EMAIL_DOMAIN=bills.local.test PORT=3000 NODE_ENV=development
 (cd packages/shared && npm run build >/dev/null)
 (cd packages/finance-engine && npm run build >/dev/null)
 (cd apps/api && npx prisma generate >/dev/null && npx prisma migrate deploy | tail -1 && npm run build >/dev/null)
-(cd apps/api && nohup node dist/main.js >"$DATA/api.log" 2>&1 &)
+(cd apps/api && exec nohup node dist/main.js) >"$DATA/api.log" 2>&1 </dev/null &
 # The API accepts sign-ins only from this port.
-(cd apps/web && nohup npx vite --port 5173 --strictPort >"$DATA/web.log" 2>&1 &)
+(cd apps/web && exec nohup npx vite --port 5173 --strictPort) >"$DATA/web.log" 2>&1 </dev/null &
 for _ in $(seq 30); do curl -sf localhost:5173/api/v1/health >/dev/null && echo "Ready: http://localhost:5173" && exit 0; sleep 1; done
 echo "Did not start; see $DATA/api.log and $DATA/web.log" >&2
 exit 1

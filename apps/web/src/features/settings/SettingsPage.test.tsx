@@ -74,6 +74,21 @@ describe('SettingsPage', () => {
     expect(await screen.findByText('Saved.')).toBeTruthy();
   });
 
+  it('offers the money of the new country instead of changing it unasked', async () => {
+    auth.changeCountry.mockResolvedValue(undefined);
+    auth.changeCurrency.mockResolvedValue(undefined);
+    renderPage('/settings#currency');
+    await userEvent.click(screen.getByLabelText('Country you live in'));
+    await userEvent.type(
+      screen.getByRole('searchbox', { name: 'Search countries' }),
+      'united king{Enter}',
+    );
+    expect(auth.changeCurrency).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole('button', { name: 'Use GBP' }));
+    expect(auth.changeCurrency).toHaveBeenCalledWith('GBP');
+    expect(screen.queryByRole('button', { name: 'Use GBP' })).toBeNull();
+  });
+
   it('says so when saving fails', async () => {
     auth.changeCurrency.mockRejectedValue(new Error('offline'));
     renderPage('/settings#currency');

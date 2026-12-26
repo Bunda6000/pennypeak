@@ -85,9 +85,10 @@ class Darko:
     def login(self):
         page = self.page
         self.open('/login')
-        page.get_by_label('Email').fill(EMAIL)
-        page.get_by_label('Password', exact=True).fill(PASSWORD)
-        page.get_by_role('button', name='Log in', exact=True).click()
+        # By type, not by text, so that it also works in Macedonian.
+        page.locator('input[type=email]').fill(EMAIL)
+        page.locator('input[type=password]').fill(PASSWORD)
+        page.locator('form button[type=submit]').click()
         page.wait_for_timeout(2500)
         if '/login' in page.url:
             self.sign_up()

@@ -1,7 +1,9 @@
 import type { ForecastResponse, HistoryMonthResponse } from '@pennypeak/shared';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useDataChanged } from '../../api/dataChanged';
 import { lastAnswer } from '../../api/lastAnswer';
 import { LoadErrorText } from '../../components/LoadErrorText';
+import { formatDayMonth } from '../../format';
 import { useT } from '../../i18n/translate';
 import { formatMoney } from '../../money';
 import { Expand } from '../../motion/Expand';
@@ -33,6 +35,7 @@ export function ForecastSection() {
     () => remembered(DEFAULT_HORIZON) ?? { status: 'loading' },
   );
   const [attempt, setAttempt] = useState(0);
+  useDataChanged(useCallback(() => setAttempt((n) => n + 1), []));
   const [asking, setAsking] = useState(false);
 
   useEffect(() => {
@@ -47,8 +50,9 @@ export function ForecastSection() {
 
   const ready = load.status === 'ready' ? load : null;
   const data = ready?.data ?? null;
+  const forecast = data?.forecast ?? null;
   const chartMonths: HistoryMonthResponse[] =
-    data?.forecast.months.map((m) => ({
+    forecast?.months.map((m) => ({
       month: m.month,
       incomeMinor: m.incomeMinor,
       expensesMinor: m.expensesMinor,
@@ -67,7 +71,21 @@ export function ForecastSection() {
         {t('forecast.title')}
       </h2>
 
-      <div role="group" aria-label={t('forecast.horizons')} className="mt-2 grid grid-cols-4 gap-2">
+      {data?.readyOn && (
+        <>
+          <p className="mt-2 font-medium">
+            {t('ready.title', { day: formatDayMonth(data.readyOn) })}
+          </p>
+          <p className="mt-1 text-sm text-gray-600">{t('ready.forecast')}</p>
+        </>
+      )}
+
+      <div
+        role="group"
+        aria-label={t('forecast.horizons')}
+        hidden={Boolean(data?.readyOn)}
+        className="mt-2 grid grid-cols-4 gap-2 [&[hidden]]:hidden"
+      >
         {HORIZONS.map((h) => (
           <button
             key={h}
@@ -106,7 +124,7 @@ export function ForecastSection() {
         </p>
       )}
 
-      {ready && data && (
+      {ready && data && forecast && (
         <div
           key={ready.months}
           aria-busy={ready.months !== months}
@@ -114,11 +132,10 @@ export function ForecastSection() {
         >
           <p className="mt-4">
             {t('forecast.summaryA', { months: ready.months })}{' '}
-            <strong>{formatMoney(data.forecast.totalNetMinor)}</strong>
-            {data.forecast.endBalanceMinor !== null && (
+            <strong>{formatMoney(forecast.totalNetMinor)}</strong>
+            {forecast.endBalanceMinor !== null && (
               <>
-                {t('forecast.summaryB')}{' '}
-                <strong>{formatMoney(data.forecast.endBalanceMinor)}</strong>
+                {t('forecast.summaryB')} <strong>{formatMoney(forecast.endBalanceMinor)}</strong>
               </>
             )}
             .
@@ -128,7 +145,7 @@ export function ForecastSection() {
           </div>
           <p className="mt-3 text-gray-600">
             {t('forecast.basisA', {
-              income: formatMoney(data.forecast.totalIncomeMinor),
+              income: formatMoney(forecast.totalIncomeMinor),
               usual: formatMoney(data.usualExpensesMinor),
             })}
             {data.basedOnMonths.length > 0
@@ -153,7 +170,7 @@ export function ForecastSection() {
         </div>
       )}
       {/* Outside the block above, so what was typed stays when the months change. */}
-      {ready && (
+      {ready && forecast && (
         <Expand open={asking}>
           <ScenarioPanel months={months} />
         </Expand>

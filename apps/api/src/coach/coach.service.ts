@@ -2,6 +2,7 @@ import { coachNote, formatMinor, type NoteGoal } from '@pennypeak/finance-engine
 import { Inject, Injectable } from '@nestjs/common';
 import type { CoachAnswerResponse, CoachFactResponse, CoachNoteEnvelope } from '@pennypeak/shared';
 import { Clock } from '../common/clock.js';
+import { deviceDay } from '../common/device-day.js';
 import { GoalsService } from '../goals/goals.service.js';
 import { HealthScoreService } from '../health-score/health-score.service.js';
 import { InsightsService } from '../insights/insights.service.js';
@@ -67,34 +68,21 @@ export class CoachService {
   }
 
   /**
-   * The moment the note is written for. A day the device sends ("YYYY-MM-DD", its own local date)
-   * is used when it is within a day of the server's, so a phone far from UTC gets its own day and
-   * a wrong or made-up date changes nothing.
-   */
-  private dayOf(today?: string): Date {
-    const now = this.clock.now();
-    if (!today || !/^\d{4}-\d{2}-\d{2}$/.test(today)) return now;
-    const asked = new Date(`${today}T12:00:00Z`);
-    if (Number.isNaN(asked.getTime()) || asked.toISOString().slice(0, 10) !== today) return now;
-    const offset = Math.abs(asked.getTime() - now.getTime());
-    return offset <= 36 * 3_600_000 ? asked : now;
-  }
-
-  /**
    * The proactive note for the running month: everyday spending against what is free for it once
    * bills and goals are taken off the income (ADR-063), and what the money left over at this pace
    * would do for the goal that matters most. Numbers only; the screen words them. `note` is null
-   * while nothing is free for everyday spending or too few days have passed.
+   * while nothing is free for everyday spending, too few days have passed, or too little is known of
+   * what was spent; `waiting` then says what is missing (ADR-073).
    */
   async note(userId: string, today?: string): Promise<CoachNoteEnvelope> {
-    const now = this.dayOf(today);
-    const year = now.getUTCFullYear();
-    const monthIndex = now.getUTCMonth();
-    const month = now.toISOString().slice(0, 7);
+    const day = deviceDay(this.clock.now(), today);
+    const month = day.slice(0, 7);
     const [left, { goals }] = await Promise.all([
-      this.left.month(userId, month),
+      this.left.month(userId, month, day),
       this.goals.list(userId),
     ]);
+    if (left.everydayBudgetMinor <= 0) return { note: null, waiting: null };
+    if (!left.paceKnown) return { note: null, waiting: left.spending };
     const noteGoals: NoteGoal[] = goals
       .filter((g) => !g.archived && g.targetMinor !== null && (g.remainingMinor ?? 0) > 0)
       .map((g) => ({
@@ -109,12 +97,14 @@ export class CoachService {
       }));
     const note = coachNote({
       month,
-      dayOfMonth: now.getUTCDate(),
-      daysInMonth: new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate(),
+      dayOfMonth: Number(day.slice(8)),
+      daysInMonth: new Date(
+        Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0),
+      ).getUTCDate(),
       plannedMinor: left.everydayBudgetMinor,
       spentMinor: left.everydayMinor,
       goals: noteGoals,
     });
-    return { note };
+    return { note, waiting: null };
   }
 }

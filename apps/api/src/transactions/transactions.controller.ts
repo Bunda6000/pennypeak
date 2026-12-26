@@ -8,6 +8,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import {
@@ -15,6 +16,8 @@ import {
   createExpenseSchema,
   ErrorCode,
   type MonthTransactionsResponse,
+  type SpendingEstimateData,
+  spendingEstimateSchema,
   monthSchema,
   type TransactionResponse,
   type TransactionsResponse,
@@ -70,6 +73,16 @@ export class TransactionsController {
     @Body(new ZodValidationPipe<CreateExpenseData>(createExpenseSchema)) body: CreateExpenseData,
   ): Promise<TransactionResponse> {
     return this.transactions.createExpense(user.id, body);
+  }
+
+  /** One rough number for everyday spending since the 1st; asking again replaces it. */
+  @Put('estimate')
+  estimate(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe<SpendingEstimateData>(spendingEstimateSchema))
+    body: SpendingEstimateData,
+  ): Promise<TransactionResponse> {
+    return this.transactions.setEstimate(user.id, body);
   }
 
   /**

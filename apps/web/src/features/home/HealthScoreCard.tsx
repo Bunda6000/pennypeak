@@ -1,10 +1,12 @@
-import type { HealthFactorKey, HealthScoreResponse } from '@pennypeak/shared';
+import type { HealthFactorKey, HealthScoreResponse, LeftToSpendResponse } from '@pennypeak/shared';
+import { useDataChanged } from '../../api/dataChanged';
 import { lastAnswer } from '../../api/lastAnswer';
 import { useT } from '../../i18n/translate';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import type { MessageKey } from '../../i18n/messages';
 import { useAuth } from '../auth/AuthContext';
+import { formatDayMonth, localDay } from '../../format';
 import { formatMoney } from '../../money';
 import { factorDetail, TIP_KEY } from './healthText';
 import { HealthMedallion } from '../../components/HealthMedallion';
@@ -24,11 +26,62 @@ const LABEL_KEY = {
   needs_attention: 'hs.needs_attention',
 } as const satisfies Record<NonNullable<HealthScoreResponse['label']>, MessageKey>;
 
+/** What the score needs and what is already there, so "no score yet" is never a riddle. */
+function NoScoreYet({ data }: { data: HealthScoreResponse }) {
+  const { authedGet } = useAuth();
+  const { t } = useT();
+  const today = localDay();
+  const path = `/summary/left-to-spend?month=${today.slice(0, 7)}&today=${today}`;
+  const [left, setLeft] = useState(() => lastAnswer<LeftToSpendResponse>(path));
+  useEffect(() => {
+    let active = true;
+    authedGet<LeftToSpendResponse>(path)
+      .then((value) => active && setLeft(value))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [authedGet, path, data]);
+
+  const known = (yes: boolean) => t(yes ? 'ready.known' : 'ready.notYet');
+  const rows = left
+    ? [
+        [t('ready.income'), known(left.incomeMinor > 0)],
+        [t('ready.bills'), known(left.billsPaidMinor + left.billsToPayMinor > 0)],
+        [
+          t('ready.everyday'),
+          left.spending?.known === 'about'
+            ? t('ready.about')
+            : known(left.spending?.known === 'exact'),
+        ],
+        [t('ready.savings'), formatMoney(data.savedMinor)],
+      ]
+    : [];
+  return (
+    <>
+      <p className="mt-1 text-gray-600">
+        {t('ready.score', { day: formatDayMonth(data.readyOn!) })}
+      </p>
+      <dl className="mt-3 divide-y divide-gray-100">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex justify-between gap-3 py-2">
+            <dt>{label}</dt>
+            <dd className="font-medium">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  );
+}
+
 /** NM-51: the 0–100 score with every part and the numbers behind it. Quietly absent if it cannot load. */
 export function HealthScoreCard() {
   const { authedGet } = useAuth();
   const { t } = useT();
   const [data, setData] = useState(() => lastAnswer<HealthScoreResponse>('/health-score'));
+
+  const [version, setVersion] = useState(0);
+  useDataChanged(useCallback(() => setVersion((n) => n + 1), []));
 
   useEffect(() => {
     let active = true;
@@ -38,7 +91,7 @@ export function HealthScoreCard() {
     return () => {
       active = false;
     };
-  }, [authedGet]);
+  }, [authedGet, version]);
 
   if (!data) return null;
   if (data.score === null) {
@@ -50,10 +103,16 @@ export function HealthScoreCard() {
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <h2 className="font-display text-base font-semibold">{t('hs.title')}</h2>
-            <p className="mt-1 text-gray-600">{t('hs.addIncome')}</p>
+            <p className="mt-1 text-gray-600">
+              {t(data.readyOn ? 'ready.noScore' : 'hs.addIncome')}
+            </p>
           </div>
-          <HealthMedallion score={null} label={t('hs.addIncome')} />
+          <HealthMedallion
+            score={null}
+            label={t(data.readyOn ? 'ready.noScore' : 'hs.addIncome')}
+          />
         </div>
+        {data.readyOn && <NoScoreYet data={data} />}
       </section>
     );
   }

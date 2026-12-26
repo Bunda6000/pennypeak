@@ -48,7 +48,7 @@ describe('CoachNoteCard', () => {
     expect(card.textContent).toContain('under your spending pace');
     expect(card.textContent).toContain('Emergency fund');
     expect(card.textContent).toContain('1 month sooner');
-    expect(card.textContent).toContain('Based on 12 days of spending');
+    expect(card.textContent).toContain('Based on what you added in the first 12 days');
   });
 
   it('puts the money aside as a contribution to the goal', async () => {

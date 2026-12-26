@@ -269,7 +269,7 @@ describe('BillsPage: Macedonian', () => {
     expect(screen.getByRole('tab', { name: 'За плаќање' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Означи ја Струја како платена' })).toBeTruthy();
     expect(
-      screen.getByText(/^Доспева (Јан|Фев|Мар|Апр|Мај|Јун|Јул|Авг|Сеп|Окт|Ное|Дек) \d+/),
+      screen.getByText(/^Доспева \d+ (јан|фев|мар|апр|мај|јун|јул|авг|сеп|окт|ное|дек)/),
     ).toBeTruthy();
   });
 });

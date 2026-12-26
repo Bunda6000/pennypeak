@@ -59,7 +59,8 @@ export function IncomeForm({ initial, submitLabel, onSave, onCancel }: IncomeFor
       recurrence === 'monthly'
         ? {
             recurrence,
-            name,
+            // Most people have one salary, and it needs no name of their own.
+            name: !initial && name.trim() === '' ? t('inc.salary') : name,
             amountMinor,
             startMonth,
             endMonth: endMonth === '' ? null : endMonth,
@@ -93,7 +94,12 @@ export function IncomeForm({ initial, submitLabel, onSave, onCancel }: IncomeFor
   }
 
   return (
-    <form onSubmit={(event) => void handleSubmit(event)} noValidate className="flex flex-col gap-4">
+    <form
+      onSubmit={(event) => void handleSubmit(event)}
+      noValidate
+      data-hides-add
+      className="flex flex-col gap-4"
+    >
       {initial ? (
         <p className="text-sm text-gray-600">
           {recurrence === 'monthly' ? t('inc.monthlySalary') : t('inc.oneOff')}
@@ -137,7 +143,7 @@ export function IncomeForm({ initial, submitLabel, onSave, onCancel }: IncomeFor
         <input
           id="income-name"
           type="text"
-          autoFocus
+          placeholder={!initial && recurrence === 'monthly' ? t('inc.salary') : undefined}
           value={name}
           maxLength={MAX_INCOME_NAME_LENGTH}
           onChange={(event) => setName(event.target.value)}
@@ -153,6 +159,7 @@ export function IncomeForm({ initial, submitLabel, onSave, onCancel }: IncomeFor
         </label>
         <input
           id="income-amount"
+          autoFocus
           type="text"
           inputMode="decimal"
           autoComplete="off"
@@ -166,7 +173,7 @@ export function IncomeForm({ initial, submitLabel, onSave, onCancel }: IncomeFor
 
       {recurrence === 'monthly' ? (
         <>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-[6.5rem_1fr] items-end gap-3">
             <div>
               <label htmlFor="income-pay-day" className={label}>
                 {t('inc.payDay')}

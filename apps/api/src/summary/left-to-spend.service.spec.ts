@@ -36,7 +36,7 @@ beforeEach(async () => {
   const repository = new InMemoryBills(stored, transactions);
   bills = new BillsService(repository, stored, clock);
   goals = new GoalsService(new InMemoryGoals(), clock);
-  service = new LeftToSpendService(income, transactions, repository, bills, goals);
+  service = new LeftToSpendService(income, transactions, repository, bills, goals, clock);
 });
 
 const category = (name: string) =>
@@ -111,5 +111,44 @@ describe('left to spend', () => {
   it('only sees the user’s own money', async () => {
     await setUp();
     expect(await service.month(B, MONTH)).toMatchObject({ incomeMinor: 0, leftMinor: 0 });
+  });
+});
+
+describe('how well the spending is known', () => {
+  const spend = (occurredOn: string, kind: 'expense' | 'estimate' = 'expense') =>
+    transactions.create(A, {
+      kind,
+      categoryId: category('Groceries'),
+      amountMinor: 1_000,
+      occurredOn,
+      note: null,
+    });
+
+  it('is unknown when nothing was added since the start of the month', async () => {
+    expect((await service.month(A, MONTH)).spending).toEqual({
+      known: 'unknown',
+      entryDays: 0,
+      neededDays: 5,
+      quietDays: null,
+    });
+  });
+
+  it('is exact from the first week on, and about with a rough number', async () => {
+    await spend('2026-11-03');
+    expect((await service.month(A, MONTH)).spending).toMatchObject({
+      known: 'exact',
+      quietDays: 5,
+    });
+    await spend('2026-11-08', 'estimate');
+    expect((await service.month(A, MONTH)).spending).toMatchObject({
+      known: 'about',
+      quietDays: 0,
+    });
+  });
+
+  it("follows the device's own day", async () => {
+    await spend('2026-11-07');
+    const next = await service.month(A, MONTH, '2026-11-09');
+    expect(next.spending.quietDays).toBe(2);
   });
 });

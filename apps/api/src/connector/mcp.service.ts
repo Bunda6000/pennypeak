@@ -153,7 +153,7 @@ export class McpService {
       {
         name: 'get_forecast',
         level: 'read',
-        description: `Projected balance and cash flow for the coming months, from income, spending and goals. ${MONEY_NOTE}`,
+        description: `Projected balance and cash flow for the coming months, from income, spending and goals. forecast is null until one whole month of spending is known; say so and give readyOn, never a guess. ${MONEY_NOTE}`,
         inputSchema: {
           type: 'object',
           properties: {
@@ -167,7 +167,8 @@ export class McpService {
       {
         name: 'get_health_score',
         level: 'read',
-        description: 'Financial health score from 0 to 100 with its parts and what to improve.',
+        description:
+          'Financial health score from 0 to 100 with its parts and what to improve. The score is null until one whole month of spending is known; say so and give readyOn.',
         inputSchema: { type: 'object', properties: {} },
         args: z.object({}),
         run: ({ userId: u }) => this.health.compute(u),

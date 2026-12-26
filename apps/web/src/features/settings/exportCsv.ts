@@ -29,7 +29,7 @@ export function transactionsCsv(data: ExportResponse): string {
       t.categoryName,
       money(t.amountMinor),
       data.currency,
-      t.kind === 'cash_withdrawal' ? 'cash withdrawal' : 'expense',
+      t.kind === 'cash_withdrawal' ? 'cash withdrawal' : t.kind,
       t.note,
     ]);
   }

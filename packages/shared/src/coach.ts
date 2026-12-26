@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { SpendingKnownResponse } from './summary.js';
 
 export const coachQuestionSchema = z.object({
   question: z.string().trim().min(2).max(500),
@@ -58,6 +59,8 @@ export interface CoachNoteResponse {
 /** `note` is null while there is no plan for the month or too few days have passed. */
 export interface CoachNoteEnvelope {
   note: CoachNoteResponse | null;
+  /** Set when there is money to judge, but too little is known of what was spent (ADR-073). */
+  waiting: SpendingKnownResponse | null;
 }
 
 /** The languages a phone notification can be written in (the app's languages). */

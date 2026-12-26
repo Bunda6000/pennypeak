@@ -1,4 +1,4 @@
-import type { BillResponse } from '@pennypeak/shared';
+import type { BillResponse, LeftToSpendResponse } from '@pennypeak/shared';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -105,6 +105,12 @@ const leftToSpend = (month: string) => ({
   goalsMinor: 1_000_000,
   leftMinor: 6_000_000,
   everydayBudgetMinor: 8_500_000,
+  spending: {
+    known: 'exact' as LeftToSpendResponse['spending']['known'],
+    entryDays: 6,
+    neededDays: 5,
+    quietDays: 1 as number | null,
+  },
 });
 
 function fakeApi(months: Summary[] = [november(), october()], bills: BillResponse[] = []) {
@@ -112,6 +118,9 @@ function fakeApi(months: Summary[] = [november(), october()], bills: BillRespons
   const payCalls: { id: string; body: unknown }[] = [];
   const failPayOnce = new Set<string>();
   let failBillsOnce = false;
+  const spending = leftToSpend('').spending;
+  const emails: { name: string; amountMinor: number | null; dueDate: string | null }[] = [];
+  const estimates: unknown[] = [];
   const requested: string[] = [];
   const leftCalls: string[] = [];
   const held = new Map<string, Promise<void>>();
@@ -175,11 +184,16 @@ function fakeApi(months: Summary[] = [november(), october()], bills: BillRespons
         }
         return reply(200, { created: 0 });
       }
-      const left = /^\/summary\/left-to-spend\?month=(\d{4}-\d{2})$/.exec(path);
+      const left = /^\/summary\/left-to-spend\?month=(\d{4}-\d{2})&today=[\d-]+$/.exec(path);
       if (left && method === 'GET') {
         leftCalls.push(left[1]!);
-        return reply(200, leftToSpend(left[1]!));
+        return reply(200, { ...leftToSpend(left[1]!), spending });
       }
+      if (path === '/transactions/estimate' && method === 'PUT') {
+        estimates.push(JSON.parse(String(init?.body)));
+        return reply(200, { id: 'e1' });
+      }
+      if (path === '/inbox' && method === 'GET') return reply(200, { items: emails });
       if (/^\/balance-check-ins\?month=/.test(path) && method === 'GET') {
         return reply(200, { month: path.slice(-7), checkIn: null, needsOpening: true });
       }
@@ -207,6 +221,10 @@ function fakeApi(months: Summary[] = [november(), october()], bills: BillRespons
   );
 
   return {
+    /** Change these before the page loads. */
+    spending,
+    emails,
+    estimates,
     requested,
     leftCalls,
     insightCalls,
@@ -247,8 +265,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function setup(months?: Summary[], bills?: BillResponse[]) {
+function setup(
+  months?: Summary[],
+  bills?: BillResponse[],
+  prepare?: (api: ReturnType<typeof fakeApi>) => void,
+) {
   const api = fakeApi(months, bills);
+  prepare?.(api);
   const router = createMemoryRouter(routes, { initialEntries: ['/'] });
   const view = render(
     <AuthProvider>
@@ -613,11 +636,21 @@ describe('the rest of the page', () => {
 });
 
 describe('needs attention', () => {
-  it('says all is caught up when no bill is overdue or due soon', async () => {
+  it('says no bills wait when no bill is overdue or due soon', async () => {
     setup(undefined, [bill('b1', 'Heating', '2026-11-30')]);
     await ready();
-    expect(await screen.findByText('All caught up.')).toBeTruthy();
+    expect(await screen.findByText('No bills waiting.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Mark .* as paid/ })).toBeNull();
+  });
+
+  it('does not say that no bills wait while an emailed bill is not checked', async () => {
+    setup(undefined, [], ({ emails }) => {
+      emails.push({ name: 'Telekom', amountMinor: 452_000, dueDate: '2026-12-28' });
+    });
+    expect(await screen.findByText('1 bill to check')).toBeTruthy();
+    expect(screen.getByText(/Telekom · MKD 4,520/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Check' }).getAttribute('href')).toBe('/inbox');
+    expect(screen.queryByText('No bills waiting.')).toBeNull();
   });
 
   it('lists overdue bills and bills due within a week, but not later ones', async () => {
@@ -662,7 +695,7 @@ describe('needs attention', () => {
     const { user } = setup(undefined, [bill('b1', 'Water', '2026-11-10')]);
     await user.click(await screen.findByRole('button', { name: 'Mark Water as paid' }));
     await waitFor(() => expect(screen.queryByText('Water')).toBeNull());
-    expect(await screen.findByText('All caught up.')).toBeTruthy();
+    expect(await screen.findByText('No bills waiting.')).toBeTruthy();
   });
 
   it('keeps the bill and says why when paying fails', async () => {
@@ -706,13 +739,44 @@ describe('what is left to spend', () => {
     expect(within(hero).getByText('Bills to pay').nextSibling!.textContent).toMatch(/20,000$/);
   });
 
+  it('does not call it "left to spend" when the start of the month is not known', async () => {
+    const { user, api } = setup(undefined, undefined, ({ spending }) => {
+      Object.assign(spending, { known: 'unknown', entryDays: 0, quietDays: null });
+    });
+    const hero = await screen.findByRole('group', { name: 'After bills and goals' });
+    expect(within(hero).getByText('MKD 85,000')).toBeTruthy();
+    expect(within(hero).getByText(/not what you have left/)).toBeTruthy();
+    expect(screen.queryByText('Left to spend this month')).toBeNull();
+
+    await user.click(within(hero).getByRole('button', { name: 'Tell us in one number' }));
+    const sheet = screen.getByRole('dialog', { name: /About how much have you spent since/ });
+    await user.click(within(sheet).getByRole('button', { name: 'Save' }));
+    expect(within(sheet).getByRole('alert').textContent).toMatch(/^Enter an amount/);
+    await user.type(within(sheet).getByRole('textbox'), '25,000');
+    Object.assign(api.spending, { known: 'about', quietDays: 0 });
+    await user.click(within(sheet).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('About MKD 60,000')).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: /About how much/ })).toBeNull();
+    expect(api.estimates).toEqual([expect.objectContaining({ amountMinor: 2_500_000 })]);
+  });
+
+  it('says so and asks again after a week with nothing new', async () => {
+    setup(undefined, undefined, ({ spending }) => {
+      spending.quietDays = 9;
+    });
+    expect(await screen.findByText(/Last updated 9 days ago/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tell us in one number' })).toBeTruthy();
+  });
+
   it('is asked for again after a bill is paid', async () => {
     const { user, api } = setup(undefined, [bill('b1', 'Water', '2026-11-10')]);
     await ready();
     const asked = () => api.leftCalls.length;
-    await waitFor(() => expect(asked()).toBe(1));
+    await waitFor(() => expect(asked()).toBeGreaterThan(0));
+    const before = asked();
     await user.click(await screen.findByRole('button', { name: 'Mark Water as paid' }));
-    await waitFor(() => expect(asked()).toBe(2));
+    await waitFor(() => expect(asked()).toBeGreaterThan(before));
   });
 });
 

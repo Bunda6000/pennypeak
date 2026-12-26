@@ -32,6 +32,7 @@ const forecast: ForecastResponse = {
   startingBalanceMinor: null,
   startingBalanceFrom: null,
   forecast: totals(720_000, null),
+  readyOn: null,
 };
 
 beforeEach(() => {
@@ -135,6 +136,8 @@ describe('ForecastSection', () => {
         factors: [],
         improvements: [],
         nextStep: null,
+        readyOn: null,
+        savedMinor: 0,
       },
       healthAfter: {
         score: 66,
@@ -143,6 +146,8 @@ describe('ForecastSection', () => {
         factors: [],
         improvements: [],
         nextStep: null,
+        readyOn: null,
+        savedMinor: 0,
       },
     };
     auth.authedSend.mockResolvedValue(scenario);
@@ -197,5 +202,14 @@ describe('ForecastSection', () => {
         }),
       ),
     );
+  });
+
+  it('makes no forecast before a whole month of spending is known', async () => {
+    auth.authedGet.mockResolvedValue({ ...forecast, forecast: null, readyOn: '2027-02-01' });
+    renderPage();
+    expect(await screen.findByText(/^Ready on/)).toBeTruthy();
+    expect(screen.queryByText(/you will have put aside/)).toBeNull();
+    expect(screen.queryByRole('button', { name: '12 months' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /What if/ })).toBeNull();
   });
 });

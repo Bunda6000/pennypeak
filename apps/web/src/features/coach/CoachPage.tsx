@@ -16,6 +16,7 @@ import { useAuth } from '../auth/AuthContext';
 import { ForecastSection } from '../forecast/ForecastSection';
 import { currentMonth } from '../spending/months';
 import { CoachNoteCard } from './CoachNoteCard';
+import { CoachWaitingCard } from './CoachWaitingCard';
 import { CoachQuestions } from './CoachQuestions';
 import { IdeaCard } from './IdeaCard';
 import { readDismissed, saveDismissed } from './dismissed';
@@ -40,7 +41,7 @@ function TuneLink({ level }: { level: IdeaLevel }) {
 export function CoachPage() {
   const { authedGet, authedSend, state, mode } = useAuth();
   const { t, language, category } = useT();
-  const { note, hidden, hide } = useCoachNote();
+  const { note, waiting, hidden, hide } = useCoachNote();
   // On a device there is no account, only a made-up address nobody should see.
   const name =
     state.status === 'authenticated'
@@ -164,6 +165,7 @@ export function CoachPage() {
       )}
 
       {note && !hidden && <CoachNoteCard note={note} name={name} onNotNow={hide} />}
+      {waiting && <CoachWaitingCard waiting={waiting} />}
 
       {load.status === 'ready' && (
         <>

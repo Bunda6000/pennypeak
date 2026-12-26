@@ -52,7 +52,14 @@ export function QuickExpense({ onSaved }: { onSaved: () => void }) {
     };
   }, [authedGet, attempt]);
 
-  const quick = useMemo(() => recentCategories(recent ?? [], label), [recent, label]);
+  const quick = useMemo(
+    () =>
+      recentCategories(
+        (recent ?? []).filter((t) => t.kind !== 'estimate'),
+        label,
+      ),
+    [recent, label],
+  );
 
   async function save(values: ExpenseValues) {
     const saved = await authedSend<TransactionResponse>('POST', '/transactions', values);

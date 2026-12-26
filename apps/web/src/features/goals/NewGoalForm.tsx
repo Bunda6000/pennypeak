@@ -50,6 +50,7 @@ export function NewGoalForm({ busy, onCreate, onCancel }: Props) {
   return (
     <form
       onSubmit={submit}
+      data-hides-add
       className="mt-4 flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white shadow-sm p-4 text-sm"
     >
       <fieldset>
@@ -58,10 +59,10 @@ export function NewGoalForm({ busy, onCreate, onCancel }: Props) {
           {KINDS.map((option) => (
             <label
               key={option.kind}
-              className={`flex cursor-pointer flex-col rounded-2xl border border-gray-200 bg-white shadow-sm p-3 ${
+              className={`flex cursor-pointer items-center gap-3 rounded-2xl border-2 p-3 has-focus-visible:ring-2 has-focus-visible:ring-emerald-500 ${
                 kind === option.kind
-                  ? 'border-2 border-emerald-700 bg-emerald-50'
-                  : 'border-gray-300'
+                  ? 'border-emerald-700 bg-emerald-50'
+                  : 'border-gray-200 bg-white'
               }`}
             >
               <input
@@ -70,10 +71,12 @@ export function NewGoalForm({ busy, onCreate, onCancel }: Props) {
                 value={option.kind}
                 checked={kind === option.kind}
                 onChange={() => setKind(option.kind)}
-                className="sr-only"
+                className="size-5 shrink-0 accent-emerald-700"
               />
-              <span className="font-medium">{t(option.title)}</span>
-              <span className="text-gray-600">{t(option.text)}</span>
+              <span>
+                <span className="block font-medium">{t(option.title)}</span>
+                <span className="block text-gray-600">{t(option.text)}</span>
+              </span>
             </label>
           ))}
         </div>

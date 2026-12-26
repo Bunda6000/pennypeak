@@ -6,3 +6,4 @@ coverage
 .DS_Store
 apps/api/src/generated
 apps/web/public/device
+__pycache__/
