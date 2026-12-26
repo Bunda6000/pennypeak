@@ -32,7 +32,7 @@ service received the mail.
 
 ## Settings (pennypeak-api)
 
-`INBOX_EMAIL_DOMAIN` (for example `bills.mijakforge.com`), `RESEND_API_KEY` (full access: a sending
+`INBOX_EMAIL_DOMAIN` (for example `bills.pennypeak.mijakforge.com`), `RESEND_API_KEY` (full access: a sending
 key cannot read received mail) and `RESEND_WEBHOOK_SECRET`.
 
 ## Consequences

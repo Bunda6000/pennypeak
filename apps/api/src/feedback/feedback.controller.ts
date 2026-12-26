@@ -7,24 +7,16 @@ import {
   HttpStatus,
   Param,
   Post,
-  Req,
   StreamableFile,
 } from '@nestjs/common';
 import { type FeedbackData, type FeedbackResponse, feedbackSchema } from '@pennypeak/shared';
-import type { Request } from 'express';
 import { type AuthenticatedUser, CurrentUser } from '../auth/current-user.decorator.js';
 import { Public } from '../auth/public.decorator.js';
 import { ApiException } from '../common/api.exception.js';
+import { publicBase } from '../connector/connector.urls.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { ErrorCode } from '@pennypeak/shared';
 import { FeedbackService } from './feedback.service.js';
-
-/** Where this API is reached from, so an email can link back to it. */
-function apiBase(request: Request): string {
-  const host = request.get('host') ?? '';
-  const scheme = /^(localhost|127\.0\.0\.1)(:|$)/.test(host) ? 'http' : 'https';
-  return host ? `${scheme}://${host}/api/v1` : '';
-}
 
 @Controller('feedback')
 export class FeedbackController {
@@ -35,10 +27,9 @@ export class FeedbackController {
   @HttpCode(HttpStatus.CREATED)
   submit(
     @CurrentUser() user: AuthenticatedUser,
-    @Req() request: Request,
     @Body(new ZodValidationPipe<FeedbackData>(feedbackSchema)) body: FeedbackData,
   ): Promise<FeedbackResponse> {
-    return this.feedback.submit(user.id, body, apiBase(request));
+    return this.feedback.submit(user.id, body, `${publicBase()}/api/v1`);
   }
 
   /** Opened from the link in the owner's email. Public, but the token cannot be guessed. */

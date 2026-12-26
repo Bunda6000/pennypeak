@@ -13,6 +13,6 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: API health
-        run: curl --fail --silent --show-error --retry 3 --retry-delay 10 --max-time 30 https://pennypeak-app-api.vercel.app/api/v1/health
+        run: curl --fail --silent --show-error --retry 3 --retry-delay 10 --max-time 30 https://pennypeak.mijakforge.com/api/v1/health
       - name: Web app
-        run: curl --fail --silent --show-error --retry 3 --retry-delay 10 --max-time 30 --output /dev/null https://pennypeak.vercel.app/
+        run: curl --fail --silent --show-error --retry 3 --retry-delay 10 --max-time 30 --output /dev/null https://pennypeak.mijakforge.com/

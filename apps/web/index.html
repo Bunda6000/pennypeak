@@ -11,6 +11,32 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-title" content="PennyPeak" />
+    <script id="old-address">
+      // The app's address is pennypeak.mijakforge.com (docs/adr/067). Data kept on a device belongs to
+      // the address it was made on, so those people stay where they are.
+      (function () {
+        try {
+          if (location.hostname !== 'pennypeak.vercel.app') return;
+          if (localStorage.getItem('pennypeak.storage') === 'device') return;
+          var go = function () {
+            location.replace(
+              'https://pennypeak.mijakforge.com' +
+                location.pathname +
+                location.search +
+                location.hash,
+            );
+          };
+          // Someone who moved to the cloud may have kept the copy on this device.
+          if (!indexedDB.databases) return go();
+          indexedDB.databases().then(function (list) {
+            var copy = list.some(function (db) {
+              return /pglite/.test(db.name || '');
+            });
+            if (!copy) go();
+          }, go);
+        } catch (e) {}
+      })();
+    </script>
     <script>
       // Sets the saved theme before the first paint, so there is no flash of the wrong one.
       (function () {
