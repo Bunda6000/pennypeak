@@ -1,3 +1,5 @@
+import type { PushKinds } from '@pennypeak/shared';
+
 export const PUSH_REPOSITORY = Symbol('PUSH_REPOSITORY');
 
 export interface StoredSubscription {
@@ -20,4 +22,7 @@ export interface PushRepository {
   listForUser(userId: string): Promise<StoredSubscription[]>;
   /** Every device, for the daily job. */
   listAll(): Promise<StoredSubscription[]>;
+  /** Which notifications the person wants. */
+  kinds(userId: string): Promise<PushKinds>;
+  setKinds(userId: string, kinds: PushKinds): Promise<void>;
 }

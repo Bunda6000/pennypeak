@@ -261,6 +261,8 @@ function ToPay({ month, today, showInbox, onMonth }: ToPayProps) {
       change(() => authedSend('POST', `/bills/${id}/pay`, values)),
     onSaveDetails: (id: string, values: BillDetailsValues) =>
       change(() => authedSend('PATCH', `/bills/${id}`, values)),
+    onDelete: (bill: BillResponse) =>
+      change(() => authedSend('DELETE', `/obligations/${bill.obligationId}`)),
   };
   const step = 'min-h-12 min-w-12 rounded-xl text-lg hover:bg-gray-50';
   const text = 'min-h-12 rounded-xl px-2 text-sm font-medium text-emerald-700 disabled:opacity-40';

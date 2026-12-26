@@ -129,6 +129,16 @@ export class InboxController {
     return this.emails.untrust(user.id, body.from);
   }
 
+  /** Takes back what an email of a trusted sender did, and puts the email up for review. */
+  @Post(':id/undo')
+  @HttpCode(HttpStatus.OK)
+  undo(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', UuidParamPipe) id: string,
+  ): Promise<InboxResponse> {
+    return this.emails.undo(user.id, id);
+  }
+
   @Post(':id/ignore')
   @HttpCode(HttpStatus.OK)
   ignore(

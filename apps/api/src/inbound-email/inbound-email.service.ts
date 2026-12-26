@@ -1,11 +1,15 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import { shiftMonth } from '@pennypeak/finance-engine';
 import {
+  type AutomaticItemResponse,
   ErrorCode,
   type ForwardingConfirmationResponse,
   type InboxItemResponse,
   type InboxOutcome,
   type InboxResponse,
+  type ObligationResponse,
   type PasteEmailData,
+  UNDO_DAYS,
 } from '@pennypeak/shared';
 import {
   BILLS_REPOSITORY,
@@ -17,7 +21,12 @@ import {
   CATEGORIES_REPOSITORY,
   type CategoriesRepository,
 } from '../categories/categories.repository.js';
+import {
+  OBLIGATIONS_REPOSITORY,
+  type ObligationsRepository,
+} from '../obligations/obligations.repository.js';
 import { ObligationsService } from '../obligations/obligations.service.js';
+import { BillNotifier } from '../push/bill-notifier.js';
 import { TransactionsService } from '../transactions/transactions.service.js';
 import { ApiException } from '../common/api.exception.js';
 import { Clock } from '../common/clock.js';
@@ -42,8 +51,10 @@ import { receivingReady } from './resend.js';
 import { htmlToText } from './html-text.js';
 import {
   INBOX_REPOSITORY,
+  type EntryBefore,
   type InboxEmailRecord,
   type InboxRepository,
+  type InboxUndo,
   type NewInboxEmail,
 } from './inbox.repository.js';
 
@@ -59,8 +70,6 @@ export function senderAddress(from: string): string {
 
 /** Ignoring this many emails from an address that was never applied hides the rest of its mail. */
 const IGNORED_BEFORE_HIDING = 3;
-/** Applying this many emails from an address earns the offer to apply its mail automatically. */
-const APPLIED_BEFORE_OFFER = 3;
 
 export function tokenFromAddress(to: string): string | null {
   return ADDRESS.exec(to)?.[1]?.toLowerCase() ?? null;
@@ -103,6 +112,8 @@ const SUPPLIER_CATEGORIES: Record<string, string> = {
   Telekom: 'Phone & internet',
   EVN: 'Electricity',
 };
+/** Suppliers that bill every month; for any other the person says so. */
+const BILLS_EVERY_MONTH = ['Water', 'Telekom', 'EVN'];
 /** The category a new bill or expense gets when nothing is known about the sender. */
 const DEFAULT_CATEGORY = 'Miscellaneous';
 
@@ -128,6 +139,13 @@ interface Plan {
   plannedMinor: number | null;
 }
 
+const entryOf = (o: ObligationResponse): EntryBefore => ({
+  startMonth: o.startMonth,
+  endMonth: o.endMonth,
+  dueDay: o.dueDay,
+  expectedAmountMinor: o.expectedAmountMinor,
+});
+
 const planned = (r: BillRecord): number => r.actualAmountMinor ?? r.expectedAmountMinor;
 
 @Injectable()
@@ -144,6 +162,8 @@ export class InboundEmailService {
     private readonly clock: Clock,
     @Inject(USERS_REPOSITORY) private readonly users: UsersRepository,
     private readonly rates: ExchangeRates,
+    @Inject(OBLIGATIONS_REPOSITORY) private readonly entries: ObligationsRepository,
+    private readonly notifier: BillNotifier,
   ) {}
 
   /** The forwarding address of a user; null until the server is set up to receive email. */
@@ -226,16 +246,17 @@ export class InboundEmailService {
       // A bill we cannot read (a scan, a password) is still shown, so that it is not missed.
       const seen =
         read.kind === 'unknown' && unreadable > 0 ? { ...read, kind: 'invoice' as const } : read;
-      if (await this.keep(userId, original, seen)) kept = true;
+      if (await this.keep(userId, original, seen, sentOnPurpose)) kept = true;
     }
     return kept;
   }
 
-  /** Files one bill or payment. */
+  /** Files one bill or payment. `notify` when it arrived while the person was not looking. */
   private async keep(
     userId: string,
     original: { from: string; subject: string },
     read: ReadEmail,
+    notify: boolean,
   ): Promise<boolean> {
     // Mail that is not about a bill is not worth the person's attention.
     if (read.kind === 'unknown' && read.amountMinor === null) return false;
@@ -261,7 +282,16 @@ export class InboundEmailService {
       await this.inbox.finish(userId, record.id, 'ignored', null);
       return true;
     }
-    await this.applyIfTrusted(userId, record);
+    const undo = await this.applyIfTrusted(userId, record);
+    if (notify) {
+      await this.notifier.billArrived(userId, {
+        did: undo?.did ?? null,
+        payment: record.kind === 'payment',
+        name: billNameFor(record),
+        amountMinor: record.amountMinor,
+        dueDate: record.dueDate,
+      });
+    }
     return true;
   }
 
@@ -332,44 +362,53 @@ export class InboundEmailService {
    * A trusted sender's email whose outcome is clear is applied now. A payment whose amount differs
    * from the plan, and anything unclear, waits for the person.
    */
-  private async applyIfTrusted(userId: string, record: InboxEmailRecord): Promise<void> {
+  private async applyIfTrusted(
+    userId: string,
+    record: InboxEmailRecord,
+  ): Promise<InboxUndo | null> {
     const trusted = await this.inbox.listTrusted(userId);
-    if (!trusted.includes(record.fromAddress)) return;
+    if (!trusted.includes(record.fromAddress)) return null;
     // A converted amount is close, not exact: the bank uses its own rate.
-    if (record.foreign) return;
+    if (record.foreign) return null;
     const plan = await this.plan(userId, record, await this.billRecords.listUnpaid(userId));
-    if (plan.outcome === 'review' || plan.outcome === 'paid_differs') return;
+    if (plan.outcome === 'review' || plan.outcome === 'paid_differs') return null;
     // Without a due date, or with one far ahead (it may be misread), the person has a look first.
-    if (plan.outcome === 'new_bill' && !(record.dueDate && this.isSoon(record.dueDate))) return;
+    if (plan.outcome === 'new_bill' && !(record.dueDate && this.isSoon(record.dueDate)))
+      return null;
     try {
-      await this.apply(userId, record, plan);
+      const everyMonth = this.everyMonth(record, await this.knownEntry(userId, record));
+      return await this.apply(userId, record, plan, everyMonth, true);
     } catch (error) {
       // Leave it for the person to look at.
       this.log.warn(
         `Automatic apply failed: ${error instanceof Error ? error.message : 'unknown'}`,
       );
+      return null;
     }
   }
 
   async list(userId: string): Promise<InboxResponse> {
-    const [records, unpaid, trusted, address, forwardingInUse] = await Promise.all([
+    const [records, unpaid, trusted, address, forwardingInUse, automatic] = await Promise.all([
       this.inbox.listPending(userId),
       this.billRecords.listUnpaid(userId),
       this.inbox.listTrusted(userId),
       this.address(userId),
       this.inbox.addressUsed(userId),
+      this.inbox.listAutomatic(
+        userId,
+        new Date(this.clock.now().getTime() - UNDO_DAYS * 86_400_000),
+      ),
     ]);
     const items: InboxItemResponse[] = [];
     for (const record of records) {
       if (isConfirmation(record)) continue;
       const plan = await this.plan(userId, record, unpaid);
       const canTrust =
-        plan.outcome !== 'review' &&
-        !record.foreign &&
-        !trusted.includes(record.fromAddress) &&
-        (await this.inbox.senderHistory(userId, record.fromAddress)).applied >=
-          APPLIED_BEFORE_OFFER;
-      items.push(toItem(record, plan, canTrust));
+        plan.outcome !== 'review' && !record.foreign && !trusted.includes(record.fromAddress);
+      const everyMonth =
+        plan.outcome === 'new_bill' &&
+        this.everyMonth(record, await this.knownEntry(userId, record));
+      items.push(toItem(record, plan, canTrust, everyMonth));
     }
     const waiting = records.find(isConfirmation);
     return {
@@ -377,8 +416,29 @@ export class InboundEmailService {
       address,
       forwardingInUse,
       confirmation: address && waiting ? toConfirmation(waiting) : null,
+      automatic: automatic.map(toAutomatic),
       trustedSenders: trusted,
     };
+  }
+
+  /** The entry in use that this sender's last invoice went to. */
+  private async knownEntry(
+    userId: string,
+    email: InboxEmailRecord,
+  ): Promise<ObligationResponse | null> {
+    const id = await this.inbox.knownObligation(
+      userId,
+      email.sender,
+      email.customerRef,
+      email.fromAddress,
+    );
+    return id ? this.entries.find(userId, id) : null;
+  }
+
+  /** Whether a new bill is thought to come every month: as the last time, else by the supplier. */
+  private everyMonth(email: InboxEmailRecord, known: ObligationResponse | null): boolean {
+    if (known?.fromInvoices) return known.endMonth === null;
+    return BILLS_EVERY_MONTH.includes(billNameFor(email));
   }
 
   /** The unpaid bills of the obligation this sender was applied to before, soonest first. */
@@ -408,7 +468,10 @@ export class InboundEmailService {
       const mine = await this.knownBills(userId, email, unpaid);
       const month = email.dueDate?.slice(0, 7);
       // A bill of another month that already has its own invoice is still to be paid by itself.
-      const same = mine.find((b) => b.period === month) ?? mine.find((b) => !b.invoiceRef);
+      // One kept up to date by invoices has a bill for every month, so the month has to agree.
+      const same =
+        mine.find((b) => b.period === month) ??
+        mine.find((b) => !b.invoiceRef && !(b.fromInvoices && month));
       if (same) return { outcome: 'update_bill', billIds: [same.id], plannedMinor: null };
       // Nobody planned it: an invoice is something still to be paid, so it goes into the plan.
       return { outcome: 'new_bill', billIds: [], plannedMinor: null };
@@ -439,6 +502,10 @@ export class InboundEmailService {
     return day.slice(0, 7) <= this.nextMonth();
   }
 
+  private thisMonth(): string {
+    return this.clock.now().toISOString().slice(0, 7);
+  }
+
   private nextMonth(): string {
     const now = this.clock.now();
     const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
@@ -449,14 +516,14 @@ export class InboundEmailService {
    * The person confirmed the email. With bills chosen, an invoice fills in the amount of that one
    * bill and a payment pays those bills. Without, PennyPeak does what the email says (see `Plan`).
    * `said` is what the person added: when a new bill is due if the email did not say it, and the
-   * amount in their own currency if the email is in another one.
+   * amount in their own currency if the email is in another one, and whether it comes every month.
    */
   async confirm(
     userId: string,
     id: string,
     billIds: string[] = [],
     trustSender = false,
-    said: { dueDate?: string; amountMinor?: number } = {},
+    said: { dueDate?: string; amountMinor?: number; everyMonth?: boolean } = {},
   ): Promise<InboxResponse> {
     const found = await this.inbox.find(userId, id);
     if (!found) throw notFound();
@@ -476,68 +543,251 @@ export class InboundEmailService {
     } else {
       plan = await this.plan(userId, email, await this.billRecords.listUnpaid(userId));
     }
-    await this.apply(userId, email, plan);
+    const everyMonth =
+      said.everyMonth ?? this.everyMonth(email, await this.knownEntry(userId, email));
+    await this.apply(userId, email, plan, everyMonth);
     if (trustSender) await this.inbox.trust(userId, email.fromAddress);
     return this.list(userId);
   }
 
-  /** Does what the plan says, then marks the email applied. */
-  private async apply(userId: string, email: InboxEmailRecord, plan: Plan): Promise<void> {
+  /**
+   * Does what the plan says, then marks the email applied. Returns what it takes to undo it, which
+   * is kept only when it was done without asking.
+   */
+  private async apply(
+    userId: string,
+    email: InboxEmailRecord,
+    plan: Plan,
+    everyMonth: boolean,
+    automatic = false,
+  ): Promise<InboxUndo> {
     if (email.foreign && email.amountMinor === null) throw invalid('Enter the amount.');
-    let obligationId: string | null = null;
+    let undo: InboxUndo;
     switch (plan.outcome) {
-      case 'update_bill': {
-        if (plan.billIds.length !== 1) throw invalid('An invoice belongs to exactly one bill.');
-        if (email.amountMinor === null) throw invalid('No amount was found in this email.');
-        const bill = await this.bills.update(userId, plan.billIds[0]!, {
-          actualAmountMinor: email.amountMinor,
-          ...(email.reference && { invoiceRef: email.reference }),
-        });
-        obligationId = bill.obligationId;
+      case 'update_bill':
+        undo = await this.updateBill(userId, email, plan.billIds);
         break;
-      }
       case 'new_bill':
-        obligationId = await this.planNewBill(userId, email);
+        undo = await this.planNewBill(userId, email, everyMonth);
         break;
       case 'paid_match':
       case 'paid_differs':
         await this.payBills(userId, email, plan.billIds);
+        undo = { did: 'paid', billIds: plan.billIds };
         break;
       case 'add_expense':
-        await this.addExpense(userId, email);
+        undo = { did: 'expense', transactionId: await this.addExpense(userId, email) };
         break;
       default:
         throw invalid('Not enough was read from this email. Choose the bill it belongs to.');
     }
-    if (!(await this.inbox.finish(userId, email.id, 'applied', obligationId))) {
-      throw conflict('This email was already handled.');
-    }
+    const obligationId = 'obligationId' in undo ? undo.obligationId : null;
+    const done = await this.inbox.finish(
+      userId,
+      email.id,
+      'applied',
+      obligationId,
+      automatic ? undo : undefined,
+    );
+    if (!done) throw conflict('This email was already handled.');
+    return undo;
   }
 
-  /** An invoice nobody planned: a one-time bill for the month it is due, filled in from the email. */
-  private async planNewBill(userId: string, email: InboxEmailRecord): Promise<string> {
+  /** An invoice fills in the planned bill it belongs to. */
+  private async updateBill(
+    userId: string,
+    email: InboxEmailRecord,
+    billIds: string[],
+  ): Promise<InboxUndo> {
+    if (billIds.length !== 1) throw invalid('An invoice belongs to exactly one bill.');
+    if (email.amountMinor === null) throw invalid('No amount was found in this email.');
+    const before = await this.billRecords.find(userId, billIds[0]!);
+    if (!before) throw invalid('Choose the bill it belongs to.');
+    await this.bills.update(userId, before.id, {
+      actualAmountMinor: email.amountMinor,
+      ...(email.reference && { invoiceRef: email.reference }),
+      ...(email.dueDate?.startsWith(before.period) && { dueDate: email.dueDate }),
+    });
+    const entry = await this.entries.find(userId, before.obligationId);
+    // An invoice that comes late says nothing about the months ahead.
+    const latest = before.period >= this.thisMonth();
+    return {
+      did: 'updated',
+      obligationId: before.obligationId,
+      billId: before.id,
+      month: before.period,
+      bill: {
+        actualAmountMinor: before.actualAmountMinor,
+        invoiceRef: before.invoiceRef,
+        dueDate: before.dueDate,
+      },
+      entry:
+        entry?.fromInvoices && latest
+          ? await this.keepEntryUpToDate(userId, entry, email, before.period)
+          : null,
+    };
+  }
+
+  /**
+   * An invoice nobody planned: a bill for the month it is due, filled in from the email. It joins the
+   * entry of this company when there is one, so that a company has one line among the recurring bills.
+   */
+  private async planNewBill(
+    userId: string,
+    email: InboxEmailRecord,
+    everyMonth: boolean,
+  ): Promise<InboxUndo> {
     if (email.amountMinor === null || !email.dueDate) {
       throw invalid('No amount or due date was found in this email.');
     }
     const month = email.dueDate.slice(0, 7);
-    const obligation = await this.obligations.create(userId, {
-      recurrence: 'monthly',
-      name: billNameFor(email),
-      payee: billNameFor(email),
-      categoryId: await this.categoryFor(userId, email),
-      expectedAmountMinor: email.amountMinor,
-      dueDay: Number(email.dueDate.slice(8, 10)),
-      startMonth: month,
-      endMonth: month,
-    });
-    await this.bills.createFor(userId, obligation.id, month);
-    const [bill] = await this.billRecords.listForObligation(userId, obligation.id);
+    const known = await this.knownEntry(userId, email);
+    const taken =
+      known !== null &&
+      (await this.billRecords.listForObligation(userId, known.id)).some((b) => b.period === month);
+    let obligationId: string;
+    let entry: EntryBefore | null = null;
+    if (known && !taken && this.canJoin(known, month, everyMonth)) {
+      obligationId = known.id;
+      entry = known.fromInvoices
+        ? await this.keepEntryUpToDate(userId, known, email, month, everyMonth ? null : month)
+        : entryOf(known);
+    } else {
+      const made = await this.obligations.create(
+        userId,
+        {
+          recurrence: 'monthly',
+          name: billNameFor(email),
+          payee: billNameFor(email),
+          categoryId: await this.categoryFor(userId, email),
+          expectedAmountMinor: email.amountMinor,
+          dueDay: Number(email.dueDate.slice(8, 10)),
+          startMonth: month,
+          // A second invoice for the same month is a bill of its own.
+          endMonth: everyMonth && !taken ? null : month,
+        },
+        { fromInvoices: true },
+      );
+      obligationId = made.id;
+    }
+    await this.bills.createFor(userId, obligationId, month);
+    const bill = (await this.billRecords.listForObligation(userId, obligationId)).find(
+      (b) => b.period === month,
+    );
     if (!bill) throw conflict('The bill could not be planned.');
     await this.bills.update(userId, bill.id, {
       actualAmountMinor: email.amountMinor,
+      dueDate: email.dueDate,
       ...(email.reference && { invoiceRef: email.reference }),
     });
-    return obligation.id;
+    return { did: 'planned', obligationId, billId: bill.id, month, entry };
+  }
+
+  /** Whether a bill for this month can be one of the entry's own. */
+  private canJoin(entry: ObligationResponse, month: string, everyMonth: boolean): boolean {
+    if (entry.kind !== 'bill' || entry.recurrence !== 'monthly') return false;
+    if (entry.endMonth === null) return month >= entry.startMonth;
+    // A one-time bill of a company that turns out to bill every month goes on from here.
+    return entry.fromInvoices && everyMonth && month > entry.endMonth;
+  }
+
+  /** The latest invoice says what the next ones are likely to cost, and when. Returns the old terms. */
+  private async keepEntryUpToDate(
+    userId: string,
+    entry: ObligationResponse,
+    email: InboxEmailRecord,
+    month: string,
+    endMonth = entry.endMonth,
+  ): Promise<EntryBefore> {
+    const amountMinor = email.amountMinor!;
+    await this.entries.update(userId, entry.id, {
+      expectedAmountMinor: amountMinor,
+      ...(email.dueDate && { dueDay: Number(email.dueDate.slice(8, 10)) }),
+      // Going on after a pause: the months between had no bill.
+      ...(entry.endMonth !== null && entry.endMonth < month && { startMonth: month }),
+      endMonth,
+    });
+    await this.billRecords.setUnpaidExpectedAmounts(
+      userId,
+      entry.id,
+      shiftMonth(month, 1),
+      () => amountMinor,
+    );
+    return entryOf(entry);
+  }
+
+  /**
+   * Takes back what an email did without asking and puts the email up for review. A bill that was
+   * paid since is left alone: its payment is undone first.
+   */
+  async undo(userId: string, id: string): Promise<InboxResponse> {
+    const email = await this.inbox.find(userId, id);
+    if (!email) throw notFound();
+    const { undo } = email;
+    if (!undo || email.status !== 'applied') throw conflict('This cannot be undone.');
+    switch (undo.did) {
+      case 'planned':
+        await this.undoPlanned(userId, undo);
+        break;
+      case 'updated': {
+        await this.unpaidOrGone(userId, undo.billId);
+        if (await this.billRecords.find(userId, undo.billId)) {
+          await this.bills.update(userId, undo.billId, undo.bill);
+        }
+        await this.restoreEntry(userId, undo.obligationId, undo.entry, undo.month);
+        break;
+      }
+      case 'paid':
+        for (const billId of undo.billIds) {
+          // Undone by hand already: nothing left to do for that one.
+          if ((await this.billRecords.find(userId, billId))?.paid) {
+            await this.bills.undoPayment(userId, billId);
+          }
+        }
+        break;
+      case 'expense':
+        await this.transactions.deleteExpense(userId, undo.transactionId).catch((error) => {
+          // Deleted by hand already.
+          if (!(error instanceof ApiException && error.getStatus() === 404)) throw error;
+        });
+    }
+    if (!(await this.inbox.reopen(userId, id))) throw conflict('This cannot be undone.');
+    return this.list(userId);
+  }
+
+  private async undoPlanned(
+    userId: string,
+    { obligationId, billId, month, entry }: Extract<InboxUndo, { did: 'planned' }>,
+  ): Promise<void> {
+    await this.unpaidOrGone(userId, billId);
+    if (!(await this.entries.find(userId, obligationId))) return;
+    // From this month on: the later ones were only estimates, and come back with the entry.
+    await this.billRecords.deleteUnpaidFromMonth(userId, obligationId, month);
+    const left = await this.billRecords.listForObligation(userId, obligationId);
+    if (entry === null && left.length === 0) await this.entries.remove(userId, obligationId);
+    else await this.restoreEntry(userId, obligationId, entry, month);
+  }
+
+  private async restoreEntry(
+    userId: string,
+    obligationId: string,
+    entry: EntryBefore | null,
+    month: string,
+  ): Promise<void> {
+    if (!entry || !(await this.entries.find(userId, obligationId))) return;
+    await this.entries.update(userId, obligationId, entry);
+    await this.billRecords.setUnpaidExpectedAmounts(
+      userId,
+      obligationId,
+      shiftMonth(month, 1),
+      () => entry.expectedAmountMinor,
+    );
+  }
+
+  private async unpaidOrGone(userId: string, billId: string): Promise<void> {
+    if ((await this.billRecords.find(userId, billId))?.paid) {
+      throw conflict('This bill is paid. Undo the payment first.');
+    }
   }
 
   /** Marks the bills paid on the day in the email, for what the email says was paid. */
@@ -555,16 +805,17 @@ export class InboundEmailService {
   }
 
   /** A payment nobody planned is just an expense, in the category of this sender's bills. */
-  private async addExpense(userId: string, email: InboxEmailRecord): Promise<void> {
+  private async addExpense(userId: string, email: InboxEmailRecord): Promise<string> {
     if (email.amountMinor === null) throw invalid('No amount was found in this email.');
     const today = this.clock.now().toISOString().slice(0, 10);
     const day = email.paidOn && email.paidOn <= today ? email.paidOn : today;
-    await this.transactions.createExpense(userId, {
+    const { id } = await this.transactions.createExpense(userId, {
       categoryId: await this.categoryFor(userId, email),
       amountMinor: email.amountMinor,
       occurredOn: day,
       note: billNameFor(email),
     });
+    return id;
   }
 
   /** The category of this sender's earlier bills; else the supplier's own; else "Miscellaneous"; else the first one there is. */
@@ -622,7 +873,23 @@ function toConfirmation(record: InboxEmailRecord): ForwardingConfirmationRespons
   };
 }
 
-function toItem(record: InboxEmailRecord, plan: Plan, canTrust: boolean): InboxItemResponse {
+function toAutomatic(record: InboxEmailRecord): AutomaticItemResponse {
+  const did = record.undo!.did;
+  return {
+    id: record.id,
+    name: billNameFor(record),
+    amountMinor: record.amountMinor,
+    did,
+    day: did === 'planned' || did === 'updated' ? record.dueDate : record.paidOn,
+  };
+}
+
+function toItem(
+  record: InboxEmailRecord,
+  plan: Plan,
+  canTrust: boolean,
+  everyMonth: boolean,
+): InboxItemResponse {
   return {
     id: record.id,
     receivedAt: record.receivedAt,
@@ -642,5 +909,6 @@ function toItem(record: InboxEmailRecord, plan: Plan, canTrust: boolean): InboxI
     outcome: plan.outcome,
     plannedAmountMinor: plan.plannedMinor,
     canTrust,
+    everyMonth,
   };
 }

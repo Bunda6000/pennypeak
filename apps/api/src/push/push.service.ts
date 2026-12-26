@@ -1,43 +1,14 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import {
-  PUSH_LANGUAGES,
-  type PushConfigResponse,
-  type PushLanguage,
-  type PushSubscribeData,
-} from '@pennypeak/shared';
+import type { PushConfigResponse, PushKinds, PushSubscribeData } from '@pennypeak/shared';
 import { Clock } from '../common/clock.js';
 import { CoachService } from '../coach/coach.service.js';
 import { USERS_REPOSITORY, type UsersRepository } from '../users/users.repository.js';
+import { asLanguage, localDay, type PushJobResult } from './bill-notifier.js';
 import { noteMessage, testMessage } from './push-text.js';
 import { PUSH_REPOSITORY, type PushRepository } from './push.repository.js';
 import { PUSH_SENDER, type PushSender } from './push.sender.js';
 
-export interface PushJobResult {
-  /** Devices that got a notification. */
-  sent: number;
-  /** People who had nothing worth a notification today. */
-  skipped: number;
-  /** Devices the push service reported as gone (removed), or that failed. */
-  removed: number;
-  failed: number;
-}
-
-/** The calendar day, "YYYY-MM-DD", in the given time zone. A zone that cannot be read counts as UTC. */
-export function localDay(now: Date, timeZone: string): string {
-  try {
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(now);
-  } catch {
-    return now.toISOString().slice(0, 10);
-  }
-}
-
-const asLanguage = (value: string): PushLanguage =>
-  (PUSH_LANGUAGES as readonly string[]).includes(value) ? (value as PushLanguage) : 'en';
+export { localDay, type PushJobResult };
 
 @Injectable()
 export class PushService {
@@ -52,8 +23,16 @@ export class PushService {
   ) {}
 
   async config(userId: string): Promise<PushConfigResponse> {
-    const devices = await this.repository.listForUser(userId);
-    return { publicKey: this.sender.publicKey(), subscribed: devices.length > 0 };
+    const [devices, kinds] = await Promise.all([
+      this.repository.listForUser(userId),
+      this.repository.kinds(userId),
+    ]);
+    return { publicKey: this.sender.publicKey(), subscribed: devices.length > 0, kinds };
+  }
+
+  async setKinds(userId: string, kinds: PushKinds): Promise<PushKinds> {
+    await this.repository.setKinds(userId, kinds);
+    return kinds;
   }
 
   async subscribe(userId: string, data: PushSubscribeData): Promise<void> {
@@ -95,7 +74,7 @@ export class PushService {
     for (const [userId, devices] of byUser) {
       try {
         const user = await this.users.findById(userId);
-        if (!user) {
+        if (!user || !(await this.repository.kinds(userId)).coachNotes) {
           result.skipped += 1;
           continue;
         }

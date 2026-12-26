@@ -1,8 +1,17 @@
+import type { PushKinds } from '@pennypeak/shared';
 import type { PushRepository, StoredSubscription } from '../push/push.repository.js';
 import type { PushMessage, PushOutcome, PushSender } from '../push/push.sender.js';
 
 export class InMemoryPush implements PushRepository {
   readonly rows: StoredSubscription[] = [];
+  readonly chosen = new Map<string, PushKinds>();
+
+  async kinds(userId: string): Promise<PushKinds> {
+    return this.chosen.get(userId) ?? { newBills: true, dueSoon: true, coachNotes: true };
+  }
+  async setKinds(userId: string, kinds: PushKinds): Promise<void> {
+    this.chosen.set(userId, kinds);
+  }
 
   async save(userId: string, s: Omit<StoredSubscription, 'userId'>): Promise<void> {
     const at = this.rows.findIndex((r) => r.endpoint === s.endpoint);

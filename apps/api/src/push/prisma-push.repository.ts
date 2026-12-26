@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { PushKinds } from '@pennypeak/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { PushRepository, StoredSubscription } from './push.repository.js';
 
@@ -62,5 +63,28 @@ export class PrismaPushRepository implements PushRepository {
   async listAll(): Promise<StoredSubscription[]> {
     const rows = await this.prisma.pushSubscription.findMany({ orderBy: { createdAt: 'asc' } });
     return rows.map(toStored);
+  }
+
+  async kinds(userId: string): Promise<PushKinds> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { pushNewBills: true, pushDueSoon: true, pushCoachNotes: true },
+    });
+    return {
+      newBills: user?.pushNewBills ?? false,
+      dueSoon: user?.pushDueSoon ?? false,
+      coachNotes: user?.pushCoachNotes ?? false,
+    };
+  }
+
+  async setKinds(userId: string, kinds: PushKinds): Promise<void> {
+    await this.prisma.user.updateMany({
+      where: { id: userId },
+      data: {
+        pushNewBills: kinds.newBills,
+        pushDueSoon: kinds.dueSoon,
+        pushCoachNotes: kinds.coachNotes,
+      },
+    });
   }
 }

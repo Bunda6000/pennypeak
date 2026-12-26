@@ -88,11 +88,25 @@ export type PushSubscribeData = z.output<typeof pushSubscribeSchema>;
 export const pushUnsubscribeSchema = z.object({ endpoint: z.url().max(2048) });
 export type PushUnsubscribeData = z.output<typeof pushUnsubscribeSchema>;
 
+/** Which notifications the person wants, on every device where they are on. */
+export const pushKindsSchema = z
+  .object({
+    /** A forwarded bill arrived. */
+    newBills: z.boolean(),
+    /** A bill is due in `DUE_SOON_DAYS` days, or today. */
+    dueSoon: z.boolean(),
+    coachNotes: z.boolean(),
+  })
+  .strict();
+export type PushKinds = z.output<typeof pushKindsSchema>;
+export const DUE_SOON_DAYS = 3;
+
 /** `publicKey` is null while the server has no VAPID keys: notifications are then unavailable. */
 export interface PushConfigResponse {
   publicKey: string | null;
   /** True when the signed-in person has at least one subscribed device. */
   subscribed: boolean;
+  kinds: PushKinds;
 }
 
 /** The ideas the person said "Not now" to, on any device. */

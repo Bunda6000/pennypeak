@@ -7,6 +7,7 @@ import { ObligationsService } from '../obligations/obligations.service.js';
 import { InMemoryBills } from '../testing/bills-fake.js';
 import { FakeClock, InMemoryCategories, InMemoryUsers } from '../testing/fakes.js';
 import { InMemoryInbox } from '../testing/inbox-fake.js';
+import type { BillNotifier } from '../push/bill-notifier.js';
 import type { Conversion, ExchangeRates } from './exchange-rates.js';
 import { InMemoryObligations } from '../testing/obligations-fake.js';
 import { InMemoryTransactions } from '../testing/transactions-fake.js';
@@ -54,6 +55,7 @@ const RATE: Conversion | null = {
   rate: 57.4946,
   rateDay: '2026-11-07',
 };
+const arrived = vi.fn(async () => undefined);
 let rates: { convert: ReturnType<typeof vi.fn> };
 let obligations: InMemoryObligations;
 let obligationsService: ObligationsService;
@@ -63,6 +65,7 @@ let service: InboundEmailService;
 let transactions: InMemoryTransactions;
 
 beforeEach(async () => {
+  arrived.mockClear();
   categories = new InMemoryCategories();
   await categories.seedDefaultsOnce(A, DEFAULT_CATEGORY_GROUPS);
   await categories.seedDefaultsOnce(B, DEFAULT_CATEGORY_GROUPS);
@@ -91,6 +94,8 @@ beforeEach(async () => {
     clock,
     users,
     rates as unknown as ExchangeRates,
+    obligations,
+    { billArrived: arrived } as unknown as BillNotifier,
   );
 });
 
@@ -252,28 +257,18 @@ describe('learning from what the person does', () => {
     expect(inbox.rows.at(-1)!.status).toBe('ignored');
   });
 
-  it('offers auto-apply after three confirmations, and applies a trusted sender on arrival', async () => {
+  it('offers auto-apply on the first email, and then applies the sender on arrival', async () => {
     const { bill } = await phoneBill();
     const text = (n: number) => TELEKOM_INVOICE.text.replace('100000000001', `10000000000${n}`);
-    await confirmOne(text(1), bill.id);
-    await service.paste(A, { ...TELEKOM_INVOICE, text: text(2) });
-    await service.ignore(A, inbox.rows.at(-1)!.id);
-    expect((await service.list(A)).items).toHaveLength(0);
-    // Two more confirmations for the same bill-month so the history reaches three.
-    await confirmOne(text(3), bill.id);
-    await service.paste(A, { ...TELEKOM_INVOICE, text: text(4) });
-    expect((await service.list(A)).items[0]!.canTrust).toBe(false);
-    await service.confirm(A, inbox.rows.at(-1)!.id, [bill.id]);
-    await service.paste(A, { ...TELEKOM_INVOICE, text: text(5) });
+    await service.paste(A, { ...TELEKOM_INVOICE, text: text(1) });
     const offered = (await service.list(A)).items[0]!;
     expect(offered.canTrust).toBe(true);
-
     await service.confirm(A, offered.id, [bill.id], true);
     expect((await service.list(A)).trustedSenders).toEqual(['e-smetka@smetki.telekom.mk']);
 
-    await service.paste(A, { ...TELEKOM_INVOICE, text: text(6) });
+    await service.paste(A, { ...TELEKOM_INVOICE, text: text(2) });
     expect((await service.list(A)).items).toHaveLength(0);
-    expect(inbox.rows.at(-1)).toMatchObject({ status: 'applied', reference: '100000000006' });
+    expect(inbox.rows.at(-1)).toMatchObject({ status: 'applied', reference: '100000000002' });
   });
 
   it('can stop trusting a sender', async () => {
@@ -418,6 +413,175 @@ describe('what an email does to the plan', () => {
     const waiting = (await service.list(A)).items;
     expect(waiting).toHaveLength(1);
     expect(waiting[0]!.outcome).toBe('paid_differs');
+  });
+});
+
+describe('a company that bills every month', () => {
+  const invoice = (n: number, due: string, amount: number) => ({
+    from: 'efaktura@evnservice.mk',
+    subject: `Вашата фактура од EVN Home 110000000${n}`,
+    text: `Вашата фактура за електрична енергија ФЕ-110000000${n} за број на корисник 100000001, на износ од ${amount}.00 денари и со рок на плаќање до ${due}.`,
+  });
+  const entries = () => obligations.list(A);
+  const first = async () => (await service.list(A)).items[0]!;
+  const month = async (period: string) => (await bills.list(A, period)).bills;
+  const send = async (mail: { from: string; subject: string; text: string }) =>
+    service.receive({ to: `bills-${await inbox.tokenFor(A)}@x.test`, ...mail });
+
+  it('has one entry, which the next invoice brings up to date', async () => {
+    await service.paste(A, invoice(1, '08.11.2026', 3000));
+    expect(await first()).toMatchObject({ outcome: 'new_bill', everyMonth: true });
+    await service.confirm(A, (await first()).id);
+    await bills.sync(A);
+    // Next month is an estimate until its invoice comes.
+    expect((await month('2026-12'))[0]).toMatchObject({
+      amountMinor: 300_000,
+      actualAmountMinor: null,
+      dueDate: '2026-12-08',
+      oneTime: false,
+    });
+
+    await service.paste(A, invoice(2, '10.12.2026', 3500));
+    expect(await first()).toMatchObject({ outcome: 'update_bill' });
+    await service.confirm(A, (await first()).id);
+    expect(await month('2026-12')).toHaveLength(1);
+    expect((await month('2026-12'))[0]).toMatchObject({
+      amountMinor: 350_000,
+      dueDate: '2026-12-10',
+    });
+    expect(await entries()).toHaveLength(1);
+    expect((await entries())[0]).toMatchObject({
+      name: 'EVN',
+      expectedAmountMinor: 350_000,
+      dueDay: 10,
+      endMonth: null,
+      fromInvoices: true,
+    });
+  });
+
+  it('does not take the estimate of one month for the invoice of another', async () => {
+    await service.paste(A, invoice(1, '08.11.2026', 3000));
+    await service.confirm(A, (await first()).id);
+    await bills.sync(A);
+    await service.paste(A, invoice(3, '08.01.2027', 4000));
+    expect((await first()).outcome).toBe('new_bill');
+    await service.confirm(A, (await first()).id);
+    expect((await month('2026-12'))[0]).toMatchObject({ actualAmountMinor: null });
+    expect((await month('2027-01'))[0]).toMatchObject({ amountMinor: 400_000 });
+    expect(await entries()).toHaveLength(1);
+  });
+
+  it('can be a one-time bill, and go on later from there', async () => {
+    await service.paste(A, invoice(1, '08.11.2026', 3000));
+    await service.confirm(A, (await first()).id, [], false, { everyMonth: false });
+    expect((await month('2026-11'))[0]).toMatchObject({ oneTime: true });
+    await bills.sync(A);
+    expect(await month('2026-12')).toHaveLength(0);
+
+    await service.paste(A, invoice(3, '08.01.2027', 4000));
+    // The person said last time that it does not repeat.
+    expect((await first()).everyMonth).toBe(false);
+    await service.confirm(A, (await first()).id, [], false, { everyMonth: true });
+    expect(await entries()).toHaveLength(1);
+    expect((await entries())[0]).toMatchObject({ startMonth: '2027-01', endMonth: null });
+    await bills.sync(A);
+    // No bill is invented for the month between.
+    expect(await month('2026-12')).toHaveLength(0);
+  });
+
+  it('leaves another company to the person', async () => {
+    await service.paste(A, {
+      from: 'billing@shop.test',
+      subject: 'Invoice 1000',
+      text: 'Invoice number: 1000 Amount due: 500.00 MKD Due date: 15/12/2026',
+    });
+    expect(await first()).toMatchObject({ outcome: 'new_bill', everyMonth: false });
+  });
+
+  describe('without asking', () => {
+    beforeEach(() => inbox.trust(A, 'efaktura@evnservice.mk'));
+
+    it('is planned, told to the phone and listed, and can be undone', async () => {
+      await send(invoice(1, '08.11.2026', 3000));
+      expect(arrived).toHaveBeenCalledWith(A, {
+        did: 'planned',
+        payment: false,
+        name: 'EVN',
+        amountMinor: 300_000,
+        dueDate: '2026-11-08',
+      });
+      await bills.sync(A);
+      const { automatic, items } = await service.list(A);
+      expect(items).toHaveLength(0);
+      expect(automatic).toEqual([
+        {
+          id: expect.any(String),
+          name: 'EVN',
+          amountMinor: 300_000,
+          did: 'planned',
+          day: '2026-11-08',
+        },
+      ]);
+
+      const after = await service.undo(A, automatic[0]!.id);
+      expect(after.automatic).toEqual([]);
+      expect(after.items).toHaveLength(1);
+      expect(await entries()).toHaveLength(0);
+      expect(await month('2026-11')).toHaveLength(0);
+      expect(await month('2026-12')).toHaveLength(0);
+      expect((await failure(service.undo(A, automatic[0]!.id))).getStatus()).toBe(409);
+    });
+
+    it('puts an updated bill and its entry back as they were', async () => {
+      await send(invoice(1, '08.11.2026', 3000));
+      await bills.sync(A);
+      await send(invoice(2, '10.12.2026', 3500));
+      const done = (await service.list(A)).automatic[0]!;
+      expect(done.did).toBe('updated');
+      await service.undo(A, done.id);
+      expect((await month('2026-12'))[0]).toMatchObject({
+        amountMinor: 300_000,
+        actualAmountMinor: null,
+        invoiceRef: null,
+        dueDate: '2026-12-08',
+      });
+      expect((await entries())[0]).toMatchObject({ expectedAmountMinor: 300_000, dueDay: 8 });
+    });
+
+    it('is not undone once the bill is paid, and never for someone else', async () => {
+      await send(invoice(1, '08.11.2026', 3000));
+      const { id } = (await service.list(A)).automatic[0]!;
+      expect((await failure(service.undo(B, id))).getStatus()).toBe(404);
+      const bill = (await month('2026-11'))[0]!;
+      await bills.pay(A, bill.id, {});
+      expect((await failure(service.undo(A, id))).getStatus()).toBe(409);
+      await bills.undoPayment(A, bill.id);
+      expect((await service.undo(A, id)).items).toHaveLength(1);
+    });
+  });
+
+  it('undoes a payment and an expense', async () => {
+    await inbox.trust(A, 'esmetka@telekom.mk');
+    await send(TELEKOM_PAYMENT);
+    expect(transactions.rows).toHaveLength(1);
+    await service.undo(A, (await service.list(A)).automatic[0]!.id);
+    expect(transactions.rows).toHaveLength(0);
+
+    await service.ignore(A, (await first()).id);
+    const { bill } = await phoneBill();
+    await bills.update(A, bill.id, { invoiceRef: '100000000001', actualAmountMinor: 452_000 });
+    await send(TELEKOM_PAYMENT);
+    const paid = (await service.list(A)).automatic[0]!;
+    expect(paid).toMatchObject({ did: 'paid', day: '2026-11-05' });
+    await service.undo(A, paid.id);
+    expect((await month('2026-12'))[0]!.paidOn).toBeNull();
+  });
+
+  it('tells the phone about a bill to review, but not about one the person pasted', async () => {
+    await service.paste(A, invoice(1, '08.11.2026', 3000));
+    expect(arrived).not.toHaveBeenCalled();
+    await send(invoice(2, '08.12.2026', 3000));
+    expect(arrived).toHaveBeenCalledWith(A, expect.objectContaining({ did: null, name: 'EVN' }));
   });
 });
 

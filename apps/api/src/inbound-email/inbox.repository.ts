@@ -23,12 +23,43 @@ export interface NewInboxEmail {
   paidItems: PaidItem[];
 }
 
+/** What an obligation was before an invoice changed it. */
+export interface EntryBefore {
+  startMonth: string;
+  endMonth: string | null;
+  dueDay: number;
+  expectedAmountMinor: number;
+}
+
+/** What it takes to put back what an email did. */
+export type InboxUndo =
+  | {
+      did: 'planned';
+      obligationId: string;
+      billId: string;
+      month: string;
+      /** The state before, or null when the obligation was made for this bill. */
+      entry: EntryBefore | null;
+    }
+  | {
+      did: 'updated';
+      obligationId: string;
+      billId: string;
+      month: string;
+      bill: { actualAmountMinor: number | null; invoiceRef: string | null; dueDate: string };
+      entry: EntryBefore | null;
+    }
+  | { did: 'paid'; billIds: string[] }
+  | { did: 'expense'; transactionId: string };
+
 export interface InboxEmailRecord extends NewInboxEmail {
   id: string;
   /** ISO timestamp. */
   receivedAt: string;
   status: InboxStatus;
   obligationId: string | null;
+  /** Set when it was applied without asking. */
+  undo: InboxUndo | null;
 }
 
 /** Every method takes the owner's id and only touches that user's rows (docs/adr/006-user-data-isolation.md). */
@@ -65,7 +96,15 @@ export interface InboxRepository {
     id: string,
     status: 'applied' | 'ignored',
     obligationId: string | null,
+    /** Given when it was applied without asking, so that it can be undone. */
+    undo?: InboxUndo,
   ): Promise<boolean>;
+
+  /** Emails applied without asking since then, newest first. */
+  listAutomatic(userId: string, since: Date): Promise<InboxEmailRecord[]>;
+
+  /** Puts an email that was applied without asking back for review. False when it is not one. */
+  reopen(userId: string, id: string): Promise<boolean>;
 
   /**
    * The obligation the user last confirmed an email for: from this sender and customer number when

@@ -49,6 +49,7 @@ const item = (over: Record<string, unknown> = {}) => ({
   outcome: 'update_bill',
   plannedAmountMinor: null,
   canTrust: false,
+  everyMonth: false,
   ...over,
 });
 
@@ -178,7 +179,7 @@ describe('Review inbox', () => {
 
     expect(await screen.findByText('e-smetka@smetki.telekom.mk')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
-    await waitFor(() => expect(screen.queryByText('Applied automatically')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Trusted senders')).toBeNull());
     expect(JSON.parse(String(api.calls('POST /inbox/untrust')[0]![1]?.body))).toEqual({
       from: 'e-smetka@smetki.telekom.mk',
     });
@@ -211,7 +212,19 @@ describe('Review inbox', () => {
       expect(screen.queryByText(/already planned/)).toBeNull();
       await userEvent.click(screen.getByRole('button', { name: 'Add to plan' }));
       expect(await screen.findByText('Nothing to review.')).toBeTruthy();
-      expect(sent(api)).toEqual({ billIds: [] });
+      expect(sent(api)).toEqual({ billIds: [], everyMonth: false });
+    });
+
+    it('says whether it comes every month, and can trust the sender from the first card', async () => {
+      setLanguage('en');
+      const api = start2({ everyMonth: true, canTrust: true });
+      const monthly = await screen.findByRole('switch', { name: 'Comes every month' });
+      expect(monthly.getAttribute('aria-checked')).toBe('true');
+      await userEvent.click(monthly);
+      await userEvent.click(screen.getByLabelText(/Apply emails from this sender automatically/));
+      await userEvent.click(screen.getByRole('button', { name: 'Add to plan' }));
+      expect(await screen.findByText('Nothing to review.')).toBeTruthy();
+      expect(sent(api)).toEqual({ billIds: [], trustSender: true, everyMonth: false });
     });
 
     it('asks only for a missing due date', async () => {
@@ -224,7 +237,7 @@ describe('Review inbox', () => {
       expect(screen.queryByRole('alert')).toBeNull();
       await userEvent.click(screen.getByRole('button', { name: 'Add to plan' }));
       expect(await screen.findByText('Nothing to review.')).toBeTruthy();
-      expect(sent(api)).toEqual({ billIds: [], dueDate: '2027-01-08' });
+      expect(sent(api)).toEqual({ billIds: [], dueDate: '2027-01-08', everyMonth: false });
     });
 
     it('can still belong to a planned bill, and back', async () => {
@@ -240,6 +253,37 @@ describe('Review inbox', () => {
       expect(await screen.findByText('Nothing to review.')).toBeTruthy();
       expect(sent(api)).toEqual({ billIds: ['b1'] });
     });
+  });
+
+  it('lists what was added automatically, and undoes it', async () => {
+    setLanguage('en');
+    let automatic: unknown[] = [
+      { id: 'e9', name: 'EVN', amountMinor: 369_500, did: 'planned', day: '2099-01-08' },
+      { id: 'e8', name: 'Telekom', amountMinor: 149_900, did: 'paid', day: '2099-01-02' },
+    ];
+    const d = new Date();
+    const asOf = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    let refuse = true;
+    const api = start({
+      'GET /inbox': () => ({ status: 200, body: { items: [], automatic, trustedSenders: [] } }),
+      [`GET /bills/inbox?tab=due&asOf=${asOf}`]: billsInbox('due', []),
+      [`GET /bills/inbox?tab=overdue&asOf=${asOf}`]: billsInbox('overdue', []),
+      'POST /inbox/e9/undo': () => {
+        if (refuse) {
+          return { status: 409, body: { error: { code: 'CONFLICT', message: 'Paid.' } } };
+        }
+        automatic = automatic.slice(1);
+        return { status: 200, body: {} };
+      },
+    });
+    expect(await screen.findByText('Planned for Jan 8, 2099')).toBeTruthy();
+    expect(screen.getByText('Marked as paid on Jan 2, 2099')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Undo EVN' }));
+    expect(await screen.findByText(/undo the payment first/)).toBeTruthy();
+    refuse = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Undo EVN' }));
+    await waitFor(() => expect(screen.queryByText('Planned for Jan 8, 2099')).toBeNull());
+    expect(api.calls('POST /inbox/e9/undo')).toHaveLength(2);
   });
 
   describe('a receipt in another currency', () => {

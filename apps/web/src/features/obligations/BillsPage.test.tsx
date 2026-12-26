@@ -26,6 +26,7 @@ interface FakeBill {
   actual?: number | null;
   ref?: string | null;
   paid?: { on: string; amount: number } | null;
+  oneTime?: boolean;
 }
 
 const bill = (id: string, name: string, dueOffset: number, expected = 4_500): FakeBill => ({
@@ -75,6 +76,7 @@ function fakeApi(initial: FakeBill[]) {
     status: b.paid ? 'paid' : b.dueDate < asOf ? 'overdue' : 'due',
     paidOn: b.paid?.on ?? null,
     transactionId: b.paid ? `tx-${b.id}` : null,
+    oneTime: b.oneTime ?? false,
   });
   const byDue = (a: FakeBill, b: FakeBill) => a.dueDate.localeCompare(b.dueDate);
 
@@ -144,6 +146,14 @@ function fakeApi(initial: FakeBill[]) {
         b.paid = { on: String(body?.paidOn), amount: b.actual ?? b.expected };
       }
       return reply(200, { bills: ids.map((id) => response(data.find((x) => x.id === id)!)) });
+    }
+    const entry = /^\/obligations\/o-(.+)$/.exec(path);
+    if (entry && method === 'DELETE') {
+      data.splice(
+        data.findIndex((b) => b.id === entry[1]),
+        1,
+      );
+      return new Response(null, { status: 204 });
     }
     const one = /^\/bills\/([^/]+)(\/pay|\/undo-payment)?$/.exec(path);
     if (one) {
@@ -560,6 +570,23 @@ describe('BillsPage: paying one bill', () => {
     expect(rowButton('Water').disabled).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(payButton('Water').disabled).toBe(false);
+  });
+});
+
+describe('BillsPage: a one-time bill', () => {
+  it('is deleted on the bill itself, after asking; a recurring one is not', async () => {
+    const api = fakeApi([{ ...bill('b1', 'Shop', 2), oneTime: true }, bill('b2', 'Water', 3)]);
+    renderPage();
+    await loaded();
+    const user = userEvent.setup();
+    await openBill(user, 'Shop');
+    await user.click(screen.getByRole('button', { name: 'Delete this bill' }));
+    expect(api.writes()).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Delete Shop' }));
+    await waitFor(() => expect(screen.queryByText('Shop')).toBeNull());
+    expect(api.writes()[0]).toMatchObject({ method: 'DELETE', path: '/obligations/o-b1' });
+    await openBill(user, 'Water');
+    expect(screen.queryByRole('button', { name: 'Delete this bill' })).toBeNull();
   });
 });
 

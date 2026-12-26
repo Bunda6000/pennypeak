@@ -93,6 +93,7 @@ const bill = (
   status,
   paidOn: null,
   transactionId: null,
+  oneTime: false,
 });
 
 const leftToSpend = (month: string) => ({

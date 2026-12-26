@@ -81,7 +81,11 @@ describe('PushService', () => {
   });
 
   it('reports the key and whether this person has a device', async () => {
-    expect(await service.config('u1')).toEqual({ publicKey: 'test-public-key', subscribed: false });
+    expect(await service.config('u1')).toEqual({
+      publicKey: 'test-public-key',
+      subscribed: false,
+      kinds: { newBills: true, dueSoon: true, coachNotes: true },
+    });
     await service.subscribe('u1', sub('https://push.example/1'));
     expect((await service.config('u1')).subscribed).toBe(true);
     expect((await service.config('u2')).subscribed).toBe(false);

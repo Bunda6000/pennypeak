@@ -227,10 +227,16 @@ export function ObligationItem({
               {describeRateChange(change)}
             </p>
           ))}
-          <p className="text-xs text-gray-600">{describeObligation(obligation)}</p>
+          <p className="text-xs text-gray-600">
+            {obligation.fromInvoices ? t('itm.fromInvoices') : describeObligation(obligation)}
+          </p>
         </div>
         <div className="shrink-0 text-right">
-          <p className="font-medium">{formatMoney(payment)}</p>
+          <p className="font-medium">
+            {obligation.fromInvoices
+              ? t('itm.about', { amount: formatMoney(payment) })
+              : formatMoney(payment)}
+          </p>
         </div>
       </div>
       <div className="mt-2 flex justify-end gap-2">

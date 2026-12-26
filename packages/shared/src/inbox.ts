@@ -67,9 +67,26 @@ export interface InboxItemResponse {
   outcome: InboxOutcome;
   /** Payments that match a planned bill: what the plan says it costs, to compare with the amount paid. */
   plannedAmountMinor: number | null;
-  /** Offer "apply automatically next time": confirmed from this sender several times and a bill matches. */
+  /** For a new bill: whether it is thought to come every month. The person can change it. */
+  everyMonth: boolean;
+  /** Offer "apply automatically next time": it is clear what the email means. */
   canTrust: boolean;
 }
+
+/** Something an email of a trusted sender did without asking, which can be undone. */
+export interface AutomaticItemResponse {
+  /** The email's id. */
+  id: string;
+  name: string;
+  /** In the person's own currency. */
+  amountMinor: number | null;
+  did: 'planned' | 'updated' | 'paid' | 'expense';
+  /** The day the bill is due, or the day it was paid, "YYYY-MM-DD". */
+  day: string | null;
+}
+
+/** How long something applied automatically can be undone from the Review inbox. */
+export const UNDO_DAYS = 30;
 
 /** What the person needs to finish setting up forwarding: a code to type in, or a page to open. */
 export interface ForwardingConfirmationResponse {
@@ -88,6 +105,8 @@ export interface InboxResponse {
   forwardingInUse: boolean;
   /** A mail provider asks the person to confirm the address before it forwards to it. */
   confirmation: ForwardingConfirmationResponse | null;
+  /** What was applied without asking in the last `UNDO_DAYS` days, newest first. */
+  automatic: AutomaticItemResponse[];
   /** Senders whose emails are applied without asking. */
   trustedSenders: string[];
 }
@@ -124,6 +143,8 @@ export const confirmInboxSchema = z.object({
   dueDate: isoDateSchema.optional(),
   /** The amount in the person's own currency, when they corrected a converted one or typed it in. */
   amountMinor: amountMinorSchema.optional(),
+  /** A new planned bill: whether it comes every month. */
+  everyMonth: z.boolean().optional(),
   /** Apply emails from this sender automatically from now on. */
   trustSender: z.boolean().optional(),
 });

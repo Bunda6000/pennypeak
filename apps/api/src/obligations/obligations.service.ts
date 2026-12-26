@@ -47,7 +47,12 @@ export class ObligationsService {
     @Inject(CATEGORIES_REPOSITORY) private readonly categories: CategoriesRepository,
   ) {}
 
-  async create(userId: string, input: CreateObligationData): Promise<ObligationResponse> {
+  /** `fromInvoices`: made from an emailed invoice, so later invoices keep it up to date. */
+  async create(
+    userId: string,
+    input: CreateObligationData,
+    { fromInvoices = false } = {},
+  ): Promise<ObligationResponse> {
     await this.assertCategoryUsable(userId, input.categoryId);
     if (input.groupId) await this.assertGroupExists(userId, input.groupId);
     return this.obligations.create(userId, {
@@ -62,6 +67,7 @@ export class ObligationsService {
       months: input.recurrence === 'custom_months' ? input.months : [],
       startMonth: input.startMonth,
       endMonth: input.endMonth ?? null,
+      fromInvoices,
     });
   }
 

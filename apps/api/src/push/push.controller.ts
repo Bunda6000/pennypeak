@@ -1,8 +1,10 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Post, Put } from '@nestjs/common';
 import {
   type PushConfigResponse,
+  type PushKinds,
   type PushSubscribeData,
   type PushUnsubscribeData,
+  pushKindsSchema,
   pushSubscribeSchema,
   pushUnsubscribeSchema,
 } from '@pennypeak/shared';
@@ -18,6 +20,15 @@ export class PushController {
   @Get('config')
   config(@CurrentUser() user: AuthenticatedUser): Promise<PushConfigResponse> {
     return this.push.config(user.id);
+  }
+
+  /** Which notifications the person wants, on all their devices. */
+  @Put('kinds')
+  setKinds(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe<PushKinds>(pushKindsSchema)) body: PushKinds,
+  ): Promise<PushKinds> {
+    return this.push.setKinds(user.id, body);
   }
 
   @Post('subscriptions')

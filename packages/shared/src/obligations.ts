@@ -125,6 +125,11 @@ export interface ObligationResponse {
   /** The month it was entered, "YYYY-MM". Bills missed since then are created when catching up. */
   createdMonth: string;
   kind: ObligationKind;
+  /**
+   * Made from an emailed invoice: each new one sets the amount and the day. When it starts and ends
+   * in the same month it is a one-time bill, which is not listed as recurring.
+   */
+  fromInvoices: boolean;
   /** The group this obligation is a line of; null when it stands alone. */
   groupId: string | null;
   groupName: string | null;

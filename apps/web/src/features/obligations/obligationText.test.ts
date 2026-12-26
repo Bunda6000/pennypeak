@@ -21,6 +21,7 @@ const base: ObligationResponse = {
   installment: null,
   groupId: null,
   groupName: null,
+  fromInvoices: false,
 };
 
 describe('describeWhen', () => {

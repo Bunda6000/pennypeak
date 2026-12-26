@@ -25,6 +25,7 @@ interface Obl {
   months: number[] | null;
   startMonth: string;
   endMonth: string | null;
+  fromInvoices?: boolean;
   kind?: 'bill' | 'loan' | 'installment';
   groupId?: string | null;
   installment?: {
@@ -1128,6 +1129,19 @@ describe('ObligationsPage: extra payment and payoff', () => {
     await user.click(screen.getByRole('button', { name: 'Pay off loan' }));
     expect((await screen.findAllByRole('alert')).length).toBeGreaterThan(0);
     expect(api.extraPosts()).toHaveLength(0);
+  });
+});
+
+describe('ObligationsPage: bills from invoices', () => {
+  it('shows a company once, with the latest amount, and leaves one-time bills out', async () => {
+    const evn = { ...electricity(), id: 'e1', name: 'EVN', fromInvoices: true, endMonth: null };
+    fakeApi([evn, { ...evn, id: 'e2', name: 'Shop', startMonth: '2026-12', endMonth: '2026-12' }]);
+    renderPage();
+    await loaded();
+    expect(screen.getByText('EVN')).toBeTruthy();
+    expect(screen.getByText('Every month, amount from the latest invoice')).toBeTruthy();
+    expect(screen.getByText(/^about MKD/)).toBeTruthy();
+    expect(screen.queryByText('Shop')).toBeNull();
   });
 });
 

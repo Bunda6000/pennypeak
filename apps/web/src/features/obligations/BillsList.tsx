@@ -18,6 +18,7 @@ interface BillsListProps {
   onPay: (bill: BillResponse) => Promise<unknown>;
   onPayWith: (id: string, values: PaymentValues) => Promise<void>;
   onSaveDetails: (id: string, values: BillDetailsValues) => Promise<void>;
+  onDelete: (bill: BillResponse) => Promise<void>;
 }
 
 /** Bills to pay, in the order given. */
@@ -41,6 +42,7 @@ export function BillsList(props: BillsListProps) {
           onPay={() => props.onPay(bill)}
           onPayWith={(values) => props.onPayWith(bill.id, values)}
           onSaveDetails={(values) => props.onSaveDetails(bill.id, values)}
+          onDelete={() => props.onDelete(bill)}
         />
       ))}
     </ul>

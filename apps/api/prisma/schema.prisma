@@ -62,6 +62,10 @@ model User {
   inboxToken          String?              @unique @map("inbox_token")
   /// When the first bill arrived at that address; empty again when the person gets a new address.
   inboxUsedAt         DateTime?            @map("inbox_used_at")
+  /// Which phone notifications the person wants.
+  pushNewBills        Boolean              @default(true) @map("push_new_bills")
+  pushDueSoon         Boolean              @default(true) @map("push_due_soon")
+  pushCoachNotes      Boolean              @default(true) @map("push_coach_notes")
   ideaDismissals      IdeaDismissal[]
   connectorGrants     ConnectorGrant[]
   connectorCodes      ConnectorCode[]
@@ -263,6 +267,9 @@ model Obligation {
   /// installment is expectedAmountMinor.
   contractTotalMinor    BigInt?              @map("contract_total_minor")
   firstInstallmentMinor BigInt?              @map("first_installment_minor")
+  /// Made from an email: each new invoice sets the amount and day. One that starts and ends in the
+  /// same month is a one-time bill and is not listed as recurring.
+  fromInvoices          Boolean              @default(false) @map("from_invoices")
   /// Set when a bill or loan with payments is taken out of use: it is hidden and makes no more
   /// bills, but its paid bills stay, so history and totals do not change.
   archivedAt            DateTime?            @map("archived_at")
@@ -504,6 +511,10 @@ model InboundEmail {
   paidItems       Json               @default("[]") @map("paid_items")
   /// The obligation the person confirmed this email for; the next email from the same sender and customer is matched to it.
   obligationId    String?            @map("obligation_id") @db.Uuid
+
+  /// Set when it was applied without asking: when, and what it takes to put everything back.
+  autoAppliedAt DateTime? @map("auto_applied_at")
+  undo          Json?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

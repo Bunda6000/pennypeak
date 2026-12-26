@@ -9,7 +9,7 @@ import { getCurrency } from '../../money';
 import { type ThemePreference, useThemePreference } from '../../theme';
 import { useAuth } from '../auth/AuthContext';
 import { CoachIdeasSettings } from './CoachIdeasSettings';
-import { CoachNotifications } from './CoachNotifications';
+import { Notifications } from './Notifications';
 import { BillAiSetting } from './BillAiSetting';
 import { DownloadData } from './DownloadData';
 import { DeleteAccount } from './DeleteAccount';
@@ -110,7 +110,7 @@ export function SettingsPage() {
       <SettingsGroup id="coach-ideas" title={t('nav.coach')} hint={t('set.coachHint')}>
         <CoachIdeasSettings />
         {/* Notifications and the AI reader need a server, so a device has none of them. */}
-        {!onDevice && <CoachNotifications />}
+        {!onDevice && <Notifications />}
         {!onDevice && <BillAiSetting />}
       </SettingsGroup>
 

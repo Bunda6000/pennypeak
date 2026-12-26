@@ -35,6 +35,8 @@ export interface BillResponse {
   paidOn: string | null;
   /** Paid only: the expense that records the payment (edit it on the Expenses screen). */
   transactionId: string | null;
+  /** Made from one invoice and not repeated; it is deleted on the bill itself. */
+  oneTime: boolean;
 }
 
 export interface BillsResponse {

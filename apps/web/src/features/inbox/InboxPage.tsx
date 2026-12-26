@@ -1,4 +1,5 @@
 import type {
+  AutomaticItemResponse,
   BillResponse,
   BillsInboxResponse,
   InboxItemResponse,
@@ -14,6 +15,7 @@ import { useAuth } from '../auth/AuthContext';
 import { editableAmount, parseMinor } from '../spending/amount';
 import { formatMonth } from '../spending/months';
 import { formatDueDate } from '../obligations/obligationText';
+import { Switch } from '../../components/Switch';
 import { ForwardingPanel } from './ForwardingPanel';
 import { MailboxPanel } from './MailboxPanel';
 
@@ -42,6 +44,7 @@ function billLabel(bill: BillResponse): string {
 interface Said {
   dueDate?: string;
   amountMinor?: number;
+  everyMonth?: boolean;
 }
 
 /** "57.4946": enough digits to check the sum, whatever the two currencies are. */
@@ -70,6 +73,7 @@ function Card({
   const [amountText, setAmountText] = useState('');
   const [changing, setChanging] = useState(false);
   const [askAmount, setAskAmount] = useState(false);
+  const [everyMonth, setEveryMonth] = useState(item.everyMonth);
   const suggested = item.suggestedBillIds
     .map((id) => bills.find((b) => b.id === id))
     .filter((b): b is BillResponse => b !== undefined);
@@ -113,6 +117,7 @@ function Card({
     onConfirm(ids, trust, {
       ...(typed && { amountMinor: typed }),
       ...(needsDue && { dueDate: due }),
+      ...(newBill && { everyMonth }),
     });
   };
 
@@ -234,6 +239,17 @@ function Card({
         </fieldset>
       )}
 
+      {newBill && (
+        <div className="mt-2 border-t border-gray-100 pt-1">
+          <Switch
+            label={t('inbox.everyMonth')}
+            on={everyMonth}
+            disabled={busy}
+            onChange={setEveryMonth}
+          />
+        </div>
+      )}
+
       {item.canTrust && !fixing && (
         <label className="mt-2 flex min-h-11 items-center gap-2 text-sm">
           <input type="checkbox" checked={trust} onChange={(e) => setTrust(e.target.checked)} />
@@ -297,6 +313,53 @@ function Card({
   );
 }
 
+/** What emails of trusted senders did without asking, each with a way back. */
+function Automatic({
+  items,
+  busy,
+  onUndo,
+}: {
+  items: AutomaticItemResponse[];
+  busy: boolean;
+  onUndo: (id: string) => void;
+}) {
+  const { t } = useT();
+  const what = (item: AutomaticItemResponse) => {
+    const day = item.day ? dueText(item.day) : t('inbox.today');
+    if (item.did === 'paid') return t('inbox.autoPaid', { day });
+    if (item.did === 'expense') return t('inbox.autoExpense', { day });
+    return t('inbox.autoPlanned', { day });
+  };
+  return (
+    <div className="mt-6">
+      <h2 className="font-display text-base font-semibold">{t('inbox.autoTitle')}</h2>
+      <ul className="mt-2 divide-y divide-gray-100 rounded-2xl border border-gray-200 bg-white px-4 shadow-sm">
+        {items.map((item) => (
+          <li key={item.id} className="flex items-center justify-between gap-3 py-3">
+            <div className="min-w-0">
+              <p className="font-medium">
+                {[item.name, item.amountMinor === null ? null : formatMoney(item.amountMinor)]
+                  .filter(Boolean)
+                  .join(', ')}
+              </p>
+              <p className="text-sm text-gray-600">{what(item)}</p>
+            </div>
+            <button
+              type="button"
+              className={`${quiet} shrink-0`}
+              disabled={busy}
+              aria-label={t('inbox.undoName', { name: item.name })}
+              onClick={() => onUndo(item.id)}
+            >
+              {t('inbox.undo')}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /**
  * Emails read from bills and payment confirmations. Nothing changes until the person
  * confirms a card; an invoice sets the real amount and number on its bill, a payment marks it paid.
@@ -342,14 +405,17 @@ export function InboxPage() {
     return () => document.removeEventListener('visibilitychange', refresh);
   }, [fetchAll]);
 
-  async function act(run: () => Promise<unknown>) {
+  async function act(
+    run: () => Promise<unknown>,
+    failed: 'inbox.failed' | 'inbox.undoFailed' = 'inbox.failed',
+  ) {
     setBusy(true);
     setMessage(null);
     try {
       await run();
       setLoad(await fetchAll());
     } catch {
-      setMessage(t('inbox.failed'));
+      setMessage(t(failed));
     } finally {
       setBusy(false);
     }
@@ -433,6 +499,16 @@ export function InboxPage() {
           )}
 
           {setUpFirst && forwarding}
+
+          {load.inbox.automatic?.length > 0 && (
+            <Automatic
+              items={load.inbox.automatic}
+              busy={busy}
+              onUndo={(id) =>
+                act(() => authedSend('POST', `/inbox/${id}/undo`, {}), 'inbox.undoFailed')
+              }
+            />
+          )}
 
           {load.inbox.trustedSenders.length > 0 && (
             <div className="mt-6">

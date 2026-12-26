@@ -80,6 +80,7 @@ describe('generate: what is created', () => {
         status: 'due',
         paidOn: null,
         transactionId: null,
+        oneTime: false,
       },
     ]);
   });

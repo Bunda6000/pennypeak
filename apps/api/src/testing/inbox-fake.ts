@@ -1,14 +1,15 @@
 import type {
   InboxEmailRecord,
+  InboxUndo,
   InboxRepository,
   NewInboxEmail,
 } from '../inbound-email/inbox.repository.js';
 
-/** Keeps each user's inbox emails apart, like the database's user_id filter does. */
 const sameAmount = (a: NewInboxEmail, b: NewInboxEmail) =>
   a.foreign?.currency === b.foreign?.currency &&
   (b.foreign ? a.foreign?.amountMinor === b.foreign.amountMinor : a.amountMinor === b.amountMinor);
 
+/** Keeps each user's inbox emails apart, like the database's user_id filter does. */
 export class InMemoryInbox implements InboxRepository {
   readonly rows: (InboxEmailRecord & { userId: string })[] = [];
   readonly tokens = new Map<string, string>();
@@ -56,6 +57,7 @@ export class InMemoryInbox implements InboxRepository {
       receivedAt: new Date(Date.UTC(2026, 11, 8, 12, 0, this.counter)).toISOString(),
       status: 'pending' as const,
       obligationId: null,
+      undo: null,
     };
     this.rows.push(row);
     return Promise.resolve(row);
@@ -107,11 +109,26 @@ export class InMemoryInbox implements InboxRepository {
     id: string,
     status: 'applied' | 'ignored',
     obligationId: string | null,
+    undo?: InboxUndo,
   ): Promise<boolean> {
     const row = this.rows.find((r) => r.userId === userId && r.id === id);
     if (!row || row.status !== 'pending') return Promise.resolve(false);
     row.status = status;
     row.obligationId = obligationId;
+    row.undo = undo ?? null;
+    return Promise.resolve(true);
+  }
+
+  listAutomatic(userId: string): Promise<InboxEmailRecord[]> {
+    return Promise.resolve(
+      this.rows.filter((r) => r.userId === userId && r.status === 'applied' && r.undo).reverse(),
+    );
+  }
+
+  reopen(userId: string, id: string): Promise<boolean> {
+    const row = this.rows.find((r) => r.userId === userId && r.id === id);
+    if (!row || row.status !== 'applied' || !row.undo) return Promise.resolve(false);
+    Object.assign(row, { status: 'pending', obligationId: null, undo: null });
     return Promise.resolve(true);
   }
 

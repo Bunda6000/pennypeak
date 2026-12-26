@@ -32,6 +32,9 @@ const select = {
       payee: true,
       categoryId: true,
       category: { select: { name: true } },
+      fromInvoices: true,
+      startMonth: true,
+      endMonth: true,
     },
   },
   transaction: { select: { id: true, occurredOn: true, amountMinor: true } },
@@ -50,6 +53,9 @@ interface Row {
     payee: string | null;
     categoryId: string;
     category: { name: string };
+    fromInvoices: boolean;
+    startMonth: Date;
+    endMonth: Date | null;
   };
   transaction: { id: string; occurredOn: Date; amountMinor: bigint } | null;
 }
@@ -66,6 +72,10 @@ const toRecord = (row: Row): BillRecord => ({
   expectedAmountMinor: Number(row.expectedAmountMinor),
   actualAmountMinor: row.actualAmountMinor === null ? null : Number(row.actualAmountMinor),
   invoiceRef: row.invoiceRef,
+  fromInvoices: row.obligation.fromInvoices,
+  oneTime:
+    row.obligation.fromInvoices &&
+    row.obligation.startMonth.getTime() === row.obligation.endMonth?.getTime(),
   paid: row.transaction
     ? {
         transactionId: row.transaction.id,
@@ -255,6 +265,7 @@ export class PrismaBillsRepository implements BillsRepository {
           actualAmountMinor: change.actualAmountMinor,
         }),
         ...(change.invoiceRef !== undefined && { invoiceRef: change.invoiceRef }),
+        ...(change.dueDate !== undefined && { dueDate: toDay(change.dueDate) }),
       },
     });
     return count === 0 ? null : this.find(userId, id);

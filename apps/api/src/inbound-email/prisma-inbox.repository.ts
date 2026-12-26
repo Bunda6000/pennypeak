@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
+import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { PaidItem } from '@pennypeak/shared';
 import type {
   InboxEmailRecord,
   InboxRepository,
   InboxStatus,
+  InboxUndo,
   NewInboxEmail,
 } from './inbox.repository.js';
 
@@ -32,6 +34,8 @@ interface Row {
   hasInterest: boolean;
   paidItems: unknown;
   obligationId: string | null;
+  autoAppliedAt: Date | null;
+  undo: unknown;
 }
 
 function toRecord(row: Row): InboxEmailRecord {
@@ -60,6 +64,7 @@ function toRecord(row: Row): InboxEmailRecord {
     hasInterest: row.hasInterest,
     paidItems: Array.isArray(row.paidItems) ? (row.paidItems as PaidItem[]) : [],
     obligationId: row.obligationId,
+    undo: row.autoAppliedAt ? (row.undo as InboxUndo | null) : null,
   };
 }
 
@@ -198,10 +203,37 @@ export class PrismaInboxRepository implements InboxRepository {
     id: string,
     status: 'applied' | 'ignored',
     obligationId: string | null,
+    undo?: InboxUndo,
   ): Promise<boolean> {
     const result = await this.prisma.inboundEmail.updateMany({
       where: { id, userId, status: 'pending' },
-      data: { status, obligationId },
+      data: {
+        status,
+        obligationId,
+        ...(undo && { autoAppliedAt: new Date(), undo: undo as unknown as object }),
+      },
+    });
+    return result.count === 1;
+  }
+
+  async listAutomatic(userId: string, since: Date): Promise<InboxEmailRecord[]> {
+    const rows = await this.prisma.inboundEmail.findMany({
+      where: { userId, status: 'applied', autoAppliedAt: { gte: since } },
+      orderBy: [{ autoAppliedAt: 'desc' }, { id: 'asc' }],
+      take: 50,
+    });
+    return rows.map((r) => toRecord(r as unknown as Row));
+  }
+
+  async reopen(userId: string, id: string): Promise<boolean> {
+    const result = await this.prisma.inboundEmail.updateMany({
+      where: { id, userId, status: 'applied', autoAppliedAt: { not: null } },
+      data: {
+        status: 'pending',
+        obligationId: null,
+        autoAppliedAt: null,
+        undo: Prisma.DbNull,
+      },
     });
     return result.count === 1;
   }

@@ -183,7 +183,10 @@ export function ObligationsPage({ embedded = false }: { embedded?: boolean } = {
 
   const busy = adding !== null || editing || addingGroup;
   const groups = page.status === 'ready' ? page.data.groups : [];
-  const all = page.status === 'ready' ? page.data.obligations.obligations : [];
+  // A bill made from one invoice does not repeat; it is found on its own month.
+  const all = (page.status === 'ready' ? page.data.obligations.obligations : []).filter(
+    (o) => !(o.fromInvoices && o.startMonth === o.endMonth),
+  );
   const lineGroups = page.status === 'ready' ? page.data.obligations.groups : [];
   const standAlone = all.filter((o) => !o.groupId);
 

@@ -7,6 +7,7 @@ import { swipeIcons, SwipeRow } from '../../components/SwipeRow';
 import { BillDetailsForm, type BillDetailsValues } from './BillDetailsForm';
 import { BillPayForm, type PaymentValues } from './BillPayForm';
 import { Expand } from '../../motion/Expand';
+import { RemoveObligation } from './RemoveObligation';
 import { PayTick } from './PayTick';
 import type { PayState } from './useInstantPay';
 import { describeLate, formatDueDate } from './obligationText';
@@ -30,6 +31,8 @@ interface BillRowProps {
   /** With another day or amount. Throw the ApiError to show the server's message in the form. */
   onPayWith: (values: PaymentValues) => Promise<void>;
   onSaveDetails: (values: BillDetailsValues) => Promise<void>;
+  /** One-time bills only: the others are deleted under Recurring. */
+  onDelete: () => Promise<void>;
 }
 
 /** One bill to pay: one tap on the round button pays it, a tap on the row opens the rest in place. */
@@ -38,10 +41,14 @@ export function BillRow(props: BillRowProps) {
   const { t } = useT();
   const [open, setOpenState] = useState(false);
   const [details, setDetails] = useState(false);
+  const [removing, setRemoving] = useState(false);
 
   const setOpen = (next: boolean) => {
     setOpenState(next);
-    if (!next) setDetails(false);
+    if (!next) {
+      setDetails(false);
+      setRemoving(false);
+    }
     props.onOpen(next);
   };
   const close = () => setOpen(false);
@@ -167,6 +174,23 @@ export function BillRow(props: BillRowProps) {
               >
                 {t('bills.details')}
               </button>
+              {bill.oneTime && !removing && (
+                <button
+                  type="button"
+                  onClick={() => setRemoving(true)}
+                  className="min-h-12 w-full rounded-xl text-sm font-medium text-red-700"
+                >
+                  {t('bills.deleteOne')}
+                </button>
+              )}
+              {removing && (
+                <RemoveObligation
+                  name={bill.obligationName}
+                  onDelete={props.onDelete}
+                  onArchive={props.onDelete}
+                  onCancel={() => setRemoving(false)}
+                />
+              )}
             </>
           )}
         </div>

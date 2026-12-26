@@ -25,6 +25,10 @@ export interface BillRecord {
   expectedAmountMinor: number;
   actualAmountMinor: number | null;
   invoiceRef: string | null;
+  /** The obligation is kept up to date by emailed invoices. */
+  fromInvoices: boolean;
+  /** Made from one invoice and not repeated. */
+  oneTime: boolean;
   /** The expense that records the payment; `null` while the bill is unpaid. */
   paid: { transactionId: string; paidOn: string; amountMinor: number } | null;
 }
@@ -42,6 +46,8 @@ export interface Payment {
 export interface BillChange {
   actualAmountMinor?: number | null;
   invoiceRef?: string | null;
+  /** "YYYY-MM-DD", inside the bill's month. */
+  dueDate?: string;
 }
 
 export type BillPaymentProblem = 'not_found' | 'already_paid' | 'not_paid';

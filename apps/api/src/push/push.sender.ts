@@ -9,6 +9,8 @@ export interface PushMessage {
   body: string;
   /** The page opened when the notification is tapped, e.g. "/coach". */
   url: string;
+  /** Something to act on: the phone is woken for it. Notes can wait until it is used. */
+  urgent?: boolean;
 }
 
 export type PushOutcome = 'sent' | 'gone' | 'failed';
@@ -61,8 +63,8 @@ export class WebPushSender implements PushSender {
           endpoint: subscription.endpoint,
           keys: { p256dh: subscription.p256dh, auth: subscription.auth },
         },
-        JSON.stringify(message),
-        { TTL: 60 * 60 * 12, urgency: 'low' },
+        JSON.stringify({ title: message.title, body: message.body, url: message.url }),
+        { TTL: 60 * 60 * 12, urgency: message.urgent ? 'high' : 'low' },
       );
       return 'sent';
     } catch (error) {

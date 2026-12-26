@@ -50,6 +50,7 @@ export class InMemoryObligations implements ObligationsRepository {
       createdMonth: this.createdMonth(),
       kind: input.loan ? 'loan' : input.installment ? 'installment' : 'bill',
       loan: input.loan ? { ...input.loan, rateChanges: [], extraPayments: [] } : null,
+      fromInvoices: input.fromInvoices ?? false,
       plan: input.installment ? { ...input.installment } : null,
       paidAmounts: [],
       archived: false,
@@ -167,6 +168,7 @@ export class InMemoryObligations implements ObligationsRepository {
       endMonth: row.endMonth,
       createdMonth: row.createdMonth,
       kind: row.kind,
+      fromInvoices: row.fromInvoices,
       installment: row.plan
         ? installmentDetailsOf(
             row.plan.contractTotalMinor,

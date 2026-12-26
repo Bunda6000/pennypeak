@@ -36,6 +36,7 @@ const select = {
   annualRateBp: true,
   contractTotalMinor: true,
   firstInstallmentMinor: true,
+  fromInvoices: true,
   createdAt: true,
   category: { select: { name: true } },
   group: { select: { name: true } },
@@ -68,6 +69,7 @@ interface Row {
   annualRateBp: number | null;
   contractTotalMinor: bigint | null;
   firstInstallmentMinor: bigint | null;
+  fromInvoices: boolean;
   createdAt: Date;
   category: { name: string };
   group: { name: string } | null;
@@ -96,6 +98,7 @@ const toResponse = (row: Row, paidAmounts: readonly number[] = []): ObligationRe
   endMonth: month(row.endMonth),
   createdMonth: month(row.createdAt)!,
   kind: row.kind,
+  fromInvoices: row.fromInvoices,
   groupId: row.groupId,
   groupName: row.group?.name ?? null,
   loan:
@@ -153,6 +156,7 @@ export class PrismaObligationsRepository implements ObligationsRepository {
         months: input.months,
         startMonth: toMonthStart(input.startMonth),
         endMonth: input.endMonth ? toMonthStart(input.endMonth) : null,
+        fromInvoices: input.fromInvoices ?? false,
         ...(input.loan
           ? {
               kind: 'loan' as const,

@@ -1,5 +1,6 @@
-import type { PushConfigResponse } from '@pennypeak/shared';
+import type { PushConfigResponse, PushKinds } from '@pennypeak/shared';
 import { useEffect, useState } from 'react';
+import { Switch } from '../../components/Switch';
 import { useT } from '../../i18n/translate';
 import { useAuth } from '../auth/AuthContext';
 import { keyToBytes, pushSupported } from './pushSupport';
@@ -11,13 +12,14 @@ type View =
   | { kind: 'ready'; publicKey: string; on: boolean };
 
 /**
- * Settings → "Coach notifications": a switch for the coach's daily note as a phone notification
- * (Web Push). Off by default; turning it on asks the phone for permission.
+ * Settings → "Notifications" (Web Push): on or off for this device, and which ones the person wants
+ * on all their devices. Off by default; turning them on asks the phone for permission.
  */
-export function CoachNotifications() {
+export function Notifications() {
   const { authedGet, authedSend } = useAuth();
   const { t, language } = useT();
   const [view, setView] = useState<View>({ kind: 'loading' });
+  const [kinds, setKinds] = useState<PushKinds | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
 
@@ -26,6 +28,7 @@ export function CoachNotifications() {
     authedGet<PushConfigResponse>('/push/config')
       .then(async (config) => {
         if (!active) return;
+        setKinds(config.kinds ?? null);
         if (!config.publicKey) return setView({ kind: 'hidden' });
         if (!pushSupported()) return setView({ kind: 'unsupported' });
         // "On" means this device has a live subscription that the server also knows about.
@@ -95,6 +98,20 @@ export function CoachNotifications() {
     }
   }
 
+  async function choose(change: Partial<PushKinds>) {
+    if (!kinds) return;
+    const before = kinds;
+    const next = { ...kinds, ...change };
+    setKinds(next);
+    setMessage(null);
+    try {
+      await authedSend('PUT', '/push/kinds', next);
+    } catch {
+      setKinds(before);
+      setMessage({ text: t('push.failed'), ok: false });
+    }
+  }
+
   async function sendTest() {
     setBusy(true);
     setMessage(null);
@@ -144,6 +161,28 @@ export function CoachNotifications() {
               {t('push.test')}
             </button>
           )}
+        </div>
+      )}
+      {view.kind === 'ready' && view.on && kinds && (
+        <div className="mt-3 divide-y divide-gray-100 rounded-2xl border border-gray-200 bg-white px-4 shadow-sm">
+          <Switch
+            label={t('push.newBills')}
+            hint={t('push.newBillsHint')}
+            on={kinds.newBills}
+            onChange={(newBills) => void choose({ newBills })}
+          />
+          <Switch
+            label={t('push.dueSoon')}
+            hint={t('push.dueSoonHint')}
+            on={kinds.dueSoon}
+            onChange={(dueSoon) => void choose({ dueSoon })}
+          />
+          <Switch
+            label={t('push.coachNotes')}
+            hint={t('push.coachNotesHint')}
+            on={kinds.coachNotes}
+            onChange={(coachNotes) => void choose({ coachNotes })}
+          />
         </div>
       )}
       <p

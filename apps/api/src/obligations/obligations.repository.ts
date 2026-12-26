@@ -31,6 +31,8 @@ export interface NewObligation {
   loan?: Omit<LoanDetails, 'rateChanges' | 'extraPayments'> | null;
   /** Set for an installment plan (`expectedAmountMinor` is then the regular installment). */
   installment?: { contractTotalMinor: number; firstInstallmentMinor: number } | null;
+  /** Made from an emailed invoice. */
+  fromInvoices?: boolean;
 }
 
 /** Only the fields that are present change. A `null` endMonth takes the end away, a `null` payee clears it. */

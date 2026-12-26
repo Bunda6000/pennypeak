@@ -185,6 +185,7 @@ export class InMemoryBills implements BillsRepository {
     if (!row || row.transactionId !== null) return null;
     if (change.actualAmountMinor !== undefined) row.actualAmountMinor = change.actualAmountMinor;
     if (change.invoiceRef !== undefined) row.invoiceRef = change.invoiceRef;
+    if (change.dueDate !== undefined) row.dueDate = change.dueDate;
     return this.record(row);
   }
 
@@ -257,6 +258,8 @@ export class InMemoryBills implements BillsRepository {
       expectedAmountMinor: row.expectedAmountMinor,
       actualAmountMinor: row.actualAmountMinor,
       invoiceRef: row.invoiceRef,
+      fromInvoices: o.fromInvoices,
+      oneTime: o.fromInvoices && o.startMonth === o.endMonth,
       paid: expense
         ? {
             transactionId: expense.id,

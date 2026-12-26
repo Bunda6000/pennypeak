@@ -174,11 +174,16 @@ export class BillsService {
   }
 
   /** Enter the actual amount and/or the invoice reference of an unpaid bill. */
-  async update(userId: string, id: string, input: UpdateBillData): Promise<BillResponse> {
+  async update(
+    userId: string,
+    id: string,
+    input: UpdateBillData & { dueDate?: string },
+  ): Promise<BillResponse> {
     await this.requireUnpaid(userId, id);
     const updated = await this.bills.update(userId, id, {
       ...(input.actualAmountMinor !== undefined && { actualAmountMinor: input.actualAmountMinor }),
       ...(input.invoiceRef !== undefined && { invoiceRef: input.invoiceRef }),
+      ...(input.dueDate !== undefined && { dueDate: input.dueDate }),
     });
     if (!updated) {
       // Paid between the check and the change.
@@ -291,5 +296,6 @@ function toResponse(r: BillRecord, asOf: string): BillResponse {
     status: billStatus({ paid: r.paid !== null, dueDate: r.dueDate }, asOf),
     paidOn: r.paid?.paidOn ?? null,
     transactionId: r.paid?.transactionId ?? null,
+    oneTime: r.oneTime,
   };
 }
