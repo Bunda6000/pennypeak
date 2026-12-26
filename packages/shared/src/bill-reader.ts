@@ -158,7 +158,7 @@ const INVOICE_WORDS =
   /достава на сметка|електронска сметка|е-сметка|сметка за месец|фактура|\binvoice\b|\bbill\b|\bstatement\b|amount due|payment due|rechnung|\bfacture\b/i;
 /** Wording that only an unpaid bill uses; beats a stray "paid" in the body. */
 const DUE_WORDS =
-  /amount due|balance due|total due|payment due|due (?:date|on|by)|please pay|pay by|zahlbar bis|fällig (?:am|bis)|net à payer|montant à payer|échéance|рок (?:на|за) плаќање|доспева/i;
+  /amount due|balance due|total due|payment due|due (?:date|on|by)|please pay|pay by|zahlbar bis|fällig (?:am|bis)|net à payer|montant à payer|échéance|рок (?:на|за) плаќање|рок до \d|доспева/i;
 
 function senderOf(from: string): EmailSender {
   const f = from.toLowerCase();
@@ -243,6 +243,8 @@ function readTelekom(kind: EmailKind, body: string): Partial<ReadEmail> {
 const CURRENCY = '(?:[£$€]|eur|usd|gbp|chf|mkd|ден\\.?|денари)';
 /** Labels that are clearly about what to pay, so the amount may be written bare. */
 const STRONG_AMOUNT_LABELS = [
+  // EVN: this bill alone. "Вкупно за плаќање" further down adds the unpaid bills before it.
+  `износ за плаќање по фактура(?: со рок до \\d{1,2}\\.\\d{1,2}\\.\\d{4})?`,
   'total amount due',
   'amount due',
   'balance due',
@@ -321,7 +323,7 @@ function findAmount(body: string): number | null {
 /** Any other sender: only what the words say, so it is shown as a guess for the person to check. */
 function readGeneric(kind: EmailKind, body: string): Partial<ReadEmail> {
   const due = new RegExp(
-    `(?:рок (?:на|за) плаќање|payment due(?: date)?|due(?: date| on| by)?|pay by|pay before|датум на доспевање|доспева на|zahlbar bis(?: zum)?|fällig(?:keitsdatum| am| bis)|fälligkeit|date d['’]échéance|échéance|à payer avant le|date limite de paiement)[: ]+(?:on |by )?${DAY_TEXT}`,
+    `(?:рок (?:(?:на|за) плаќање(?: до)?|до)|payment due(?: date)?|due(?: date| on| by)?|pay by|pay before|датум на доспевање|доспева на|zahlbar bis(?: zum)?|fällig(?:keitsdatum| am| bis)|fälligkeit|date d['’]échéance|échéance|à payer avant le|date limite de paiement)[: ]+(?:on |by )?${DAY_TEXT}`,
     'i',
   ).exec(body);
   const paidOn = new RegExp(
@@ -331,9 +333,11 @@ function readGeneric(kind: EmailKind, body: string): Partial<ReadEmail> {
   const number =
     /(?:број на (?:сметка|фактура)|invoice (?:no|number|id)\.?|invoice #|фактура (?:број|бр\.?)|bill number|statement number|rechnungs-?(?:nummer|nr\.?)|(?:numéro|n[°º]) de facture|facture n[°º])[: #]*([A-Za-z0-9][\w/-]{3,})/i.exec(
       body,
-    );
+    ) ??
+    // "фактура за електрична енергија ФЕ-1169740498": the number without the letters, as in the PDF.
+    /фактура(?: за [\p{L} ]{3,40}?)? (?:\p{L}{1,4}-)?(\d{6,})/iu.exec(body);
   const customer =
-    /(?:account (?:number|no\.?)|customer (?:number|no\.?|id)|subscriber number|код на претплатник|kunden-?(?:nummer|nr\.?)|(?:numéro|n[°º]) (?:de )?client)[: #]*([A-Za-z0-9][\w.-]{3,})/i.exec(
+    /(?:account (?:number|no\.?)|customer (?:number|no\.?|id)|subscriber number|код на претплатник|број на корисник|kunden-?(?:nummer|nr\.?)|(?:numéro|n[°º]) (?:de )?client)[: #]*([A-Za-z0-9][\w.-]{3,})/i.exec(
       body,
     );
   return {

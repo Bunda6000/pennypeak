@@ -260,3 +260,35 @@ describe('an amount is never a date', () => {
     expect(r.dueDate).toBe('2026-12-21');
   });
 });
+
+describe('EVN electricity bills', () => {
+  it('reads the amount, the due date after "до", the number and the customer from the email', () => {
+    const r = readEmail({
+      from: 'efaktura@evnservice.mk',
+      subject: 'Вашата фактура од EVN Home 1100000001',
+      text: 'Во прилог на оваа порака е Вашата фактура за електрична енергија ФЕ-1100000001 за број на корисник 100000001, на износ од 3695.00 денари и со рок на плаќање до 08.01.2027.',
+    });
+    expect(r).toMatchObject({
+      kind: 'invoice',
+      amountMinor: 369_500,
+      dueDate: '2027-01-08',
+      reference: '1100000001',
+      customerRef: '100000001',
+    });
+  });
+
+  it('takes this bill from the PDF, not the total with earlier unpaid bills', () => {
+    const r = readEmail({
+      from: '',
+      subject: 'invoice',
+      text: 'Број на корисник: 100000001 | Фактура број: 1100000001 - 0 | Фактура за период 12.11.2026 - 11.12.2026 | Законска казнена камата 59,00 | Износ за плаќање по фактура со рок до 08.01.2027 3.695,00 | Заостанат долг 7.433,00 | Вкупно за плаќање 11.128,00',
+    });
+    expect(r).toMatchObject({
+      amountMinor: 369_500,
+      dueDate: '2027-01-08',
+      reference: '1100000001',
+      customerRef: '100000001',
+      hasInterest: true,
+    });
+  });
+});
