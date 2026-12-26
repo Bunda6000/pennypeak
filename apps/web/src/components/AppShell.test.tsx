@@ -12,7 +12,7 @@ vi.mock('../features/auth/AuthContext', () => ({
   useAuth: () => ({
     state: {
       status: 'authenticated',
-      user: { id: '1', email: 'a@b.com', displayName: 'Filip', navBar: [] },
+      user: { id: '1', email: 'a@b.com', displayName: 'Filip', country: 'MK', navBar: [] },
     },
     logout: auth.logout,
     authedGet: auth.get,

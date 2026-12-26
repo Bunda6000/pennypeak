@@ -57,6 +57,7 @@ export function unsureOf(
     merchant: string;
     amount: number | null;
     date: string | null;
+    dateOptions?: string[];
     amountDoubt?: boolean;
   },
   today: string,
@@ -68,7 +69,8 @@ export function unsureOf(
       bill.amount === null ||
       bill.amountDoubt === true ||
       (text !== '' && biggestAmount(text) > bill.amount * 2),
-    day: bill.date === null || bill.date > today,
+    // Two possible days are a question for the person, not for the AI.
+    day: bill.dateOptions?.length ? false : bill.date === null || bill.date > today,
   };
 }
 

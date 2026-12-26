@@ -1,3 +1,4 @@
+import { dateFormat } from '../../i18n/dates';
 import type { CoachNoteResponse } from '@pennypeak/shared';
 import { useState } from 'react';
 import { useT } from '../../i18n/translate';
@@ -32,7 +33,7 @@ export function CoachNoteCard({ note, name, onNotNow }: CoachNoteCardProps) {
   const words = noteWords(note, t, money, formatMonth(note.month));
   const goal = note.goal;
   const goalText = goal ? goalWords(goal, t, money) : null;
-  const dateText = new Intl.DateTimeFormat(language, {
+  const dateText = dateFormat(language, {
     weekday: 'long',
     day: 'numeric',
     month: 'long',

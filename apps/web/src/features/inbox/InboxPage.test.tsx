@@ -334,6 +334,41 @@ describe('Review inbox', () => {
       expect(sent(api)).toEqual({ billIds: [], amountMinor: 117_000 });
     });
 
+    it('asks which day it is when the date could be two', async () => {
+      setLanguage('en');
+      const api = open2({ paidOn: null, dayOptions: ['2026-01-08', '2026-08-01'] });
+      expect(await screen.findByText('Which day is 01/08/2026?')).toBeTruthy();
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+      expect(screen.getByRole('alert').textContent).toBe('Choose the day.');
+      await userEvent.click(screen.getByRole('button', { name: 'August 1' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+      expect(await screen.findByText('Nothing to review.')).toBeTruthy();
+      expect(sent(api)).toEqual({ billIds: [], paidOn: '2026-08-01' });
+    });
+
+    it('takes the amount and day of an email it could not read from the person', async () => {
+      setLanguage('en');
+      const api = open2({
+        kind: 'invoice',
+        outcome: 'new_bill',
+        everyMonth: false,
+        paidOn: null,
+        amountMinor: null,
+        foreign: null,
+      });
+      expect(await screen.findByText('We could not read this email from Anthropic.')).toBeTruthy();
+      await userEvent.type(screen.getByLabelText(/How much is it in/), '1200');
+      await userEvent.type(screen.getByLabelText('When is it due?'), '2027-01-08');
+      await userEvent.click(screen.getByRole('button', { name: 'Add to plan' }));
+      expect(await screen.findByText('Nothing to review.')).toBeTruthy();
+      expect(sent(api)).toEqual({
+        billIds: [],
+        amountMinor: 120_000,
+        dueDate: '2027-01-08',
+        everyMonth: false,
+      });
+    });
+
     it('asks for the amount when there is no rate', async () => {
       setLanguage('en');
       const api = open2({

@@ -1,3 +1,4 @@
+import { dateFormat } from '../../i18n/dates';
 import type { BillResponse } from '@pennypeak/shared';
 import { useState } from 'react';
 import { formatMoney } from '../../money';
@@ -110,7 +111,7 @@ export function BillRow(props: BillRowProps) {
           >
             <span className="text-base font-semibold">{Number(bill.dueDate.slice(8))}</span>
             <span className="mt-0.5 text-[10px] uppercase text-gray-600">
-              {new Intl.DateTimeFormat(currentLocale(), { month: 'short', timeZone: 'UTC' }).format(
+              {dateFormat(currentLocale(), { month: 'short', timeZone: 'UTC' }).format(
                 new Date(`${bill.dueDate}T00:00:00Z`),
               )}
             </span>

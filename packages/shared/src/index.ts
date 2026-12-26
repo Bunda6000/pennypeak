@@ -28,3 +28,6 @@ export * from './backup.js';
 export * from './forwarded-email.js';
 export * from './pdf-layout.js';
 export * from './bill-attachment.js';
+export * from './country.js';
+export * from './written-day.js';
+export * from './bill-type.js';

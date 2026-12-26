@@ -36,6 +36,7 @@ describe('SessionService', () => {
       email: 'filip@example.com',
       displayName: null,
       currency: 'USD',
+      country: null,
       navBar: [],
     });
     expect(tokens.rows).toHaveLength(1);

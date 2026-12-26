@@ -14,6 +14,8 @@ export const backupSchema = z.object({
   exportedAt: z.string(),
   user: z.object({
     baseCurrency: z.string().length(3),
+    /** Missing in backups made before 26 December 2026. */
+    country: z.string().length(2).nullable().optional(),
     locale: z.string().max(10),
     navBar: z.array(z.string().max(40)).max(20),
   }),

@@ -25,6 +25,8 @@ model User {
   passwordHash       String    @map("password_hash")
   displayName        String?   @map("display_name")
   baseCurrency       String    @default("USD") @map("base_currency") @db.Char(3)
+  /// Where the person lives (ISO 3166-1 alpha-2); null until they say.
+  country            String?   @db.Char(2)
   locale             String    @default("en")
   /// The screens pinned to the phone's bottom bar, in order. Empty = the default bar.
   navBar             String[]  @default([]) @map("nav_bar")
@@ -504,6 +506,10 @@ model InboundEmail {
   foreignRateDay  DateTime?          @map("foreign_rate_day") @db.Date
   dueDate         DateTime?          @map("due_date") @db.Date
   paidOn          DateTime?          @map("paid_on") @db.Date
+  /// The two days "01/08/2027" could be, when nothing said which.
+  dayOptions      String[]           @default([]) @map("day_options")
+  /// What the bill is for (see BillType), when the email says so.
+  billType        String?            @map("bill_type")
   reference       String?
   customerRef     String?            @map("customer_ref")
   hasInterest     Boolean            @default(false) @map("has_interest")

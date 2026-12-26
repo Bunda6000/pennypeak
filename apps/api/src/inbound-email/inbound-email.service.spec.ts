@@ -1,3 +1,4 @@
+import type { ConvertedAmount } from '@pennypeak/shared';
 import { HttpException } from '@nestjs/common';
 import { readFile } from 'node:fs/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +9,7 @@ import { InMemoryBills } from '../testing/bills-fake.js';
 import { FakeClock, InMemoryCategories, InMemoryUsers } from '../testing/fakes.js';
 import { InMemoryInbox } from '../testing/inbox-fake.js';
 import type { BillNotifier } from '../push/bill-notifier.js';
-import type { Conversion, ExchangeRates } from './exchange-rates.js';
+import type { ExchangeRates } from '../rates/exchange-rates.js';
 import { InMemoryObligations } from '../testing/obligations-fake.js';
 import { InMemoryTransactions } from '../testing/transactions-fake.js';
 import { TransactionsService } from '../transactions/transactions.service.js';
@@ -50,7 +51,8 @@ const TELEKOM_PAYMENT = {
 };
 
 let inbox: InMemoryInbox;
-const RATE: Conversion | null = {
+let users: InMemoryUsers;
+const RATE: ConvertedAmount | null = {
   amountMinor: 114_989,
   rate: 57.4946,
   rateDay: '2026-11-07',
@@ -78,7 +80,7 @@ beforeEach(async () => {
   const billRecords = new InMemoryBills(obligations, transactions);
   bills = new BillsService(billRecords, obligations, clock);
   inbox = new InMemoryInbox();
-  const users = new InMemoryUsers();
+  users = new InMemoryUsers();
   users.rows.push(
     { id: A, baseCurrency: 'MKD' } as (typeof users.rows)[number],
     { id: B, baseCurrency: 'USD' } as (typeof users.rows)[number],
@@ -790,7 +792,7 @@ describe('forwarding', () => {
       await forward('December', [pdf('scan.pdf')]);
       await forward('December', [pdf('scan.pdf')]);
       expect((await service.list(A)).items).toMatchObject([
-        { kind: 'invoice', amountMinor: null, dueDate: null, outcome: 'review' },
+        { kind: 'invoice', amountMinor: null, dueDate: null, outcome: 'new_bill', canTrust: false },
       ]);
     });
 
@@ -803,5 +805,86 @@ describe('forwarding', () => {
         await service.store(A, { ...mail, pdfs: [pdf('invoice-en.pdf', 'Invoice 77.pdf')] }),
       ).toBe(true);
     });
+  });
+});
+
+describe('bills from any country', () => {
+  const send = async (from: string, subject: string, text: string) =>
+    service.receive({ to: `bills-${await inbox.tokenFor(A)}@x.test`, from, subject, text });
+  const US_BILL = 'Amount due: $84.20. Due date: 01/08/2027.';
+  const live = (country: string | null, baseCurrency: string) =>
+    Object.assign(users.rows[0]!, { country, baseCurrency });
+  const first = async () => (await service.list(A)).items[0]!;
+
+  it('reads the date the way the country of the person writes it', async () => {
+    live('US', 'USD');
+    await send('billing@power.example.com', 'Your invoice', US_BILL);
+    expect(await first()).toMatchObject({ dueDate: '2027-01-08', dayOptions: [], foreign: null });
+  });
+
+  it('asks when the date could be two days, and never applies it by itself', async () => {
+    live('MK', 'MKD');
+    await inbox.trust(A, 'billing@power.example.com');
+    await send('billing@power.example.com', 'Your invoice', US_BILL);
+    const item = await first();
+    expect(item).toMatchObject({ dueDate: null, dayOptions: ['2027-01-08', '2027-08-01'] });
+    expect(item.outcome).toBe('new_bill');
+    await service.confirm(A, item.id, [], false, { dueDate: '2027-01-08', amountMinor: 485_000 });
+    const [bill] = (await bills.list(A, '2027-01')).bills;
+    expect(bill).toMatchObject({ dueDate: '2027-01-08', amountMinor: 485_000 });
+  });
+
+  it('knows that nobody has paid on a day still to come', async () => {
+    live('CA', 'CAD');
+    await send(
+      'pay@shop.example',
+      'Payment received',
+      'We received your payment of $20.00 on 11/07/2026.',
+    );
+    expect(await first()).toMatchObject({
+      kind: 'payment',
+      dayOptions: ['2026-11-07', '2026-07-11'],
+    });
+    await send(
+      'pay@shop.example',
+      'Payment received',
+      'We received your payment of $30.00 on 01/12/2026.',
+    );
+    const paid = (await service.list(A)).items.find((i) => i.amountMinor === 3_000)!;
+    expect(paid).toMatchObject({ paidOn: '2026-01-12', dayOptions: [] });
+  });
+
+  it('reads a sign several countries use as the money of the country', async () => {
+    live('SE', 'EUR');
+    await send(
+      'faktura@bolag.example',
+      'Invoice',
+      'Amount due: 842,00 kr. Due date: 8 January 2027',
+    );
+    expect((await first()).foreign?.currency).toBe('SEK');
+  });
+
+  it('suggests every month and the category by what the bill is for', async () => {
+    live('GB', 'GBP');
+    await send(
+      'bills@thameswater.co.uk',
+      'Your invoice',
+      'Amount due: £40.00. Due date: 8 January 2027',
+    );
+    const item = await first();
+    expect(item).toMatchObject({ name: 'Thameswater', everyMonth: true });
+    await service.confirm(A, item.id);
+    expect((await bills.list(A, '2027-01')).bills[0]).toMatchObject({ categoryName: 'Water' });
+  });
+
+  it('shows an email it cannot read, and takes the amount and day from the person', async () => {
+    await send('faktury@prad.example.pl', 'Faktura 12', 'Kwota do zapłaty: 84,20 zł do 08.01.2027');
+    const item = await first();
+    expect(item).toMatchObject({ kind: 'invoice', amountMinor: null, outcome: 'new_bill' });
+    await expect(
+      service.confirm(A, item.id, [], false, { dueDate: '2027-01-08' }),
+    ).rejects.toThrow();
+    await service.confirm(A, item.id, [], false, { dueDate: '2027-01-08', amountMinor: 120_000 });
+    expect((await bills.list(A, '2027-01')).bills[0]).toMatchObject({ amountMinor: 120_000 });
   });
 });

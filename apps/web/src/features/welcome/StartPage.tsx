@@ -1,7 +1,8 @@
 import { backupSchema, CURRENCY_CODES, type CurrencyCode } from '@pennypeak/shared';
 import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router';
-import { guessCurrency } from '../../currencyGuess';
+import { CountryField } from '../../components/CountryField';
+import { currencyFor, firstGuess } from '../../countryGuess';
 import { currencyName } from '../../currencyName';
 import { DownloadChoice } from '../../components/OfflineDownloadUi';
 import { deviceImport } from '../../device/deviceClient';
@@ -10,7 +11,6 @@ import {
   offlineDownloader,
   useOfflineDownload,
 } from '../../device/offlineDownload';
-import { getLanguage } from '../../i18n/language';
 import { useT } from '../../i18n/translate';
 import { useAuth } from '../auth/AuthContext';
 import { PublicHeader } from '../auth/PublicHeader';
@@ -27,9 +27,9 @@ export function StartPage() {
   const { t } = useT();
   const { state, startOnDevice, adoptDevice } = useAuth();
   const [choice, setChoice] = useState<Choice>(null);
-  const [currency, setCurrency] = useState<CurrencyCode>(() =>
-    guessCurrency(undefined, getLanguage()),
-  );
+  const [guess] = useState(firstGuess);
+  const [country, setCountry] = useState(guess.country);
+  const [currency, setCurrency] = useState<CurrencyCode>(guess.currency);
   const { supported, size } = useOfflineDownload();
   useEffect(() => {
     if (choice === 'device') void offlineDownloader().ensureSize();
@@ -44,7 +44,7 @@ export function StartPage() {
     setBusy(true);
     setProblem(null);
     try {
-      await startOnDevice({ currency });
+      await startOnDevice({ currency, ...(country && { country }) });
     } catch {
       setProblem(t('store.startFailed'));
       setBusy(false);
@@ -108,6 +108,13 @@ export function StartPage() {
             <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
               {t('store.deviceNote')}
             </p>
+            <CountryField
+              value={country}
+              onChange={(next) => {
+                setCountry(next);
+                setCurrency(currencyFor(next) ?? currency);
+              }}
+            />
             <div className="block text-sm">
               <label htmlFor="start-currency" className="font-medium text-gray-800">
                 {t('reg.currency')}

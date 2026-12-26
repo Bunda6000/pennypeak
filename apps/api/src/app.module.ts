@@ -29,6 +29,7 @@ import { ObligationLedgerModule } from './obligation-ledger/obligation-ledger.mo
 import { ObligationRemovalModule } from './obligation-removal/obligation-removal.module.js';
 import { ObligationsModule } from './obligations/obligations.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { RatesModule } from './rates/rates.module.js';
 import { SmartImportModule } from './smart-import/smart-import.module.js';
 import { SummaryModule } from './summary/summary.module.js';
 import { TransactionsModule } from './transactions/transactions.module.js';
@@ -62,6 +63,7 @@ import { TransactionsModule } from './transactions/transactions.module.js';
     ObligationRemovalModule,
     BudgetModule,
     SmartImportModule,
+    RatesModule,
     InboundEmailModule,
     MailboxModule,
     ConnectorModule,

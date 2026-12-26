@@ -40,6 +40,7 @@ describe('AuthService.register', () => {
       email: input.email,
       displayName: null,
       currency: 'USD',
+      country: null,
       navBar: [],
     });
   });

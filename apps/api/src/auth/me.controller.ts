@@ -13,6 +13,8 @@ import {
 import {
   type DeleteAccountData,
   deleteAccountSchema,
+  type UpdateCountryData,
+  updateCountrySchema,
   type UpdateCurrencyData,
   updateCurrencySchema,
   type UpdateNavBarData,
@@ -49,6 +51,15 @@ export class MeController {
     @Body(new ZodValidationPipe<UpdateCurrencyData>(updateCurrencySchema)) body: UpdateCurrencyData,
   ): Promise<UserResponse> {
     return this.auth.setCurrency(user.id, body.currency);
+  }
+
+  /** Where the person lives. Only bills read from now on use it. */
+  @Put('country')
+  setCountry(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe<UpdateCountryData>(updateCountrySchema)) body: UpdateCountryData,
+  ): Promise<UserResponse> {
+    return this.auth.setCountry(user.id, body.country);
   }
 
   /** The screens on the phone's bottom bar, in the user's order; follows the account to every device. */

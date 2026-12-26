@@ -55,7 +55,14 @@ describe('DeleteAccountPage', () => {
     auth.state = {
       status: 'authenticated',
       accessToken: 't',
-      user: { id: 'u', email: 'filip@example.com', displayName: null, currency: 'USD', navBar: [] },
+      user: {
+        id: 'u',
+        email: 'filip@example.com',
+        displayName: null,
+        currency: 'USD',
+        country: 'MK',
+        navBar: [],
+      },
     };
     renderAt(<DeleteAccountPage />);
     expect(screen.getByText('filip@example.com')).toBeTruthy();

@@ -31,17 +31,22 @@ import { TransactionsService } from '../transactions/transactions.service.js';
 import { ApiException } from '../common/api.exception.js';
 import { Clock } from '../common/clock.js';
 import {
+  BILL_TYPE_CATEGORY,
+  type BillType,
+  billTypeOf,
+  BILLS_EVERY_MONTH,
   emailCurrency,
   type EmailSender,
   looksLikeBillName,
   needsAttachment,
   readEmail,
   type ReadEmail,
+  type ReaderPlace,
   readWithAttachments,
   unwrapForwarded,
 } from '@pennypeak/shared';
 import { USERS_REPOSITORY, type UsersRepository } from '../users/users.repository.js';
-import { ExchangeRates } from './exchange-rates.js';
+import { ExchangeRates } from '../rates/exchange-rates.js';
 import { type IncomingPdf, readPdfs } from './pdf-text.js';
 import {
   type ForwardingConfirmation,
@@ -106,16 +111,15 @@ const SUPPLIER_DOMAINS: { domain: string; name: string }[] = [
   { domain: 'evnservice.mk', name: 'EVN' },
   { domain: 'evn.mk', name: 'EVN' },
 ];
-/** The default category of the suppliers above, for their first bill. */
-const SUPPLIER_CATEGORIES: Record<string, string> = {
-  Water: 'Water',
-  Telekom: 'Phone & internet',
-  EVN: 'Electricity',
-};
-/** Suppliers that bill every month; for any other the person says so. */
-const BILLS_EVERY_MONTH = ['Water', 'Telekom', 'EVN'];
 /** The category a new bill or expense gets when nothing is known about the sender. */
 const DEFAULT_CATEGORY = 'Miscellaneous';
+
+/** Endings under which companies register their own name: "co.uk", "com.au", "or.jp". */
+const SHARED_ENDING = /^(?:co|com|net|org|gov|gob|gouv|gub|ac|edu|or|ne|go|ltd|plc)\.[a-z]{2}$/;
+
+/** What the bill is for; emails stored before this was kept are judged by sender and subject. */
+const typeOf = (email: InboxEmailRecord): BillType | null =>
+  email.billType ?? billTypeOf({ from: email.fromAddress, subject: email.subject, text: '' });
 
 /** "e-smetka@telekom.mk" to "Telekom"; used as the name of a bill that was never planned. */
 export function billNameFor(email: { sender: string; fromAddress: string }): string {
@@ -127,7 +131,12 @@ export function billNameFor(email: { sender: string; fromAddress: string }): str
   );
   if (supplier) return supplier.name;
   const parts = domain.split('.').filter(Boolean);
-  const label = parts.length > 1 ? parts[parts.length - 2]! : (parts[0] ?? 'Bill');
+  // "thames.co.uk" is Thames, not Co.
+  const ending =
+    parts.length > 2 && SHARED_ENDING.test(`${parts[parts.length - 2]}.${parts[parts.length - 1]}`)
+      ? 2
+      : 1;
+  const label = parts[parts.length - 1 - ending] ?? parts[0] ?? 'Bill';
   return (label.charAt(0).toUpperCase() + label.slice(1)).slice(0, 60);
 }
 
@@ -235,18 +244,22 @@ export class InboundEmailService {
       subject: input.subject,
       text: readableText(input),
     });
-    const said = readEmail(original);
+    const place = await this.placeOf(userId);
+    const said = readEmail(original, place);
     const billLike = said.kind !== 'unknown' || looksLikeBillName(original.subject);
     const pdfs = needsAttachment(said)
       ? (input.pdfs ?? []).filter((p) => sentOnPurpose || billLike || looksLikeBillName(p.fileName))
       : [];
     const { read: attached, unreadable } = await readPdfs(pdfs);
     let kept = false;
-    for (const read of readWithAttachments(said, attached)) {
+    for (const read of readWithAttachments(said, attached, place)) {
       // A bill we cannot read (a scan, a password) is still shown, so that it is not missed.
+      // So is anything the person sent here on purpose: they say what it costs, or ignore it.
       const seen =
-        read.kind === 'unknown' && unreadable > 0 ? { ...read, kind: 'invoice' as const } : read;
-      if (await this.keep(userId, original, seen, sentOnPurpose)) kept = true;
+        read.kind === 'unknown' && (unreadable > 0 || sentOnPurpose)
+          ? { ...read, kind: 'invoice' as const }
+          : read;
+      if (await this.keep(userId, original, seen, place, sentOnPurpose)) kept = true;
     }
     return kept;
   }
@@ -256,6 +269,7 @@ export class InboundEmailService {
     userId: string,
     original: { from: string; subject: string },
     read: ReadEmail,
+    place: ReaderPlace,
     notify: boolean,
   ): Promise<boolean> {
     // Mail that is not about a bill is not worth the person's attention.
@@ -265,9 +279,10 @@ export class InboundEmailService {
       subject: original.subject.slice(0, 300),
       kind: read.kind,
       sender: read.sender,
-      ...(await this.inOwnCurrency(userId, read)),
+      ...(await this.inOwnCurrency(place, read)),
       dueDate: read.dueDate,
-      paidOn: read.paidOn,
+      ...this.paidDay(read),
+      billType: read.billType,
       reference: read.reference,
       customerRef: read.customerRef,
       hasInterest: read.hasInterest,
@@ -295,17 +310,32 @@ export class InboundEmailService {
     return true;
   }
 
+  /** Where the person lives and their currency: what a bill leaves unsaid is read by these. */
+  private async placeOf(userId: string): Promise<ReaderPlace> {
+    const user = await this.users.findById(userId);
+    return { country: user?.country ?? null, currency: user?.baseCurrency ?? null };
+  }
+
+  /** The day a payment was made, and what is left to ask. Nobody has paid on a day still to come. */
+  private paidDay(read: ReadEmail): Pick<NewInboxEmail, 'paidOn' | 'dayOptions'> {
+    if (read.kind !== 'payment') return { paidOn: read.paidOn, dayOptions: read.dueOptions };
+    // A day further on in the world may have started already.
+    const latest = new Date(this.clock.now().getTime() + 14 * 3_600_000).toISOString().slice(0, 10);
+    const possible = read.paidOptions.filter((day) => day <= latest);
+    if (possible.length === 1) return { paidOn: possible[0]!, dayOptions: [] };
+    return { paidOn: read.paidOn, dayOptions: possible };
+  }
+
   /**
    * The amount in the person's own currency. A receipt is converted at the rate of the day it was
    * paid, an invoice at the rate of the day it arrived. Without a rate the person is asked.
    */
   private async inOwnCurrency(
-    userId: string,
+    { country, currency: own }: ReaderPlace,
     read: ReadEmail,
   ): Promise<Pick<NewInboxEmail, 'amountMinor' | 'foreign'>> {
     const { amountMinor } = read;
-    const own = (await this.users.findById(userId))?.baseCurrency;
-    const currency = own && emailCurrency(read.currency, own);
+    const currency = own && emailCurrency(read.currency, own, country);
     if (amountMinor === null || !currency || currency === own)
       return { amountMinor, foreign: null };
     const today = this.clock.now().toISOString().slice(0, 10);
@@ -338,6 +368,8 @@ export class InboundEmailService {
       foreign: null,
       dueDate: null,
       paidOn: null,
+      dayOptions: [],
+      billType: null,
       reference: code ?? link,
       customerRef: null,
       hasInterest: false,
@@ -370,6 +402,8 @@ export class InboundEmailService {
     if (!trusted.includes(record.fromAddress)) return null;
     // A converted amount is close, not exact: the bank uses its own rate.
     if (record.foreign) return null;
+    // Something is left for the person to say.
+    if (record.amountMinor === null || record.dayOptions.length > 0) return null;
     const plan = await this.plan(userId, record, await this.billRecords.listUnpaid(userId));
     if (plan.outcome === 'review' || plan.outcome === 'paid_differs') return null;
     // Without a due date, or with one far ahead (it may be misread), the person has a look first.
@@ -404,7 +438,10 @@ export class InboundEmailService {
       if (isConfirmation(record)) continue;
       const plan = await this.plan(userId, record, unpaid);
       const canTrust =
-        plan.outcome !== 'review' && !record.foreign && !trusted.includes(record.fromAddress);
+        plan.outcome !== 'review' &&
+        record.amountMinor !== null &&
+        !record.foreign &&
+        !trusted.includes(record.fromAddress);
       const everyMonth =
         plan.outcome === 'new_bill' &&
         this.everyMonth(record, await this.knownEntry(userId, record));
@@ -438,7 +475,8 @@ export class InboundEmailService {
   /** Whether a new bill is thought to come every month: as the last time, else by the supplier. */
   private everyMonth(email: InboxEmailRecord, known: ObligationResponse | null): boolean {
     if (known?.fromInvoices) return known.endMonth === null;
-    return BILLS_EVERY_MONTH.includes(billNameFor(email));
+    const type = typeOf(email);
+    return type !== null && BILLS_EVERY_MONTH.has(type);
   }
 
   /** The unpaid bills of the obligation this sender was applied to before, soonest first. */
@@ -459,10 +497,7 @@ export class InboundEmailService {
   /** Decides what an email means for the person's plan. Reads only; nothing is changed. */
   private async plan(userId: string, email: InboxEmailRecord, unpaid: BillRecord[]): Promise<Plan> {
     const review: Plan = { outcome: 'review', billIds: [], plannedMinor: null };
-    // An amount without a rate is known all the same: the person says what it is in their currency.
-    const noAmount = email.amountMinor === null && !email.foreign;
     if (email.kind === 'invoice') {
-      if (noAmount) return review;
       const byRef = email.reference ? unpaid.find((b) => b.invoiceRef === email.reference) : null;
       if (byRef) return { outcome: 'update_bill', billIds: [byRef.id], plannedMinor: null };
       const mine = await this.knownBills(userId, email, unpaid);
@@ -477,7 +512,8 @@ export class InboundEmailService {
       return { outcome: 'new_bill', billIds: [], plannedMinor: null };
     }
     if (email.kind === 'payment') {
-      if (noAmount) return review;
+      // An amount without a rate is known all the same: the person says what it is in their currency.
+      if (email.amountMinor === null && !email.foreign) return review;
       const refs = new Set(email.paidItems.map((p) => p.reference));
       let matched = unpaid.filter((b) => b.invoiceRef && refs.has(b.invoiceRef));
       if (matched.length === 0) {
@@ -523,14 +559,16 @@ export class InboundEmailService {
     id: string,
     billIds: string[] = [],
     trustSender = false,
-    said: { dueDate?: string; amountMinor?: number; everyMonth?: boolean } = {},
+    said: { dueDate?: string; paidOn?: string; amountMinor?: number; everyMonth?: boolean } = {},
   ): Promise<InboxResponse> {
     const found = await this.inbox.find(userId, id);
     if (!found) throw notFound();
     const email = {
       ...found,
       dueDate: found.dueDate ?? said.dueDate ?? null,
-      amountMinor: (found.foreign && said.amountMinor) || found.amountMinor,
+      paidOn: found.paidOn ?? said.paidOn ?? null,
+      amountMinor:
+        ((found.foreign || found.amountMinor === null) && said.amountMinor) || found.amountMinor,
     };
     if (email.status !== 'pending') throw conflict('This email was already handled.');
     let plan: Plan;
@@ -561,7 +599,8 @@ export class InboundEmailService {
     everyMonth: boolean,
     automatic = false,
   ): Promise<InboxUndo> {
-    if (email.foreign && email.amountMinor === null) throw invalid('Enter the amount.');
+    if (email.amountMinor === null && (email.foreign || email.kind === 'invoice'))
+      throw invalid('Enter the amount.');
     let undo: InboxUndo;
     switch (plan.outcome) {
       case 'update_bill':
@@ -818,7 +857,7 @@ export class InboundEmailService {
     return id;
   }
 
-  /** The category of this sender's earlier bills; else the supplier's own; else "Miscellaneous"; else the first one there is. */
+  /** The category of this sender's earlier bills; else the one for this type of bill; else "Miscellaneous"; else the first one there is. */
   private async categoryFor(userId: string, email: InboxEmailRecord): Promise<string> {
     const obligationId = await this.inbox.knownObligation(
       userId,
@@ -833,8 +872,9 @@ export class InboundEmailService {
     const all = (await this.categories.list(userId, false)).groups.flatMap((g) => g.categories);
     const named = (name: string | undefined) =>
       all.find((c) => c.name.toLowerCase() === name?.toLowerCase());
+    const type = typeOf(email);
     const fallback =
-      named(SUPPLIER_CATEGORIES[billNameFor(email)]) ?? named(DEFAULT_CATEGORY) ?? all[0];
+      named(type ? BILL_TYPE_CATEGORY[type] : undefined) ?? named(DEFAULT_CATEGORY) ?? all[0];
     if (!fallback) throw invalid('Create a category first.');
     return fallback.id;
   }
@@ -902,6 +942,7 @@ function toItem(
     foreign: record.foreign,
     dueDate: record.dueDate,
     paidOn: record.paidOn,
+    dayOptions: record.dayOptions,
     reference: record.reference,
     hasInterest: record.hasInterest,
     paidItems: record.paidItems,

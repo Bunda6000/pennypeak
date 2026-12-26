@@ -49,6 +49,7 @@ describe.skipIf(!process.env.DATABASE_URL)('POST /api/v1/auth/register', () => {
         email: 'filip@register-test.example',
         displayName: 'Filip',
         currency: 'USD',
+        country: null,
         navBar: [],
       },
     });
@@ -86,6 +87,25 @@ describe.skipIf(!process.env.DATABASE_URL)('POST /api/v1/auth/register', () => {
       where: { email: 'denar@register-test.example' },
     });
     expect(row.baseCurrency).toBe('MKD');
+  });
+
+  it('keeps the country picked on the form, and refuses one it does not know', async () => {
+    const sent = (email: string, country: string) =>
+      request(app.getHttpServer())
+        .post('/api/v1/auth/register')
+        .send({ email, password: 'correct horse battery', country });
+    const response = await sent('country@register-test.example', 'TR');
+    expect(response.status).toBe(201);
+    expect(response.body.user.country).toBe('TR');
+    const token = response.body.accessToken as string;
+    const moved = await request(app.getHttpServer())
+      .put('/api/v1/me/country')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ country: 'US' });
+    expect(moved.body.country).toBe('US');
+    expect(
+      (await sent('country2@register-test.example', 'ZZ')).body.error.details.country,
+    ).toBeDefined();
   });
 
   it('refuses a currency it does not know', async () => {

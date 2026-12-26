@@ -1,3 +1,4 @@
+import { dateFormat } from '../../i18n/dates';
 import type { GoalResponse, GoalStatus } from '@pennypeak/shared';
 import { currentLocale } from '../../i18n/language';
 import type { MessageKey } from '../../i18n/messages';
@@ -7,7 +8,7 @@ export type Translate = (key: MessageKey, params?: Params) => string;
 
 /** "2027-09" → "Sep 2027". */
 export function formatMonthYear(month: string): string {
-  return new Intl.DateTimeFormat(currentLocale(), {
+  return dateFormat(currentLocale(), {
     month: 'short',
     year: 'numeric',
     timeZone: 'UTC',

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { findDate, readBillText } from './billText';
+import { readBillText } from './billText';
+import { findDate } from './receiptDay';
 
 describe('readBillText on a noisy fiscal receipt', () => {
   // What on-device OCR actually returned for a photo of a Macedonian fiscal receipt: tax lines with

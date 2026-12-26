@@ -178,11 +178,13 @@ describe('readBillText', () => {
   ].join('\n');
 
   it('reads merchant, total and date', () => {
-    expect(readBillText(text)).toEqual({
+    const own = { country: 'MK', currency: 'MKD', trip: null };
+    expect(readBillText(text, own)).toEqual({
       merchant: 'ТИНЕКС МАРКЕТ ДООЕЛ',
       amount: 1245,
       currency: 'MKD',
       date: '2026-11-05',
+      dateOptions: [],
       amountDoubt: false,
     });
   });

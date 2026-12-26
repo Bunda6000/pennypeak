@@ -6,6 +6,7 @@ import {
   type BackupFile,
   type BackupImportResponse,
   ErrorCode,
+  isCountryCode,
 } from '@pennypeak/shared';
 import { ApiException } from '../common/api.exception.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -86,7 +87,12 @@ export class BackupService {
       format: BACKUP_FORMAT,
       version: BACKUP_VERSION,
       exportedAt: new Date().toISOString(),
-      user: { baseCurrency: user.baseCurrency, locale: user.locale, navBar: user.navBar },
+      user: {
+        baseCurrency: user.baseCurrency,
+        country: user.country,
+        locale: user.locale,
+        navBar: user.navBar,
+      },
       tables,
     };
   }
@@ -114,6 +120,7 @@ export class BackupService {
           where: { id: userId },
           data: {
             baseCurrency: backup.user.baseCurrency,
+            ...(isCountryCode(backup.user.country) && { country: backup.user.country }),
             locale: backup.user.locale,
             navBar: backup.user.navBar,
             categoriesSeededAt: new Date(),

@@ -107,7 +107,29 @@ describe('RegisterPage', () => {
       email: 'filip@example.com',
       password: 'correct-horse-battery',
       currency: 'EUR',
+      country: 'MK',
     });
+  });
+
+  it('suggests the money of the country that is picked, before the currency', async () => {
+    vi.stubGlobal('navigator', { ...navigator, languages: ['mk-MK', 'en'] });
+    mockApi({ 'POST /auth/refresh': unauthorized });
+    renderRegister();
+    const country = await screen.findByLabelText('Country you live in');
+    const currency = screen.getByLabelText('Currency') as HTMLSelectElement;
+    expect(country.textContent).toContain('North Macedonia');
+    expect(country.compareDocumentPosition(currency)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByText(/Helps us read dates and currencies/)).toBeTruthy();
+    const pick = async (words: string) => {
+      await userEvent.click(country);
+      await userEvent.type(screen.getByRole('searchbox'), `${words}{Enter}`);
+    };
+    await pick('united k');
+    expect(country.textContent).toContain('United Kingdom');
+    expect(currency.value).toBe('GBP');
+    // The app has no lira: the currency stays as it was.
+    await pick('tr');
+    expect(currency.value).toBe('GBP');
   });
 
   it('offers the language switch and no account deletion link', async () => {

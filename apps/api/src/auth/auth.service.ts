@@ -47,6 +47,7 @@ export class AuthService {
         passwordHash,
         ...(input.displayName ? { displayName: input.displayName } : {}),
         ...(input.currency ? { baseCurrency: input.currency } : {}),
+        ...(input.country ? { country: input.country } : {}),
       });
       this.logger.log(`User registered: ${user.id}`);
       return user;
@@ -82,6 +83,11 @@ export class AuthService {
 
   async setCurrency(userId: string, currency: CurrencyCode): Promise<UserResponse> {
     await this.users.setCurrency(userId, currency);
+    return this.getProfile(userId);
+  }
+
+  async setCountry(userId: string, country: string): Promise<UserResponse> {
+    await this.users.setCountry(userId, country);
     return this.getProfile(userId);
   }
 

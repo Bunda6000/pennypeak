@@ -1,12 +1,18 @@
-import { parseAmount, parseDate } from './bankStatement';
+import { dayOrder, NO_PLACE } from '@pennypeak/shared';
+import { parseAmount } from './bankStatement';
 import { merchantKey } from './merchant';
+import { findDay } from './receiptDay';
+import { currencyOf, type ScanPlace } from './receiptMoney';
 
 export interface ReadBill {
   merchant: string;
   amount: number | null;
-  currency: 'MKD' | 'EUR';
+  /** What the receipt is in: printed on it, else that of the trip, else the person's own. */
+  currency: string | null;
   /** "YYYY-MM-DD" or null when no date was found. */
   date: string | null;
+  /** The two days it could be, when "01/08/2026" is all there is; `date` is then null. */
+  dateOptions: string[];
   /**
    * True when the total could not be confirmed: it came from somewhere other than the "total" line,
    * the line was cut off, or the cash or card line says something else. The person should look at
@@ -16,7 +22,7 @@ export interface ReadBill {
 }
 
 const TOTAL =
-  /(total|[pnп][pр][oо][mм][eе][tт]|вкупен\s*промет|вкупно|vkupen\s*promet|за\s*плаќање|за\s*плаќ|износ\s*за|amount\s*due|sum|сума|zbir|vkupno|za\s*plakanje|iznos|gesamt|summe|endbetrag|zu\s*zahlen|zahlbetrag|rechnungsbetrag|montant|à\s*payer|a\s*payer|net\s*à\s*payer|somme|ttc)/i;
+  /(total|[pnп][pр][oо][mм][eе][tт]|вкупен\s*промет|вкупно|vkupen\s*promet|за\s*плаќање|за\s*плаќ|износ\s*за|amount\s*due|sum|сума|zbir|vkupno|za\s*plakanje|iznos|toplam|totaal|razem|do\s*zapłaty|ukupno|celkem|összesen|att\s*betala|importe|итого|σύνολο|gesamt|summe|endbetrag|zu\s*zahlen|zahlbetrag|rechnungsbetrag|montant|à\s*payer|a\s*payer|net\s*à\s*payer|somme|ttc)/i;
 /** Lines every fiscal receipt starts with, which say nothing about who sold. */
 const GENERIC =
   /фискал|сметка|fiskal|smetka|cmetka|receipt|касов|копија|копи[ја]|rechnung|kassenbon|quittung|beleg|kassenzettel|facture|ticket\s*de\s*caisse|reçu|recu\b/i;
@@ -32,10 +38,12 @@ const ADDRESS =
   /^\W*(улица|ул\.|булевар|бул\.|street|str\.|ulica|bulevar|dan\.|дан\.|ддв\s*број|даночен|\bid\s*no|vat\s*(no|id))/i;
 const NUMBER = /\d[\d.,\s]*\d|\d/g;
 
+/** North Macedonian printers slash their zeros, which OCR reads as 8: "2813,88" is "2813,00". */
+const unslash = (line: string) => line.replace(/([.,])(88|08|80)(?!\d)/g, '$100');
+
 /** The amounts on a line, ignoring dates and things like tax percentages. */
-function amountsIn(line: string): number[] {
-  // Receipt printers slash their zeros, which OCR reads as 8: "2813,88" is "2813,00".
-  const fixed = line.replace(/([.,])(88|08|80)(?!\d)/g, '$100');
+function amountsIn(line: string, slashed: boolean): number[] {
+  const fixed = slashed ? unslash(line) : line;
   const withoutDates = fixed.replace(/\d{1,4}[./-]\d{1,2}[./-]\d{2,4}/g, ' ');
   const found: number[] = [];
   for (const match of withoutDates.matchAll(NUMBER)) {
@@ -61,8 +69,8 @@ function hasCents(line: string): boolean {
 }
 
 /** The amounts on a fiscal-receipt line (total or payment), with the comma-and-two-decimals rule. */
-function fiscalAmountsIn(line: string): number[] {
-  return amountsIn(centsFix(line));
+function fiscalAmountsIn(line: string, slashed: boolean): number[] {
+  return amountsIn(centsFix(line), slashed);
 }
 
 /** VAT rates on North Macedonian receipts: A 18%, Б 5%, В 10%. */
@@ -117,54 +125,23 @@ function fixZerosByVat(amount: number, lines: string[]): number {
   return found.size === 1 ? [...found][0]! : amount;
 }
 
-/** Letters OCR often reads in place of digits. */
-const LOOKALIKE: Record<string, string> = {
-  O: '0',
-  o: '0',
-  D: '0',
-  l: '1',
-  I: '1',
-  i: '1',
-  '|': '1',
-  S: '5',
-  B: '8',
-};
-
-/**
- * The date on a bill. OCR often reads a digit as a similar letter ("1l.12.2O26"), puts spaces
- * round the separators ("11 . 12 . 2026") or runs the time on ("11.12.202614:32"), so each of
- * these is cleaned up before the date is read. Day first, as on North Macedonian receipts.
- */
-export function findDate(lines: string[]): string | null {
-  for (const line of lines) {
-    const tidy = line
-      .replace(/\s*([./-])\s*/g, '$1')
-      .replace(/[OoDlIi|SB\d]+(?:[./-][OoDlIi|SB\d]+){2}/g, (m) =>
-        m.replace(/[OoDlIi|SB]/g, (c) => LOOKALIKE[c] ?? c),
-      );
-    for (const match of tidy.matchAll(/\d{1,4}[./-]\d{1,2}[./-]\d{2,6}/g)) {
-      // A slashed zero read as 8 turns the year 2026 into 2826; a time run on adds digits.
-      let text = match[0].replace(/[./-]2[1-9](\d\d)$/, (m, yy) => `${m[0]}20${yy}`);
-      text = text.replace(/^(\d{1,2}[./-]\d{1,2}[./-]\d{4})\d{1,2}$/, '$1');
-      const parsed = parseDate(text);
-      if (parsed) return parsed;
-    }
-  }
-  return null;
-}
-
 /**
  * Pulls the merchant, total, date and currency out of the text OCR read from a bill. It is a best
  * guess: the person always confirms or fixes it before anything is saved.
  */
-export function readBillText(text: string): ReadBill {
+export function readBillText(
+  text: string,
+  place: ScanPlace = { ...NO_PLACE, trip: null },
+): ReadBill {
   const lines = text
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
 
-  const currency: 'MKD' | 'EUR' =
-    /€|\beur\b/i.test(text) && !/ден|mkd|\bden\b/i.test(text) ? 'EUR' : 'MKD';
+  const { currency, known } = currencyOf(text, place);
+  const day = findDay(lines, dayOrder(text, known ? currency : null, place));
+  // Prices abroad do end in ",80" or ",08", so only denars are cleaned up.
+  const slashed = currency === null || currency === 'MKD';
 
   let amount: number | null = null;
   // Whether the line the total came from has proper cents ("540,00"); a cut-off one ("28,8") is a guess.
@@ -177,7 +154,7 @@ export function readBillText(text: string): ReadBill {
   for (const line of lines) {
     if (!/(в[кеи][уи]п[еи]н|vkupen)\s*[пn][pр][oо][mмнh][eе][tт]/i.test(line)) continue;
     if (/ддв|македон|make[dд]|%/i.test(line)) continue;
-    const found = fiscalAmountsIn(line);
+    const found = fiscalAmountsIn(line, slashed);
     if (found.length) {
       amount = Math.max(...found);
       totalHasCents = hasCents(line);
@@ -189,11 +166,13 @@ export function readBillText(text: string): ReadBill {
     // A percent sign means a tax-rate line, even when OCR garbled the word "ддв" on it.
     if (
       !TOTAL.test(line) ||
-      /ддв|dds|vat|tax|mwst|ust\b|tva|taxe|steuer|македон|make[dд]|%/i.test(line)
+      /ддв|dds|vat|tax|mwst|ust\b|tva|taxe|steuer|kdv|\biva\b|\bbtw\b|\bpdv\b|moms|sub\s*-?\s*total|македон|make[dд]|%/i.test(
+        line,
+      )
     )
       continue;
-    const here = amountsIn(line);
-    const next = i + 1 < lines.length ? amountsIn(lines[i + 1]!) : [];
+    const here = amountsIn(line, slashed);
+    const next = i + 1 < lines.length ? amountsIn(lines[i + 1]!, slashed) : [];
     const candidates = here.length ? here : next;
     if (candidates.length) {
       amount = Math.max(...candidates);
@@ -209,7 +188,7 @@ export function readBillText(text: string): ReadBill {
     if (!card.test(line)) continue;
     // A real card amount always has cents ("719,00"); a long run of digits without them is a misread.
     if (!hasCents(line)) continue;
-    const paid = Math.max(0, ...fiscalAmountsIn(line));
+    const paid = Math.max(0, ...fiscalAmountsIn(line, slashed));
     if (paid > (amount ?? 0)) {
       amount = paid;
       fromTotalLine = false;
@@ -217,10 +196,10 @@ export function readBillText(text: string): ReadBill {
   }
   // The same total is printed again on the payment line (card or cash). When the two disagree only in
   // the cents, one of them was misread; whole denars are what shops almost always charge.
-  if (amount !== null) {
+  if (amount !== null && slashed) {
     for (const line of lines) {
       if (!PAYMENT.test(line)) continue;
-      for (const other of fiscalAmountsIn(line)) {
+      for (const other of fiscalAmountsIn(line, slashed)) {
         if (Math.trunc(other) === Math.trunc(amount) && other !== amount && other % 1 === 0) {
           amount = other;
         }
@@ -231,7 +210,7 @@ export function readBillText(text: string): ReadBill {
     // The total line was unreadable, but how it was paid (cash, card) repeats the total.
     for (const line of lines) {
       if (!PAYMENT.test(line)) continue;
-      const found = fiscalAmountsIn(line);
+      const found = fiscalAmountsIn(line, slashed);
       if (found.length) amount = Math.max(...found);
     }
   }
@@ -240,10 +219,8 @@ export function readBillText(text: string): ReadBill {
     // amount that shows up most often, with cents, is the best guess; the biggest breaks ties.
     const counts = new Map<number, number>();
     for (const line of lines) {
-      if (/ддв|dds|vat|tax|mwst|tva|steuer/i.test(line)) continue;
-      for (const m of line
-        .replace(/([.,])(88|08|80)(?!\d)/g, '$100')
-        .matchAll(/\d[\d\s]*[.,]\d{2}(?!\d)/g)) {
+      if (/ддв|dds|vat|tax|mwst|tva|steuer|kdv|\biva\b|\bbtw\b|\bpdv\b|moms/i.test(line)) continue;
+      for (const m of (slashed ? unslash(line) : line).matchAll(/\d[\d\s]*[.,]\d{2}(?!\d)/g)) {
         const v = parseAmount(m[0].replace(/\s+/g, ''));
         if (v !== null && v > 0) counts.set(v, (counts.get(v) ?? 0) + 1);
       }
@@ -256,10 +233,10 @@ export function readBillText(text: string): ReadBill {
     // The total line was cut off ("28,8"); the cash or card line repeats it with its cents.
     const paid = lines
       .filter((l) => PAYMENT.test(l) && hasCents(l))
-      .flatMap((l) => fiscalAmountsIn(l));
+      .flatMap((l) => fiscalAmountsIn(l, slashed));
     if (paid.length) amount = Math.max(...paid);
   }
-  if (amount !== null) amount = fixZerosByVat(amount, lines);
+  if (amount !== null && slashed) amount = fixZerosByVat(amount, lines);
 
   // Is the total confirmed? A printed VAT figure that fits it is proof. Without one, a total read from
   // its own line with cents, that the cash or card line does not contradict, is good enough.
@@ -268,12 +245,10 @@ export function readBillText(text: string): ReadBill {
     const total = amount;
     const paid = lines
       .filter((l) => PAYMENT.test(l) && hasCents(l))
-      .flatMap((l) => fiscalAmountsIn(l));
+      .flatMap((l) => fiscalAmountsIn(l, slashed));
     const contradicted = paid.length > 0 && !paid.some((p) => Math.trunc(p) === Math.trunc(total));
     amountDoubt = !fromTotalLine || !totalHasCents || contradicted;
   }
-
-  const date = findDate(lines);
 
   /** OCR noise reads like "aE NY ov I oF": mostly one or two letter scraps, or capitals inside words. */
   const readable = (l: string) => {
@@ -305,5 +280,5 @@ export function readBillText(text: string): ReadBill {
   const merchantLine = top.find((l) => usable(l) && isCompany(l)) ?? top.find(usable) ?? '';
   const merchant = merchantLine.replace(/\s+/g, ' ').replace(LEGAL_FORM, '').trim().slice(0, 60);
 
-  return { merchant, amount, currency, date, amountDoubt };
+  return { merchant, amount, currency, date: day.day, dateOptions: day.options, amountDoubt };
 }

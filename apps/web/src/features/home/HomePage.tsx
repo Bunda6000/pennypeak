@@ -21,6 +21,7 @@ import { MonthCard } from './MonthCard';
 import { QuoteLine } from '../quotes/QuoteLine';
 import { CoachNoteStrip } from './CoachNoteStrip';
 import { HomeHero } from './HomeHero';
+import { CountryCard } from './CountryCard';
 import { GetStartedCard } from './GetStartedCard';
 
 type Load =
@@ -149,6 +150,7 @@ export function HomePage() {
     <section className="mx-auto max-w-md p-4 md:max-w-3xl md:p-6 xl:max-w-6xl">
       <h1 className="font-display text-xl font-bold sm:text-2xl">{t(greetingKey(), { name })}</h1>
 
+      {month === thisMonth && <CountryCard />}
       {month === thisMonth && <GetStartedCard />}
 
       <div className="mt-3 grid gap-3 lg:grid-cols-2 lg:gap-4">

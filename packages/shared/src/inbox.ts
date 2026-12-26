@@ -55,6 +55,8 @@ export interface InboxItemResponse {
   foreign: ForeignAmount | null;
   /** Invoices: the last day to pay, "YYYY-MM-DD". */
   dueDate: string | null;
+  /** The two days it could be, when the bill writes it like "01/08/2027" and nothing says which. */
+  dayOptions: string[];
   /** Payments: the day it was paid, "YYYY-MM-DD". */
   paidOn: string | null;
   /** The number on the invoice that identifies it. */
@@ -141,6 +143,8 @@ export const confirmInboxSchema = z.object({
     .default([]),
   /** A new planned bill whose email did not say when it is due. */
   dueDate: isoDateSchema.optional(),
+  /** A payment whose email could mean two days: the one it was paid on. */
+  paidOn: isoDateSchema.optional(),
   /** The amount in the person's own currency, when they corrected a converted one or typed it in. */
   amountMinor: amountMinorSchema.optional(),
   /** A new planned bill: whether it comes every month. */

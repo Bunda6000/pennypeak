@@ -4,6 +4,10 @@
  * the person confirms what it found. Money is in hundredths, dates are "YYYY-MM-DD".
  */
 
+import { type BillType, billTypeOf } from './bill-type.js';
+import { countryCurrency, NO_PLACE, type ReaderPlace } from './country.js';
+import { type DayOrder, dayOrder, numericDay, realDay, type WrittenDay } from './written-day.js';
+
 export type EmailKind = 'invoice' | 'payment' | 'unknown';
 export type EmailSender = 'vodovod' | 'telekom' | 'generic';
 
@@ -23,8 +27,11 @@ export interface ReadEmail {
   currency: string | null;
   /** Invoices: the last day to pay. */
   dueDate: string | null;
+  /** The two days it could be, when "01/08/2027" is all there is; `dueDate` is then null. */
+  dueOptions: string[];
   /** Payments: the day it was paid, when the email says. */
   paidOn: string | null;
+  paidOptions: string[];
   /** Invoices: the number that a payment confirmation will repeat. */
   reference: string | null;
   /** The customer or subscriber number: the same on every bill of one supplier. */
@@ -33,6 +40,7 @@ export interface ReadEmail {
   paid: PaidItem[];
   /** Invoice says it includes late interest. */
   hasInterest: boolean;
+  billType: BillType | null;
 }
 
 export interface EmailInput {
@@ -100,19 +108,6 @@ const monthNumber = (word: string): number => {
   return MONTHS.findIndex((month) => month.test(plain)) + 1;
 };
 
-const realDay = (y: number, mo: number, d: number): string | null => {
-  const date = new Date(Date.UTC(y, mo - 1, d));
-  if (
-    mo < 1 ||
-    date.getUTCFullYear() !== y ||
-    date.getUTCMonth() !== mo - 1 ||
-    date.getUTCDate() !== d
-  ) {
-    return null;
-  }
-  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-};
-
 const MONTH_WORD =
   '(jan(?:uary?|vier)?|feb(?:ruary?)?|février|mar(?:ch|s)?|märz|apr(?:il)?|avril|ma[iy]|jun[ei]?|juin|jul[iy]?|juillet|aug(?:ust)?|août|sep(?:t(?:emb(?:er|re))?)?|o[ck]t(?:ob(?:er|re))?|nov(?:emb(?:er|re))?|de[cz](?:ember)?|décembre)';
 
@@ -133,8 +128,13 @@ export function parseDayText(raw: string): string | null {
   return parseDay(text);
 }
 
+/** Any way a day is written, numbers included. Numbers alone may mean two days. */
+function writtenDay(raw: string, order: DayOrder): WrittenDay {
+  return numericDay(raw, order) ?? { day: parseDayText(raw), options: [] };
+}
+
 /** Any of the ways a day is written in a bill, for use inside a larger pattern. */
-const DAY_TEXT = `(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[./]\\d{1,2}[./]\\d{4}|\\d{1,2}(?:st|nd|rd|th|\\.)? ${MONTH_WORD}\\.?,? \\d{4}|${MONTH_WORD}\\.? \\d{1,2}(?:st|nd|rd|th)?,? \\d{4})`;
+const DAY_TEXT = `(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[./-]\\d{1,2}[./-](?:\\d{4}|\\d{2})(?!\\d)|\\d{1,2}(?:st|nd|rd|th|\\.)? ${MONTH_WORD}\\.?,? \\d{4}|${MONTH_WORD}\\.? \\d{1,2}(?:st|nd|rd|th)?,? \\d{4})`;
 
 function period(raw: string): string | null {
   const m = /^(\d{1,2})[-/](\d{4})$/.exec(raw);
@@ -148,20 +148,23 @@ const EMPTY: ReadEmail = {
   amountMinor: null,
   currency: null,
   dueDate: null,
+  dueOptions: [],
   paidOn: null,
+  paidOptions: [],
   reference: null,
   customerRef: null,
   paid: [],
   hasInterest: false,
+  billType: null,
 };
 
 const PAYMENT_WORDS =
-  /потврда за (извршена )?(уплата|плаќање)|успешно плаќање|плаќањето е успешно|платено|payment (confirmation|confirmed|received|successful|processed|receipt)|(thank you for|thanks for) your payment|we(?:'ve| have) received your payment|receipt for your payment|\bpaid\b|zahlungsbestätigung|zahlung (?:erhalten|eingegangen)|confirmation de paiement|paiement (?:reçu|confirmé|effectué)/i;
+  /потврда за (извршена )?(уплата|плаќање)|успешно плаќање|плаќањето е успешно|платено|payment (confirmation|confirmed|received|successful|processed|receipt)|(thank you for|thanks for) your payment|we(?:'ve| have) received your payment|receipt for your payment|\bpaid\b|zahlungsbestätigung|zahlung .{0,40}?(?:erhalten|eingegangen)|haben ihre zahlung|confirmation de paiement|paiement (?:reçu|confirmé|effectué)|reçu votre paiement/i;
 const INVOICE_WORDS =
   /достава на сметка|електронска сметка|е-сметка|сметка за месец|фактура|\binvoice\b|\bbill\b|\bstatement\b|amount due|payment due|rechnung|\bfacture\b/i;
 /** Wording that only an unpaid bill uses; beats a stray "paid" in the body. */
 const DUE_WORDS =
-  /amount due|balance due|total due|payment due|due (?:date|on|by)|please pay|pay by|zahlbar bis|fällig (?:am|bis)|net à payer|montant à payer|échéance|рок (?:на|за) плаќање|рок до \d|доспева/i;
+  /amount due|balance due|total due|payment due|due (?:date|on|by)|please pay|pay by|zahlbar bis|fällig (?:am|bis)|net à payer|montant à payer|échéance|à régler avant|рок (?:на|за) плаќање|рок до \d|доспева/i;
 
 function senderOf(from: string): EmailSender {
   const f = from.toLowerCase();
@@ -245,9 +248,9 @@ function readTelekom(kind: EmailKind, body: string): Partial<ReadEmail> {
 
 /** Codes that can stand next to an amount. "TRY" and "ALL" are left out: they are English words. */
 const CODES =
-  'usd|eur|gbp|chf|mkd|jpy|cny|aud|cad|hkd|sgd|nzd|sek|nok|dkk|pln|czk|huf|ron|bgn|rsd|bam|ils|inr|krw|mxn|thb|zar|brl';
+  'idr|isk|myr|php|rub|usd|eur|gbp|chf|mkd|jpy|cny|aud|cad|hkd|sgd|nzd|sek|nok|dkk|pln|czk|huf|ron|bgn|rsd|bam|ils|inr|krw|mxn|thb|zar|brl';
 const CODE = `(?:${CODES})(?![a-z])`;
-const CURRENCY = `(?:(?:us|au|a|ca|c|hk|s|nz|r)\\$|[£$€¥₹₺]|${CODE}|euros?(?![a-z])|dollars?(?![a-z])|zł|kč|денари|ден\\.?|евра|евро|долари)`;
+const CURRENCY = `(?:(?:us|au|a|ca|c|hk|s|nz|r)\\$|[£$€¥₹₺₱₩₪฿₽]|${CODE}|euros?(?![a-z])|dollars?(?![a-z])|zł|kč|kr\\.?(?![a-z])|tl(?![a-z])|lei(?![a-z])|денари|ден\\.?|евра|евро|долари)`;
 const CURRENCY_NAMES: Record<string, string> = {
   us$: 'USD',
   au$: 'AUD',
@@ -274,6 +277,15 @@ const CURRENCY_NAMES: Record<string, string> = {
   'ден.': 'MKD',
   zł: 'PLN',
   kč: 'CZK',
+  '₱': 'PHP',
+  '₩': 'KRW',
+  '₪': 'ILS',
+  '฿': 'THB',
+  '₽': 'RUB',
+  tl: 'TRY',
+  lei: 'RON',
+  kr: 'kr',
+  'kr.': 'kr',
 };
 const currencyOf = (raw: string): string => {
   const text = raw.toLowerCase();
@@ -281,15 +293,27 @@ const currencyOf = (raw: string): string => {
 };
 
 const DOLLARS = ['USD', 'AUD', 'CAD', 'HKD', 'SGD', 'NZD'];
-const YENS = ['JPY', 'CNY'];
+/** Signs several countries use: whose money it can be, and which when nothing else says. */
+const SHARED_SIGNS: Record<string, { of: string[]; else: string }> = {
+  $: { of: DOLLARS, else: 'USD' },
+  '¥': { of: ['JPY', 'CNY'], else: 'JPY' },
+  kr: { of: ['SEK', 'NOK', 'DKK', 'ISK'], else: 'SEK' },
+};
 /**
- * The currency of an email for a person whose own currency is `own`. A bare "$" is their own dollar
- * if they use one, else the American one; "¥" works the same way.
+ * The currency of a bill for a person. A sign several countries use is read as the money of the
+ * country they live in, then as their own currency, if it is one of those.
  */
-export function emailCurrency(read: string | null, own: string): string {
-  if (read === '$') return DOLLARS.includes(own) ? own : 'USD';
-  if (read === '¥') return YENS.includes(own) ? own : 'JPY';
-  return read ?? own;
+export function emailCurrency(
+  read: string | null,
+  own: string,
+  country: string | null = null,
+  /** On a trip: the money of the last receipts there. */
+  trip: string | null = null,
+): string {
+  const shared = read ? SHARED_SIGNS[read] : undefined;
+  if (!shared) return read ?? own;
+  const mine = [trip, countryCurrency(country), own].find((c) => c && shared.of.includes(c));
+  return mine ?? shared.else;
 }
 
 /** Labels that are clearly about what to pay, so the amount may be written bare. */
@@ -326,6 +350,12 @@ const WEAK_AMOUNT_LABELS = [
   'amount',
   'you paid',
   'payment of',
+  'bill of',
+  'bill for',
+  'zahlung (?:über|von)',
+  'paiement de',
+  'montant',
+  'betrag',
 ];
 
 /** Also "1 234,50": a space may group thousands, but only when the decimals show it is money. */
@@ -392,15 +422,21 @@ function findAmount(body: string): Money | null {
 }
 
 /** Any other sender: only what the words say, so it is shown as a guess for the person to check. */
-function readGeneric(kind: EmailKind, body: string): Partial<ReadEmail> {
+function readGeneric(kind: EmailKind, body: string, place: ReaderPlace): Partial<ReadEmail> {
   const due = new RegExp(
-    `(?:рок (?:(?:на|за) плаќање(?: до)?|до)|payment due(?: date)?|due(?: date| on| by)?|pay by|pay before|датум на доспевање|доспева на|zahlbar bis(?: zum)?|fällig(?:keitsdatum| am| bis)|fälligkeit|date d['’]échéance|échéance|à payer avant le|date limite de paiement)[: ]+(?:on |by )?${DAY_TEXT}`,
+    `(?:рок (?:(?:на|за) плаќање(?: до)?|до)|payment due(?: date)?|due(?: date| on| by)?|pay by|pay before|датум на доспевање|доспева на|zahlbar bis(?: zum)?|fällig(?:keitsdatum| am| bis)|fälligkeit|date d['’]échéance|échéance|(?:à payer|à régler) avant le|date limite de paiement)[: ]+(?:on |by )?${DAY_TEXT}`,
     'i',
   ).exec(body);
   const paidOn = new RegExp(
     `(?:paid on|payment date|received on|date paid|processed on|извршено на)[: ]+${DAY_TEXT}`,
     'i',
   ).exec(body);
+  // "We received your payment of $84.20 on December 20", "Ihre Zahlung … am …", "paiement … le …".
+  const receivedOn =
+    paidOn ??
+    new RegExp(`(?:payment|zahlung|paiement)\\b.{0,40}? (?:on|am|le|du) ${DAY_TEXT}`, 'i').exec(
+      body,
+    );
   const number =
     /(?:број на (?:сметка|фактура)|invoice (?:no|number|id)\.?|invoice #|фактура (?:број|бр\.?)|bill number|statement number|rechnungs-?(?:nummer|nr\.?)|(?:numéro|n[°º]) de facture|facture n[°º])[: #]*([A-Za-z0-9][\w/-]{3,})/i.exec(
       body,
@@ -412,17 +448,26 @@ function readGeneric(kind: EmailKind, body: string): Partial<ReadEmail> {
       body,
     );
   const money = findAmount(body);
+  const currency = money?.currency
+    ? emailCurrency(money.currency, place.currency ?? '', place.country)
+    : null;
+  const order = dayOrder(body, currency, place);
+  const none: WrittenDay = { day: null, options: [] };
+  const dueDay = kind === 'invoice' && due ? writtenDay(due[1]!, order) : none;
+  const paidDay = kind === 'payment' && receivedOn ? writtenDay(receivedOn[1]!, order) : none;
   return {
     amountMinor: money?.amountMinor ?? null,
     currency: money?.currency ?? null,
-    dueDate: kind === 'invoice' && due ? parseDayText(due[1]!) : null,
-    paidOn: kind === 'payment' && paidOn ? parseDayText(paidOn[1]!) : null,
+    dueDate: dueDay.day,
+    dueOptions: dueDay.options,
+    paidOn: paidDay.day,
+    paidOptions: paidDay.options,
     reference: kind === 'invoice' ? (number?.[1] ?? null) : null,
     customerRef: customer?.[1] ?? null,
   };
 }
 
-export function readEmail(input: EmailInput): ReadEmail {
+export function readEmail(input: EmailInput, place: ReaderPlace = NO_PLACE): ReadEmail {
   const body = squash(input.text);
   const sender = senderOf(input.from);
   const kind = kindOf(squash(input.subject), body);
@@ -431,13 +476,14 @@ export function readEmail(input: EmailInput): ReadEmail {
       ? readVodovod(kind, body)
       : sender === 'telekom'
         ? readTelekom(kind, body)
-        : readGeneric(kind, body);
+        : readGeneric(kind, body, place);
   return {
     ...EMPTY,
     ...(sender !== 'generic' && { currency: 'MKD' }),
     ...found,
     kind,
     sender,
+    billType: billTypeOf({ from: input.from, subject: squash(input.subject), text: body }),
     hasInterest:
       kind === 'invoice' &&
       /камата|late (?:payment )?(?:fee|charge)|interest (?:charge|added|applied)|overdue (?:fee|charge)/i.test(

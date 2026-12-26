@@ -6,7 +6,9 @@ import { resetLanguage, setLanguage } from '../../i18n/language';
 import { SettingsPage } from './SettingsPage';
 
 const auth = vi.hoisted(() => ({
+  state: { status: 'authenticated', user: { country: 'MK' } },
   changeCurrency: vi.fn(),
+  changeCountry: vi.fn(),
   logoutEverywhere: vi.fn(),
   deleteAccount: vi.fn(),
   // The coach settings section loads its own data; these tests are about the rest of the page.
@@ -57,12 +59,27 @@ describe('SettingsPage', () => {
     expect(await screen.findByText('Saved.')).toBeTruthy();
   });
 
+  it('changes the country from a list that can be searched, and leaves the currency alone', async () => {
+    auth.changeCountry.mockResolvedValue(undefined);
+    renderPage('/settings#currency');
+    const field = screen.getByLabelText('Country you live in');
+    expect(field.textContent).toContain('North Macedonia');
+    await userEvent.click(field);
+    await userEvent.type(
+      screen.getByRole('searchbox', { name: 'Search countries' }),
+      'turk{Enter}',
+    );
+    expect(auth.changeCountry).toHaveBeenCalledWith('TR');
+    expect(auth.changeCurrency).not.toHaveBeenCalled();
+    expect(await screen.findByText('Saved.')).toBeTruthy();
+  });
+
   it('says so when saving fails', async () => {
     auth.changeCurrency.mockRejectedValue(new Error('offline'));
     renderPage('/settings#currency');
     await userEvent.selectOptions(screen.getByLabelText('Currency'), 'GBP');
     expect((await screen.findByRole('alert')).textContent).toBe(
-      'Could not save the currency. Please try again.',
+      'Could not save. Please try again.',
     );
   });
 
@@ -88,7 +105,7 @@ describe('SettingsPage in Macedonian', () => {
   it('shows the headings and the buttons in Macedonian', () => {
     setLanguage('mk');
     renderPage('/settings#security');
-    expect(screen.getByRole('heading', { name: /Валута/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Земја и валута/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Одјавете се насекаде' })).toBeTruthy();
   });
 });
@@ -99,7 +116,7 @@ describe('SettingsPage groups', () => {
   it('is a short list of subjects, each opened in place', async () => {
     renderPage();
     expect(screen.queryByLabelText('Currency')).toBeNull();
-    const currency = screen.getByRole('button', { name: /^Currency/ });
+    const currency = screen.getByRole('button', { name: /^Country and currency/ });
     expect(currency.getAttribute('aria-expanded')).toBe('false');
     await userEvent.click(currency);
     expect(screen.getByRole('combobox', { name: 'Currency' })).toBeTruthy();

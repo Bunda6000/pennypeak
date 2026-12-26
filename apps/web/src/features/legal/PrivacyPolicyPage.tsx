@@ -50,7 +50,9 @@ export function PrivacyPolicyPage() {
         <strong>Your account.</strong> Your email address and password when you sign up, and an
         optional display name. We never store your password itself, only a one-way scrambled form of
         it (an Argon2id hash) that cannot be turned back into the password. We also store the
-        currency you choose, your language and the screens you pin to the bottom bar.
+        currency you choose, your language, the screens you pin to the bottom bar and, if you tell
+        us, the country you live in. We use the country only to read dates and currencies on your
+        bills and receipts. We never use your location.
       </p>
       <p>
         <strong>The financial information you enter.</strong> Everything you add to PennyPeak so it

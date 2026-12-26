@@ -38,7 +38,7 @@ interface AuthContextValue {
   /** Where this device keeps the person's data (ADR-060). */
   mode: StorageMode;
   /** Starts using PennyPeak with everything kept on this device: no account, no password. */
-  startOnDevice: (input: { currency: CurrencyCode; displayName?: string }) => Promise<void>;
+  startOnDevice: (input: { currency: CurrencyCode; country?: string }) => Promise<void>;
   /** Makes a cloud session (from a login or sign-up) the current one and switches to the cloud. */
   adoptCloudSession: (session: SessionResponse) => void;
   /** Switches to the data on this device, signing the cloud session out of the app. */
@@ -60,6 +60,8 @@ interface AuthContextValue {
   deleteAccount: (password: string) => Promise<void>;
   /** Saves the currency amounts are shown in. Nothing is converted. */
   changeCurrency: (currency: CurrencyCode) => Promise<void>;
+  /** Saves where the person lives. Bills read from now on use it; saved ones stay as they are. */
+  changeCountry: (country: string) => Promise<void>;
   /**
    * GET with the access token. If the token has expired (15 minutes), the session is renewed from
    * the refresh cookie and the request is retried once; if that fails the user is logged out.
@@ -167,17 +169,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // `attempt` lets "Try again" run this again; the mode never changes without a reload of state.
   }, [mode, attempt]);
 
-  const startOnDevice = useCallback(
-    async (input: { currency: CurrencyCode; displayName?: string }) => {
-      await openDevice();
-      setStorageMode('device');
-      await deviceRequest<UserResponse>('PUT', '/me/currency', { currency: input.currency });
-      const user = await deviceRequest<UserResponse>('GET', '/me');
-      setMode('device');
-      setState({ status: 'authenticated', user, accessToken: DEVICE_TOKEN });
-    },
-    [],
-  );
+  const startOnDevice = useCallback(async (input: { currency: CurrencyCode; country?: string }) => {
+    await openDevice();
+    setStorageMode('device');
+    await deviceRequest<UserResponse>('PUT', '/me/currency', { currency: input.currency });
+    if (input.country) {
+      await deviceRequest<UserResponse>('PUT', '/me/country', { country: input.country });
+    }
+    const user = await deviceRequest<UserResponse>('GET', '/me');
+    setMode('device');
+    setState({ status: 'authenticated', user, accessToken: DEVICE_TOKEN });
+  }, []);
 
   const adoptCloudSession = useCallback((session: SessionResponse) => {
     setStorageMode('cloud');
@@ -304,6 +306,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [authedSend],
   );
 
+  const changeCountry = useCallback(
+    async (country: string) => {
+      const user = await authedSend<UserResponse>('PUT', '/me/country', { country });
+      setState((current) => (current.status === 'authenticated' ? { ...current, user } : current));
+    },
+    [authedSend],
+  );
+
   const value = useMemo(
     () => ({
       state,
@@ -319,6 +329,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logoutEverywhere,
       deleteAccount,
       changeCurrency,
+      changeCountry,
       authedGet,
       authedSend,
     }),
@@ -336,6 +347,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logoutEverywhere,
       deleteAccount,
       changeCurrency,
+      changeCountry,
       authedGet,
       authedSend,
     ],

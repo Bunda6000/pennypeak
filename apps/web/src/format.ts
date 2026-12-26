@@ -1,3 +1,4 @@
+import { dateFormat } from './i18n/dates';
 import { currentLocale } from './i18n/language';
 
 /** Formats a savings rate fraction, e.g. 0.4377 → "43.8%"; null → "—". */
@@ -8,7 +9,7 @@ export function formatRate(rate: number | null, locale = currentLocale()): strin
 
 /** Formats a calendar day, e.g. "2026-11-08" → "Nov 8, 2026". The day never shifts with the time zone. */
 export function formatDay(day: string, locale = currentLocale()): string {
-  return new Intl.DateTimeFormat(locale, {
+  return dateFormat(locale, {
     day: 'numeric',
     month: 'short',
     year: 'numeric',

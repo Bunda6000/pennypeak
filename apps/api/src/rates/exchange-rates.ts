@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { type ConvertedAmount, convertWith, type RatesResponse } from '@pennypeak/shared';
 
 /**
  * Official daily middle rates of the National Bank of North Macedonia: denars for a number of units
@@ -15,13 +16,6 @@ interface DayRates {
   day: string;
   /** Denars for one unit. */
   denars: Map<string, number>;
-}
-
-export interface Conversion {
-  amountMinor: number;
-  /** What one unit was worth. */
-  rate: number;
-  rateDay: string;
 }
 
 const dotted = (day: string) => day.split('-').reverse().join('.');
@@ -56,13 +50,15 @@ export class ExchangeRates {
     from: string,
     to: string,
     day: string,
-  ): Promise<Conversion | null> {
+  ): Promise<ConvertedAmount | null> {
+    const rates = await this.list(day);
+    return rates && convertWith(rates, amountMinor, from, to);
+  }
+
+  /** What one unit of each currency was worth on the day; null when the bank cannot be reached. */
+  async list(day: string): Promise<RatesResponse | null> {
     const rates = await this.on(day);
-    const [one, other] = [rates?.denars.get(from), rates?.denars.get(to)];
-    if (!rates || !one || !other) return null;
-    const rate = one / other;
-    const converted = Math.round(amountMinor * rate);
-    return converted > 0 ? { amountMinor: converted, rate, rateDay: rates.day } : null;
+    return rates && { day: rates.day, worth: Object.fromEntries(rates.denars) };
   }
 
   private async on(day: string): Promise<DayRates | null> {

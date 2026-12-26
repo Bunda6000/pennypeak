@@ -1,3 +1,4 @@
+import { countrySchema } from '../country.js';
 import { z } from 'zod';
 import { CURRENCY_CODES, type CurrencyCode } from '../currency.js';
 
@@ -17,6 +18,8 @@ export const registerSchema = z.object({
     .optional(),
   /** Picked on the sign-up form; the account starts in USD when it is left out (ADR-042). */
   currency: z.enum(CURRENCY_CODES).optional(),
+  /** Where the person lives: helps to read dates and currencies on their bills. */
+  country: countrySchema.optional(),
 });
 
 export type RegisterInput = z.input<typeof registerSchema>;
@@ -28,6 +31,8 @@ export interface UserResponse {
   email: string;
   displayName: string | null;
   currency: CurrencyCode;
+  /** Where the person lives; null until they say. */
+  country: string | null;
   /** The screens pinned to the phone's bottom bar, in order. Empty means the default bar. */
   navBar: string[];
 }

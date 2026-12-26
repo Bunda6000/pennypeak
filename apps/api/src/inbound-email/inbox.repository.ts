@@ -1,4 +1,4 @@
-import type { ForeignAmount, PaidItem } from '@pennypeak/shared';
+import type { BillType, ForeignAmount, PaidItem } from '@pennypeak/shared';
 
 export const INBOX_REPOSITORY = Symbol('INBOX_REPOSITORY');
 
@@ -17,6 +17,9 @@ export interface NewInboxEmail {
   /** "YYYY-MM-DD". */
   dueDate: string | null;
   paidOn: string | null;
+  /** The two days it could be, for an invoice the due date and for a payment the day paid. */
+  dayOptions: string[];
+  billType: BillType | null;
   reference: string | null;
   customerRef: string | null;
   hasInterest: boolean;

@@ -10,9 +10,9 @@ import { Link, Navigate } from 'react-router';
 import { ApiError } from '../../api/client';
 import { errorKey } from '../../api/errorMessage';
 import { TextField } from '../../components/TextField';
-import { guessCurrency } from '../../currencyGuess';
+import { CountryField } from '../../components/CountryField';
+import { currencyFor, firstGuess } from '../../countryGuess';
 import { currencyName } from '../../currencyName';
-import { getLanguage } from '../../i18n/language';
 import { useT } from '../../i18n/translate';
 import { LegalLinks } from '../legal/LegalLinks';
 import { useAuth } from './AuthContext';
@@ -25,9 +25,9 @@ export function RegisterPage() {
   const { t } = useT();
   const { state, register } = useAuth();
   const [values, setValues] = useState({ email: '', displayName: '', password: '' });
-  const [currency, setCurrency] = useState<CurrencyCode>(() =>
-    guessCurrency(undefined, getLanguage()),
-  );
+  const [guess] = useState(firstGuess);
+  const [country, setCountry] = useState(guess.country);
+  const [currency, setCurrency] = useState<CurrencyCode>(guess.currency);
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
 
@@ -38,7 +38,7 @@ export function RegisterPage() {
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    const parsed = registerSchema.safeParse({ ...values, currency });
+    const parsed = registerSchema.safeParse({ ...values, currency, ...(country && { country }) });
     if (!parsed.success) {
       setErrors(fieldErrors(parsed.error));
       return;
@@ -85,6 +85,13 @@ export function RegisterPage() {
             onChange={update('password')}
             error={errors.password}
             hint={t('reg.hint', { n: PASSWORD_MIN_LENGTH })}
+          />
+          <CountryField
+            value={country}
+            onChange={(next) => {
+              setCountry(next);
+              setCurrency(currencyFor(next) ?? currency);
+            }}
           />
           <div className="block text-sm">
             <label htmlFor="reg-currency" className="font-medium text-gray-800">

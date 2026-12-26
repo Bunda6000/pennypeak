@@ -1,4 +1,4 @@
-import { findDate } from './billText';
+import { findDate } from './receiptDay';
 
 /**
  * What the scan screen remembers on this phone about receipts it has seen: which receipts were

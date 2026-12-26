@@ -9,12 +9,13 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { localDay } from '../../format';
 import { useT } from '../../i18n/translate';
-import { currentLocale } from '../../i18n/language';
+import { rateText } from '../../rateText';
 import { formatForeign, formatMoney, getCurrency } from '../../money';
 import { useAuth } from '../auth/AuthContext';
 import { editableAmount, parseMinor } from '../spending/amount';
 import { formatMonth } from '../spending/months';
 import { formatDueDate } from '../obligations/obligationText';
+import { EitherDay } from '../../components/EitherDay';
 import { Switch } from '../../components/Switch';
 import { ForwardingPanel } from './ForwardingPanel';
 import { MailboxPanel } from './MailboxPanel';
@@ -43,13 +44,10 @@ function billLabel(bill: BillResponse): string {
 /** What the person added to what the email says. */
 interface Said {
   dueDate?: string;
+  paidOn?: string;
   amountMinor?: number;
   everyMonth?: boolean;
 }
-
-/** "57.4946": enough digits to check the sum, whatever the two currencies are. */
-const rateText = (rate: number) =>
-  new Intl.NumberFormat(currentLocale(), { maximumSignificantDigits: 6 }).format(rate);
 
 function Card({
   item,
@@ -79,29 +77,35 @@ function Card({
     .filter((b): b is BillResponse => b !== undefined);
   const invoice = item.kind === 'invoice';
   const { foreign } = item;
+  // Nothing but the sender could be read: the person says what it costs.
+  const unread = invoice && item.amountMinor === null && !foreign;
   const amount =
     item.amountMinor !== null
       ? formatMoney(item.amountMinor)
       : foreign
         ? formatForeign(foreign.amountMinor, foreign.currency)
         : '?';
-  const headline = invoice
-    ? t(item.dueDate ? 'inbox.invoice' : 'inbox.invoiceNoDue', {
-        name: item.name,
-        amount,
-        due: item.dueDate ? dueText(item.dueDate) : '',
-      })
-    : t('inbox.payment', {
-        name: item.name,
-        amount,
-        day: item.paidOn ? dayText(item.paidOn) : t('inbox.today'),
-      });
-  const ready = !fixing && item.outcome !== 'review' && (item.amountMinor !== null || !!foreign);
+  const headline = unread
+    ? t('inbox.unread', { name: item.name })
+    : invoice
+      ? t(item.dueDate ? 'inbox.invoice' : 'inbox.invoiceNoDue', {
+          name: item.name,
+          amount,
+          due: item.dueDate ? dueText(item.dueDate) : '',
+        })
+      : t('inbox.payment', {
+          name: item.name,
+          amount,
+          day: item.paidOn ? dayText(item.paidOn) : t('inbox.today'),
+        });
+  const ready = !fixing && item.outcome !== 'review';
   // An invoice nobody planned: it goes into the plan, and only a missing due date is asked for.
   const newBill = ready && item.outcome === 'new_bill';
   const needsDue = newBill && !item.dueDate;
+  // "01/08/2027" on a bill that does not say whether the month or the day comes first.
+  const eitherDay = ready && item.dayOptions?.length === 2 ? item.dayOptions : null;
   // An amount in another currency without a rate is asked for; a converted one can be corrected.
-  const typesAmount = foreign !== null && (item.amountMinor === null || changing);
+  const typesAmount = unread || (foreign !== null && (item.amountMinor === null || changing));
   const paid = amount;
   const planned = item.plannedAmountMinor === null ? '?' : formatMoney(item.plannedAmountMinor);
   const billNames = suggested.map(billLabel).join(', ');
@@ -110,13 +114,14 @@ function Card({
   const confirm = (ids: string[]) => {
     const typed = typesAmount ? parseMinor(amountText) : null;
     const noAmount = typesAmount && !(typed && typed > 0);
-    const noDue = needsDue && !due;
+    const noDue = (needsDue || eitherDay !== null) && !due;
     setAskAmount(noAmount);
     setAskDue(noDue);
     if (noAmount || noDue) return;
     onConfirm(ids, trust, {
       ...(typed && { amountMinor: typed }),
       ...(needsDue && { dueDate: due }),
+      ...(eitherDay && (invoice ? { dueDate: due } : { paidOn: due })),
       ...(newBill && { everyMonth }),
     });
   };
@@ -125,6 +130,7 @@ function Card({
     <li className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
       <p className="text-xs uppercase tracking-wide text-gray-500">{item.from}</p>
       <p className="mt-1 font-medium">{headline}</p>
+      {unread && <p className="text-sm text-gray-600">{item.subject}</p>}
       {foreign && foreign.rate !== null && foreign.rateDay && (
         <p className="text-sm text-gray-600">
           {t('inbox.rate', {
@@ -185,10 +191,21 @@ function Card({
           )}
         </div>
       )}
-      {needsDue && (
+      {eitherDay && (
+        <EitherDay
+          options={eitherDay}
+          value={due}
+          missing={askDue}
+          onChange={(day) => {
+            setDue(day);
+            setAskDue(false);
+          }}
+        />
+      )}
+      {needsDue && !eitherDay && (
         <div className="mt-2">
           <label htmlFor={`due-${item.id}`} className="block text-sm text-gray-800">
-            {t('inbox.newBillWhen')}
+            {t(unread ? 'inbox.dueWhen' : 'inbox.newBillWhen')}
           </label>
           <input
             id={`due-${item.id}`}

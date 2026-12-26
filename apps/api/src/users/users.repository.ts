@@ -16,6 +16,7 @@ export interface UsersRepository {
   listIds(): Promise<string[]>;
   setPasswordHash(id: string, passwordHash: string): Promise<void>;
   setCurrency(id: string, currency: string): Promise<void>;
+  setCountry(id: string, country: string): Promise<void>;
   setNavBar(id: string, items: string[]): Promise<void>;
   /** @throws DuplicateEmailError */
   create(user: NewUser): Promise<User>;

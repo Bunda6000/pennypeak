@@ -28,7 +28,14 @@ export function mockApi(handlers: Record<string, Handler>) {
 export const session = {
   accessToken: 'access-token',
   expiresIn: 900,
-  user: { id: 'u1', email: 'filip@example.com', displayName: 'Filip', currency: 'MKD', navBar: [] },
+  user: {
+    id: 'u1',
+    email: 'filip@example.com',
+    displayName: 'Filip',
+    currency: 'MKD',
+    country: 'MK',
+    navBar: [],
+  },
 };
 
 export const unauthorized = {

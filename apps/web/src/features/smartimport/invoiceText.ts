@@ -1,5 +1,6 @@
-import { readEmail } from '@pennypeak/shared';
+import { NO_PLACE, readEmail } from '@pennypeak/shared';
 import { type ReadBill, readBillText } from './billText';
+import type { ScanPlace } from './receiptMoney';
 
 export interface ReadInvoice extends ReadBill {
   /** The invoice number, when the text has one. */
@@ -16,10 +17,14 @@ export interface ReadInvoice extends ReadBill {
  * supplies the company name and a fallback date and amount. A receipt, which has no invoice number
  * or due date, is read exactly as before.
  */
-export function readInvoiceText(text: string): ReadInvoice {
-  const receipt = readBillText(text);
-  const invoice = readEmail({ from: '', subject: 'invoice', text });
-  const isInvoice = invoice.reference !== null || invoice.dueDate !== null;
+export function readInvoiceText(
+  text: string,
+  place: ScanPlace = { ...NO_PLACE, trip: null },
+): ReadInvoice {
+  const receipt = readBillText(text, place);
+  const invoice = readEmail({ from: '', subject: 'invoice', text }, place);
+  const isInvoice =
+    invoice.reference !== null || invoice.dueDate !== null || invoice.dueOptions.length > 0;
   const due = invoice.amountMinor === null ? null : invoice.amountMinor / 100;
   return {
     ...receipt,

@@ -29,6 +29,8 @@ interface Row {
   foreignRateDay: Date | null;
   dueDate: Date | null;
   paidOn: Date | null;
+  dayOptions: string[];
+  billType: string | null;
   reference: string | null;
   customerRef: string | null;
   hasInterest: boolean;
@@ -59,6 +61,8 @@ function toRecord(row: Row): InboxEmailRecord {
         : null,
     dueDate: day(row.dueDate),
     paidOn: day(row.paidOn),
+    dayOptions: row.dayOptions,
+    billType: row.billType as InboxEmailRecord['billType'],
     reference: row.reference,
     customerRef: row.customerRef,
     hasInterest: row.hasInterest,
@@ -138,6 +142,8 @@ export class PrismaInboxRepository implements InboxRepository {
         foreignRateDay: toDay(email.foreign?.rateDay ?? null),
         dueDate: toDay(email.dueDate),
         paidOn: toDay(email.paidOn),
+        dayOptions: email.dayOptions,
+        billType: email.billType,
         reference: email.reference,
         customerRef: email.customerRef,
         hasInterest: email.hasInterest,

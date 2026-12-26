@@ -10,6 +10,7 @@ const userFields = {
   passwordHash: true,
   displayName: true,
   baseCurrency: true,
+  country: true,
   navBar: true,
 } as const;
 
@@ -39,6 +40,10 @@ export class PrismaUsersRepository implements UsersRepository {
 
   async setCurrency(id: string, currency: string): Promise<void> {
     await this.prisma.user.update({ where: { id }, data: { baseCurrency: currency } });
+  }
+
+  async setCountry(id: string, country: string): Promise<void> {
+    await this.prisma.user.update({ where: { id }, data: { country } });
   }
 
   async setNavBar(id: string, items: string[]): Promise<void> {

@@ -1,3 +1,4 @@
+import { dateFormat } from '../../i18n/dates';
 import {
   type BillResponse,
   type BillsInboxResponse,
@@ -96,7 +97,7 @@ export function BillsPage() {
     <section className="mx-auto max-w-md p-4 md:max-w-3xl md:p-6 lg:max-w-4xl">
       <h1 className="font-display text-xl font-bold sm:text-2xl">{t('bills.title')}</h1>
       <p className="mt-1 text-sm text-gray-600">
-        {new Intl.DateTimeFormat(localeOf(language), {
+        {dateFormat(localeOf(language), {
           month: 'long',
           year: 'numeric',
           timeZone: 'UTC',

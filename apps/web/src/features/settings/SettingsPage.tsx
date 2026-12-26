@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import type { MessageKey } from '../../i18n/messages';
 import { currencyName } from '../../currencyName';
+import { CountryField } from '../../components/CountryField';
 import { PageHeader } from '../../components/PageHeader';
 import { useT } from '../../i18n/translate';
 import { getCurrency } from '../../money';
@@ -24,7 +25,8 @@ const THEMES: { value: ThemePreference; label: MessageKey; text: MessageKey }[] 
 
 /** Every setting, by subject: each opens in place, so the page is one short list. */
 export function SettingsPage() {
-  const { changeCurrency, logoutEverywhere, mode } = useAuth();
+  const { state, changeCurrency, changeCountry, logoutEverywhere, mode } = useAuth();
+  const country = state.status === 'authenticated' ? state.user.country : null;
   const onDevice = mode === 'device';
   const { t } = useT();
   const [loggingOut, setLoggingOut] = useState(false);
@@ -34,12 +36,15 @@ export function SettingsPage() {
   const currency = getCurrency();
   const [theme, setTheme] = useThemePreference();
 
-  async function pick(next: CurrencyCode) {
-    if (saving || next === currency) return;
+  const pick = (next: CurrencyCode) => next !== currency && save(() => changeCurrency(next));
+  const move = (next: string) => next !== country && save(() => changeCountry(next));
+
+  async function save(change: () => Promise<void>) {
+    if (saving) return;
     setSaving(true);
     setMessage(null);
     try {
-      await changeCurrency(next);
+      await change();
       setMessage({ text: t('set.currencySaved'), ok: true });
     } catch {
       setMessage({ text: t('set.currencyFailed'), ok: false });
@@ -55,7 +60,8 @@ export function SettingsPage() {
       <PageHeader backTo="/" backLabel={t('goals.home')} title={t('nav.settings')} />
 
       <SettingsGroup id="currency" title={t('set.title')} hint={currencyName(currency)}>
-        <p className="text-sm text-gray-600">{t('set.intro')}</p>
+        <CountryField value={country} disabled={saving} onChange={(next) => void move(next)} />
+        <p className="mt-6 text-sm text-gray-600">{t('set.intro')}</p>
         <label className="mt-4 block text-sm">
           <span className="text-gray-700">{t('set.currencyLabel')}</span>
           <select

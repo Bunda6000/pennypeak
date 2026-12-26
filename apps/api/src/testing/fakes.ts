@@ -47,6 +47,11 @@ export class InMemoryUsers implements UsersRepository {
     if (row) row.baseCurrency = currency;
   }
 
+  async setCountry(id: string, country: string): Promise<void> {
+    const row = this.rows.find((u) => u.id === id);
+    if (row) row.country = country;
+  }
+
   async setNavBar(id: string, items: string[]): Promise<void> {
     const row = this.rows.find((u) => u.id === id);
     if (row) row.navBar = items;
@@ -63,6 +68,7 @@ export class InMemoryUsers implements UsersRepository {
       id: `id-${this.rows.length + 1}`,
       displayName: null,
       baseCurrency: 'USD',
+      country: null,
       navBar: [],
       ...user,
     };

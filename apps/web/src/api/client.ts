@@ -132,6 +132,9 @@ export function apiGet<T>(path: string, token?: string): Promise<T> {
   return request<T>('GET', path, token ? { token } : {});
 }
 
+/** Asks the server even when the data lives on the device: only for things that are nobody's. */
+export const serverGet = <T>(path: string): Promise<T> => cloudRequest<T>('GET', path, {});
+
 export function apiSend<T>(
   method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   path: string,

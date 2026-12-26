@@ -10,6 +10,8 @@ import {
   Put,
 } from '@nestjs/common';
 import {
+  type UpdateCountryData,
+  updateCountrySchema,
   type UpdateCurrencyData,
   updateCurrencySchema,
   type UpdateNavBarData,
@@ -40,6 +42,15 @@ export class DeviceMeController {
     @Body(new ZodValidationPipe<UpdateCurrencyData>(updateCurrencySchema)) body: UpdateCurrencyData,
   ): Promise<UserResponse> {
     await this.users.setCurrency(user.id, body.currency);
+    return this.profile(user.id);
+  }
+
+  @Put('country')
+  async setCountry(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe<UpdateCountryData>(updateCountrySchema)) body: UpdateCountryData,
+  ): Promise<UserResponse> {
+    await this.users.setCountry(user.id, body.country);
     return this.profile(user.id);
   }
 

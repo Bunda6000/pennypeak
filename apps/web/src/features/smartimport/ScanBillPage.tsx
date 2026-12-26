@@ -1,22 +1,30 @@
 import {
   type AiStatusResponse,
   type CommitImportResponse,
+  convertWith,
   maskLongNumbers,
+  RATE_CURRENCIES,
   type ReadBillResponse,
 } from '@pennypeak/shared';
-import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { EitherDay } from '../../components/EitherDay';
+import { SearchSelect } from '../../components/SearchSelect';
 import { useOnlineStatus } from '../../components/useOnlineStatus';
 import { UndoToast, useUndoable } from '../../components/useUndoable';
 import { localDay } from '../../format';
 import { useT } from '../../i18n/translate';
-import { formatMoney } from '../../money';
+import { currencyName } from '../../currencyName';
+import { formatForeign, formatMoney, getCurrency } from '../../money';
+import { formatDueDate } from '../obligations/obligationText';
+import { rateText } from '../../rateText';
 import { useAuth } from '../auth/AuthContext';
-import { parseMinor } from '../spending/amount';
+import { editableAmount, parseMinor } from '../spending/amount';
 import { anyUnsure, readBillAiChoice, unsureOf, writeBillAiChoice, type Unsure } from './billAi';
 import { readInvoiceText } from './invoiceText';
 import { readPdf } from './readPdf';
 import { onReaderLoaded, readerLoadedBefore, readPhoto, warmUpReader } from './readPhoto';
+import { readTrip, rememberTrip } from './receiptMoney';
 import { suggestCategory } from './suggestCategory';
 import { CategorySelect } from './CategorySelect';
 import { LiveCamera, liveCameraSupported } from './LiveCamera';
@@ -29,6 +37,7 @@ import {
   seenReceipt,
   taxNumbers,
 } from './scanMemory';
+import { useRates } from './useRates';
 import { useSmartData } from './useSmartData';
 
 /** Who filled a field: amber still to answer, blue the AI's suggestion, green the person's own. */
@@ -79,7 +88,8 @@ function ReaderNote() {
 }
 
 export function ScanBillPage() {
-  const { authedGet, authedSend } = useAuth();
+  const { state, authedGet, authedSend } = useAuth();
+  const country = state.status === 'authenticated' ? (state.user.country ?? null) : null;
   const { t } = useT();
   const navigate = useNavigate();
   const undoable = useUndoable();
@@ -102,6 +112,17 @@ export function ScanBillPage() {
   const [merchant, setMerchant] = useState('');
   const [amount, setAmount] = useState('');
   const [day, setDay] = useState(localDay());
+  const own: string = getCurrency();
+  /** What the receipt is in; its total is converted when that is not the person's own currency. */
+  const [currency, setCurrency] = useState(own);
+  /** The amount in their own currency, when the person types it instead of the rate. */
+  const [ownText, setOwnText] = useState<string | null>(null);
+  /** The two days the receipt could be from, until the person says which. */
+  const [dayOptions, setDayOptions] = useState<string[]>([]);
+  const [askDay, setAskDay] = useState(false);
+  /** Opens the currency list as soon as the details open. */
+  const [askCurrency, setAskCurrency] = useState(false);
+  const typed = useRef({ amount: false, day: false });
   const [picked, setPicked] = useState<string | null>(null);
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -151,6 +172,27 @@ export function ScanBillPage() {
   const categoryId = picked ?? (learnedCategory || (suggestion?.categoryId ?? ''));
   const setCategoryId = setPicked;
 
+  const minor = parseMinor(amount);
+  const foreign = currency !== own;
+  const rates = useRates(day, foreign && step.name === 'review');
+  const converted =
+    foreign && rates && minor !== null ? convertWith(rates, minor, currency, own) : null;
+  /** What is saved: the amount in the person's own currency. */
+  const ownMinor = !foreign
+    ? minor
+    : ownText !== null
+      ? parseMinor(ownText)
+      : (converted?.amountMinor ?? null);
+  const rateLine =
+    converted && minor !== null
+      ? t('scan.rate', {
+          original: formatForeign(minor, currency),
+          rate: rateText(converted.rate),
+          day: formatDueDate({ dueDate: converted.rateDay }),
+        })
+      : null;
+  const waitingForRate = foreign && rates === undefined && ownText === null;
+
   async function onFile(file: File | undefined) {
     if (!file) return;
     setError(null);
@@ -175,7 +217,7 @@ export function ScanBillPage() {
     try {
       const text = await (isPdf ? readPdf(file, setProgress) : readPhoto(file, setProgress));
       setScanText(text);
-      const read = readInvoiceText(text);
+      const read = readInvoiceText(text, place());
       // A shop the person already confirmed is recognised by its tax number, which OCR reads far
       // more reliably than a name; its name is then theirs, not the reader's guess.
       taxRef.current = taxNumbers(text);
@@ -186,8 +228,8 @@ export function ScanBillPage() {
       setScanParsed(JSON.stringify(bill, null, 2));
       setMerchant(bill.merchant);
       setAmount(bill.amount === null ? '' : String(bill.amount).replace('.', ','));
-      // An expense cannot be in the future, and an invoice's own date is often its due date.
-      setDay(bill.date && bill.date <= localDay() ? bill.date : localDay());
+      setCurrency(bill.currency ?? own);
+      showDay(bill);
       setInvoice(bill.isInvoice ? { reference: bill.reference, dueDate: bill.dueDate } : null);
       setStep({ name: 'review', readFailed: bill.amount === null });
       const unsure = unsureOf(bill, localDay(), text);
@@ -204,6 +246,39 @@ export function ScanBillPage() {
     }
   }
 
+  const place = (chosen?: string) => ({
+    country,
+    currency: own,
+    trip: readTrip(localDay()),
+    ...(chosen && { chosen }),
+  });
+
+  /** An expense cannot be in the future, and an invoice's own date is often its due date. */
+  function showDay({ date, dateOptions }: { date: string | null; dateOptions: string[] }) {
+    const today = localDay();
+    const possible = dateOptions.filter((option) => option <= today);
+    setDay(
+      [date, possible.length === 1 ? possible[0] : null].find((d) => d && d <= today) || today,
+    );
+    setDayOptions(possible.length === 2 ? possible : []);
+    setAskDay(false);
+  }
+
+  /** The person says what the receipt is in. The next ones that do not say are taken as the same. */
+  function pickCurrency(next: string) {
+    setCurrency(next);
+    setOwnText(null);
+    setAskCurrency(false);
+    rememberTrip(next === own ? null : next, localDay());
+    if (!scanText) return;
+    // Dates and prices are written differently elsewhere; what the person typed stays.
+    const again = readInvoiceText(scanText, place(next));
+    if (!typed.current.day && marksRef.current.day !== 'suggested') showDay(again);
+    if (!typed.current.amount && marksRef.current.amount !== 'suggested' && again.amount !== null) {
+      setAmount(String(again.amount).replace('.', ','));
+    }
+  }
+
   function changeMarks(next: Marks) {
     marksRef.current = next;
     setMarks(next);
@@ -211,6 +286,7 @@ export function ScanBillPage() {
 
   /** The person typed in a field: whoever filled it before, it is now their own answer. */
   function touch(field: keyof Marks) {
+    if (field !== 'merchant') typed.current[field] = true;
     if (marksRef.current[field]) changeMarks({ ...marksRef.current, [field]: 'set' });
   }
 
@@ -282,9 +358,16 @@ export function ScanBillPage() {
 
   /** Queues the expense; it is sent after a few seconds unless the person takes it back. */
   function queueSave(): boolean {
-    const minor = parseMinor(amount);
     if (minor === null || minor < 1) {
       setError(t('scan.errAmount'));
+      return false;
+    }
+    if (ownMinor === null || ownMinor < 1) {
+      setError(t('inbox.amountMissing'));
+      return false;
+    }
+    if (dayOptions.length > 0) {
+      setAskDay(true);
       return false;
     }
     if (!categoryId) {
@@ -297,16 +380,19 @@ export function ScanBillPage() {
       expenses: [
         {
           categoryId,
-          amountMinor: minor,
+          amountMinor: ownMinor,
           occurredOn: day,
-          note: [merchant.trim(), invoice?.reference].filter(Boolean).join(' · ').slice(0, 200),
+          note: [merchant.trim(), invoice?.reference, foreign && formatForeign(minor, currency)]
+            .filter(Boolean)
+            .join(' · ')
+            .slice(0, 200),
         },
       ],
       rules: remember && key.length >= 2 ? [{ key, type: 'expense', categoryId }] : [],
     };
     if (receiptRef.current) rememberReceipt(receiptRef.current);
     rememberShop(taxRef.current, merchant);
-    const what = [merchant.trim() || t('scan.billFallback'), formatMoney(minor)].join(' · ');
+    const what = [merchant.trim() || t('scan.billFallback'), formatMoney(ownMinor)].join(' · ');
     nextSave.current += 1;
     setLastSaved(t('scan.saved', { what }));
     undoable.defer({
@@ -343,6 +429,11 @@ export function ScanBillPage() {
     else void navigate('/');
   }
 
+  const currencies = useMemo(
+    () => RATE_CURRENCIES.map((code) => ({ value: code, label: currencyName(code) })),
+    [],
+  );
+
   const categoryName = (id: string) =>
     data.status === 'ready'
       ? (data.groups.flatMap((group) => group.categories).find((item) => item.id === id)?.name ??
@@ -353,6 +444,12 @@ export function ScanBillPage() {
     discard();
     setMerchant('');
     setAmount('');
+    setCurrency(own);
+    setOwnText(null);
+    setDayOptions([]);
+    setAskDay(false);
+    setAskCurrency(false);
+    typed.current = { amount: false, day: false };
     setPicked(null);
     setEditing(false);
     changeMarks(NO_MARKS);
@@ -366,7 +463,6 @@ export function ScanBillPage() {
     setStep({ name: 'pick' });
   }
 
-  const minor = parseMinor(amount);
   const quick =
     step.name === 'review' &&
     !step.readFailed &&
@@ -374,6 +470,9 @@ export function ScanBillPage() {
     merchant.trim() !== '' &&
     minor !== null &&
     minor >= 1 &&
+    // Abroad: the rate is known, or on its way.
+    (!foreign || rates !== null) &&
+    dayOptions.length === 0 &&
     remembered &&
     marks.merchant !== 'suggested' &&
     marks.amount !== 'suggested' &&
@@ -607,7 +706,14 @@ export function ScanBillPage() {
             )}
             <p className="text-sm text-gray-600">{t('scan.readFromBill')}</p>
             <p className="mt-1 font-display text-xl font-semibold">{merchant.trim()}</p>
-            <p className="mt-1 font-display text-4xl font-bold">{formatMoney(minor ?? 0)}</p>
+            <p className="mt-1 font-display text-4xl font-bold">
+              {ownMinor === null ? formatForeign(minor, currency) : formatMoney(ownMinor)}
+            </p>
+            {foreign && (
+              <p role="status" className="mt-1 text-sm text-gray-600">
+                {rateLine ?? t('scan.rateLoading')}
+              </p>
+            )}
             <dl className="mt-3 text-sm">
               {invoice?.dueDate && (
                 <div className="flex min-h-10 items-center justify-between border-t border-gray-200">
@@ -644,18 +750,37 @@ export function ScanBillPage() {
             <button
               type="button"
               onClick={() => queueSave()}
-              disabled={ai.phase === 'asking'}
+              disabled={ai.phase === 'asking' || waitingForRate}
               className="mt-3 min-h-[52px] w-full rounded-2xl bg-emerald-700 font-semibold text-white disabled:opacity-60"
             >
               {t('scan.saveOne')}
             </button>
             <button
               type="button"
-              onClick={() => setEditing(true)}
-              className="mt-1 min-h-11 w-full text-sm text-emerald-800 underline"
+              onClick={() => {
+                if (foreign && ownMinor !== null) setOwnText(editableAmount(ownMinor));
+                setEditing(true);
+              }}
+              className={
+                foreign
+                  ? 'mt-2 min-h-[52px] w-full rounded-2xl border border-gray-300 bg-white font-medium text-gray-800'
+                  : 'mt-1 min-h-11 w-full text-sm text-emerald-800 underline'
+              }
             >
-              {t('scan.editDetails')}
+              {t(foreign ? 'inbox.changeAmount' : 'scan.editDetails')}
             </button>
+            {foreign && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAskCurrency(true);
+                  setEditing(true);
+                }}
+                className="mt-1 min-h-11 w-full text-sm text-emerald-800 underline"
+              >
+                {t('scan.notCurrency', { currency })}
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -778,23 +903,88 @@ export function ScanBillPage() {
             </div>
           </div>
 
-          <label htmlFor="scan-day" className="mt-3 block text-sm font-medium text-gray-700">
-            {t('scan.date')}
+          <label htmlFor="scan-currency" className="mt-3 block text-sm font-medium text-gray-700">
+            {t('scan.receiptCurrency')}
           </label>
-          <input
-            id="scan-day"
-            type="date"
-            max={localDay()}
-            className={input}
-            data-tone={marks.day}
-            value={day}
-            onChange={(e) => {
-              setDay(e.target.value);
-              touch('day');
-            }}
+          <SearchSelect
+            id="scan-currency"
+            options={currencies}
+            value={currency}
+            onChange={pickCurrency}
+            placeholder={t('scan.receiptCurrency')}
+            search={t('scan.currencySearch')}
+            startOpen={askCurrency}
           />
-          {marks.day === 'suggested' && (
-            <p className="mt-1 text-xs text-sky-700">{t('scan.ai.suggested')}</p>
+          {foreign && minor !== null && minor >= 1 && (
+            <div className="mt-3 rounded-xl bg-gray-50 p-3 text-sm">
+              {ownText === null && rates !== null ? (
+                <>
+                  <p role="status" className="font-medium text-gray-900">
+                    {ownMinor === null ? t('scan.rateLoading') : formatMoney(ownMinor)}
+                  </p>
+                  {rateLine && <p className="text-gray-600">{rateLine}</p>}
+                  {ownMinor !== null && (
+                    <button
+                      type="button"
+                      onClick={() => setOwnText(editableAmount(ownMinor))}
+                      className="min-h-11 text-emerald-800 underline"
+                    >
+                      {t('inbox.changeAmount')}
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  {rates === null && <p className="mb-2 text-gray-700">{t('scan.noRate')}</p>}
+                  <label htmlFor="scan-own" className="block font-medium text-gray-700">
+                    {t('inbox.amountIn', { currency: own })}
+                  </label>
+                  <input
+                    id="scan-own"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    className={input}
+                    value={ownText ?? ''}
+                    onChange={(e) => setOwnText(e.target.value)}
+                  />
+                  {rateLine && <p className="mt-1 text-gray-600">{rateLine}</p>}
+                </>
+              )}
+            </div>
+          )}
+
+          {dayOptions.length === 2 ? (
+            <EitherDay
+              options={dayOptions}
+              value=""
+              missing={askDay}
+              onChange={(chosen) => {
+                setDay(chosen);
+                setDayOptions([]);
+                touch('day');
+              }}
+            />
+          ) : (
+            <>
+              <label htmlFor="scan-day" className="mt-3 block text-sm font-medium text-gray-700">
+                {t('scan.date')}
+              </label>
+              <input
+                id="scan-day"
+                type="date"
+                max={localDay()}
+                className={input}
+                data-tone={marks.day}
+                value={day}
+                onChange={(e) => {
+                  setDay(e.target.value);
+                  touch('day');
+                }}
+              />
+              {marks.day === 'suggested' && (
+                <p className="mt-1 text-xs text-sky-700">{t('scan.ai.suggested')}</p>
+              )}
+            </>
           )}
 
           <label htmlFor="scan-category" className="mt-3 block text-sm font-medium text-gray-700">
@@ -837,7 +1027,7 @@ export function ScanBillPage() {
             </p>
           )}
           <div className="mt-4 flex gap-2">
-            <button type="submit" className={primary}>
+            <button type="submit" className={primary} disabled={waitingForRate}>
               {t('scan.save')}
             </button>
             <button
