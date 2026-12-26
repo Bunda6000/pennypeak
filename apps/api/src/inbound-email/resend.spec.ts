@@ -162,6 +162,7 @@ describe('POST /inbound/resend', () => {
     expect(reply.status).toBe(200);
     expect(receive).toHaveBeenCalledWith({
       to: 'bills-abc12345@bills.example.com',
+      sourceId: 'e-1',
       from: 'bills@water.test',
       subject: 'Invoice',
       text: 'Amount due: 5',

@@ -17,6 +17,8 @@ export interface UsersRepository {
   setPasswordHash(id: string, passwordHash: string): Promise<void>;
   setCurrency(id: string, currency: string): Promise<void>;
   setCountry(id: string, country: string): Promise<void>;
+  /** The time of the person's consent, or null to take it back. */
+  setAiEmailBills(id: string, at: Date | null): Promise<void>;
   setNavBar(id: string, items: string[]): Promise<void>;
   /** @throws DuplicateEmailError */
   create(user: NewUser): Promise<User>;

@@ -1,5 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type { BillGuess, DetectLayoutData, LayoutGuess } from '@pennypeak/shared';
+import type { AiBudget } from '../ai/ai-budget.js';
+import { EMAIL_BILL_SYSTEM } from '../ai/email-bill-text.js';
 import type { ClassifierCategory, MerchantClassifier } from './merchant-classifier.js';
 
 const URL = 'https://api.anthropic.com/v1/messages';
@@ -145,6 +147,7 @@ export class AnthropicMerchantClassifier implements MerchantClassifier {
     private readonly apiKey: string,
     private readonly model: string = DEFAULT_MODEL,
     private readonly fetchImpl: typeof fetch = fetch,
+    private readonly budget?: Pick<AiBudget, 'check' | 'add'>,
   ) {}
 
   async classify(names: string[], categories: ClassifierCategory[]): Promise<Map<string, number>> {
@@ -175,6 +178,10 @@ export class AnthropicMerchantClassifier implements MerchantClassifier {
     return parseBill(await this.send(BILL_SYSTEM, text, 150));
   }
 
+  readEmailBill(text: string): Promise<string> {
+    return this.send(EMAIL_BILL_SYSTEM, text, 300);
+  }
+
   private async ask(batch: string[], categories: ClassifierCategory[]) {
     const prompt = [
       'Categories:',
@@ -195,6 +202,7 @@ export class AnthropicMerchantClassifier implements MerchantClassifier {
   }
 
   private async send(system: string, prompt: string, maxTokens: number): Promise<string> {
+    await this.budget?.check();
     const response = await this.fetchImpl(URL, {
       method: 'POST',
       headers: {
@@ -214,14 +222,19 @@ export class AnthropicMerchantClassifier implements MerchantClassifier {
       this.logger.warn(`Provider answered ${response.status}`);
       throw new Error(`Provider answered ${response.status}`);
     }
-    const body = (await response.json()) as { content?: { type: string; text?: string }[] };
+    const body = (await response.json()) as {
+      content?: { type: string; text?: string }[];
+      usage?: { input_tokens?: number; output_tokens?: number };
+    };
+    await this.budget?.add(body.usage?.input_tokens ?? 0, body.usage?.output_tokens ?? 0);
     return (body.content ?? []).map((b) => (b.type === 'text' ? (b.text ?? '') : '')).join('');
   }
 }
 
 /** The provider the API uses: Anthropic when a key is set, otherwise none. */
-export function classifierFromEnv(env: NodeJS.ProcessEnv = process.env) {
+export function classifierFromEnv(env: NodeJS.ProcessEnv = process.env, budget?: AiBudget) {
   const key = env.ANTHROPIC_API_KEY?.trim();
   if (!key) return null;
-  return new AnthropicMerchantClassifier(key, env.AI_SUGGESTIONS_MODEL?.trim() || DEFAULT_MODEL);
+  const model = env.AI_SUGGESTIONS_MODEL?.trim() || DEFAULT_MODEL;
+  return new AnthropicMerchantClassifier(key, model, fetch, budget);
 }

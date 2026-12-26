@@ -29,6 +29,8 @@ Based on what the app does today (ADR-038..051, the privacy page). Re-check each
 
 **Connecting Claude or ChatGPT (ADR-062).** Only if the person turns it on, a chat app they chose can read their income, spending, goals, forecast and bills to answer their questions. The person picks the level when connecting: read only (default), read and add, or full access (also edit and delete, with deleted items kept 30 days in a Trash). This is a transfer the person starts and expects, to an app they picked, so it is not listed as "shared" above. The privacy policy explains it. The app's name, connection time and a hashed key are stored until the person disconnects or deletes the account.
 
+**AI for bill emails (ADR-072).** Only if the person turns it on, the text of a forwarded bill email that PennyPeak cannot read, and of its PDF, goes to Anthropic, which works for us as a service provider, so it is not "shared" in Google's sense. It can include the person's name and address, so check that the name, address and email-content rows of the form match. Links, email addresses and long numbers are taken out first; the text is not kept.
+
 A person can choose to keep all data on their own phone or computer (ADR-060). In that mode nothing in the table above is sent to PennyPeak: no account, email or financial data reaches the server, and the AI, bill-email, push and feedback features are off. Data in the table is collected only for people who choose the cloud. When someone moves their data to the cloud, a copy of the backup is uploaded once, as normal account data. The in-app delete for device users erases the local database; there is nothing on the server to delete.
 
 ## Other declarations

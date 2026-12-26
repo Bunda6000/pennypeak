@@ -1,4 +1,5 @@
-import type { ConvertedAmount } from '@pennypeak/shared';
+import type { EmailBillAi } from '../ai/email-bill-ai.js';
+import { type ConvertedAmount, readEmail } from '@pennypeak/shared';
 import { HttpException } from '@nestjs/common';
 import { readFile } from 'node:fs/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -57,6 +58,7 @@ const RATE: ConvertedAmount | null = {
   rate: 57.4946,
   rateDay: '2026-11-07',
 };
+const ai = { available: true, read: vi.fn() };
 const arrived = vi.fn(async () => undefined);
 let rates: { convert: ReturnType<typeof vi.fn> };
 let obligations: InMemoryObligations;
@@ -68,6 +70,8 @@ let transactions: InMemoryTransactions;
 
 beforeEach(async () => {
   arrived.mockClear();
+  ai.available = true;
+  ai.read.mockReset();
   categories = new InMemoryCategories();
   await categories.seedDefaultsOnce(A, DEFAULT_CATEGORY_GROUPS);
   await categories.seedDefaultsOnce(B, DEFAULT_CATEGORY_GROUPS);
@@ -98,6 +102,7 @@ beforeEach(async () => {
     rates as unknown as ExchangeRates,
     obligations,
     { billArrived: arrived } as unknown as BillNotifier,
+    ai as unknown as EmailBillAi,
   );
 });
 
@@ -886,5 +891,145 @@ describe('bills from any country', () => {
     ).rejects.toThrow();
     await service.confirm(A, item.id, [], false, { dueDate: '2027-01-08', amountMinor: 120_000 });
     expect((await bills.list(A, '2027-01')).bills[0]).toMatchObject({ amountMinor: 120_000 });
+  });
+});
+
+describe('bills AI reads', () => {
+  const POLISH = 'Kwota do zapłaty: 84,20 zł do 08.01.2027';
+  const answer = (over: Record<string, unknown> = {}) => ({
+    result: 'read',
+    read: {
+      ...readEmail({ from: '', subject: '', text: '' }),
+      kind: 'invoice',
+      amountMinor: 120_000,
+      dueDate: '2027-01-08',
+      billType: 'electricity',
+      ...over,
+    },
+  });
+  const send = async (sourceId = 'src-1', subject = 'Faktura 12') =>
+    service.receive({
+      to: `bills-${await inbox.tokenFor(A)}@x.test`,
+      sourceId,
+      from: 'faktury@prad.example.pl',
+      subject,
+      text: POLISH,
+    });
+  const agree = () => Object.assign(users.rows[0]!, { aiEmailBillsAt: new Date() });
+  const first = async () => (await service.list(A)).items[0]!;
+  const resend = (reply: () => Response) =>
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => reply());
+
+  beforeEach(() => vi.stubEnv('RESEND_API_KEY', 'key'));
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it('sends nothing until the person agrees, and offers it on the card', async () => {
+    await send();
+    expect(ai.read).not.toHaveBeenCalled();
+    const item = await first();
+    expect(item).toMatchObject({ amountMinor: null, aiOffer: true, readByAi: false });
+    await expect(service.readWithAi(A, item.id)).rejects.toMatchObject({ status: 409 });
+    ai.available = false;
+    expect((await first()).aiOffer).toBe(false);
+  });
+
+  it('reads it on arrival once they agreed, but always leaves it for review', async () => {
+    agree();
+    await inbox.trust(A, 'faktury@prad.example.pl');
+    ai.read.mockResolvedValue(answer());
+    await send();
+    expect(ai.read.mock.calls[0]![1]).toMatchObject({ text: POLISH, pdfs: [] });
+    expect(await first()).toMatchObject({
+      amountMinor: 120_000,
+      dueDate: '2027-01-08',
+      readByAi: true,
+      aiOffer: false,
+      canTrust: false,
+      everyMonth: true,
+    });
+    expect(arrived).toHaveBeenCalledTimes(1);
+    expect(arrived).toHaveBeenCalledWith(
+      A,
+      expect.objectContaining({ did: null, amountMinor: 120_000 }),
+    );
+  });
+
+  it('never asks about a bill PennyPeak reads itself', async () => {
+    agree();
+    await service.receive({
+      to: `bills-${await inbox.tokenFor(A)}@x.test`,
+      sourceId: 's',
+      ...TELEKOM_INVOICE,
+    });
+    expect(ai.read).not.toHaveBeenCalled();
+    expect((await first()).aiOffer).toBe(false);
+  });
+
+  it('files an email that is delivered twice only once', async () => {
+    await send();
+    expect(await send('src-1', 'Faktura 12 again')).toEqual({ accepted: true });
+    expect((await service.list(A)).items).toHaveLength(1);
+  });
+
+  it('keeps the email for review when AI fails, and can be asked again', async () => {
+    agree();
+    ai.read.mockResolvedValueOnce({ result: 'failed' });
+    await send();
+    expect(await first()).toMatchObject({ amountMinor: null, aiOffer: true });
+  });
+
+  it('fetches the email again when asked from the card', async () => {
+    await send();
+    agree();
+    resend(() =>
+      Response.json({ from: 'faktury@prad.example.pl', subject: 'Faktura 12', text: POLISH }),
+    );
+    ai.read.mockResolvedValue(answer());
+    const reply = await service.readWithAi(A, (await first()).id);
+    expect(reply.result).toBe('read');
+    expect(reply.items[0]).toMatchObject({ readByAi: true, amountMinor: 120_000 });
+    await expect(service.readWithAi(A, reply.items[0]!.id)).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('stops offering it when AI finds nothing or the email is gone', async () => {
+    await send();
+    agree();
+    resend(() => new Response('', { status: 500 }));
+    const { id } = await first();
+    expect(await service.readWithAi(A, id)).toMatchObject({
+      result: 'failed',
+      items: [{ aiOffer: true }],
+    });
+    resend(() => new Response('', { status: 404 }));
+    expect(await service.readWithAi(A, id)).toMatchObject({
+      result: 'gone',
+      items: [{ aiOffer: false, amountMinor: null }],
+    });
+    expect(ai.read).not.toHaveBeenCalled();
+  });
+
+  it('does not add a bill that is already here', async () => {
+    agree();
+    ai.read.mockResolvedValue(answer({ reference: 'FV/7' }));
+    await send('src-1');
+    await send('src-2', 'Fwd: Faktura 12');
+    expect((await service.list(A)).items).toHaveLength(1);
+  });
+
+  it('lets the person correct what AI read', async () => {
+    agree();
+    ai.read.mockResolvedValue(answer());
+    await send();
+    const said = { dueDate: '2027-01-18', amountMinor: 130_000 };
+    await service.confirm(A, (await first()).id, [], false, said);
+    expect((await bills.list(A, '2027-01')).bills[0]).toMatchObject(said);
+  });
+
+  it("does not read another person's email", async () => {
+    await send();
+    await expect(service.readWithAi(B, (await first()).id)).rejects.toMatchObject({ status: 404 });
   });
 });

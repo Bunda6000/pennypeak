@@ -79,6 +79,9 @@ export interface ReceivedEmail {
   pdfs: IncomingPdf[];
 }
 
+/** Resend deletes received mail after a while. */
+export class ReceivedEmailGone extends Error {}
+
 /** Fetches the text of a received email. Throws when it cannot, so that Resend tries again. */
 export async function fetchReceivedEmail(
   emailId: string,
@@ -89,6 +92,7 @@ export async function fetchReceivedEmail(
     headers: { Authorization: `Bearer ${apiKey}` },
     signal: AbortSignal.timeout(10_000),
   });
+  if (reply.status === 404) throw new ReceivedEmailGone('Resend answered 404');
   if (!reply.ok) throw new Error(`Resend answered ${reply.status}`);
   const email = (await reply.json()) as Record<string, unknown>;
   const text = (value: unknown) => (typeof value === 'string' ? value : undefined);

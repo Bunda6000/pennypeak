@@ -61,6 +61,7 @@ describe('DeleteAccountPage', () => {
         displayName: null,
         currency: 'USD',
         country: 'MK',
+        aiEmailBills: false,
         navBar: [],
       },
     };

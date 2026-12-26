@@ -50,6 +50,7 @@ describe.skipIf(!process.env.DATABASE_URL)('POST /api/v1/auth/register', () => {
         displayName: 'Filip',
         currency: 'USD',
         country: null,
+        aiEmailBills: false,
         navBar: [],
       },
     });

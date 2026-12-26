@@ -4,6 +4,7 @@ import type {
   BillsInboxResponse,
   InboxItemResponse,
   InboxResponse,
+  ReadWithAiResponse,
 } from '@pennypeak/shared';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
@@ -17,6 +18,7 @@ import { formatMonth } from '../spending/months';
 import { formatDueDate } from '../obligations/obligationText';
 import { EitherDay } from '../../components/EitherDay';
 import { Switch } from '../../components/Switch';
+import { AiEmailSheet } from './AiEmailSheet';
 import { ForwardingPanel } from './ForwardingPanel';
 import { MailboxPanel } from './MailboxPanel';
 
@@ -53,12 +55,17 @@ function Card({
   item,
   bills,
   busy,
+  asking,
+  onAskAi,
   onConfirm,
   onIgnore,
 }: {
   item: InboxItemResponse;
   bills: BillResponse[];
   busy: boolean;
+  /** AI is reading this email right now. */
+  asking: boolean;
+  onAskAi: () => void;
   onConfirm: (ids: string[], trust: boolean, said: Said) => void;
   onIgnore: () => void;
 }) {
@@ -72,6 +79,7 @@ function Card({
   const [changing, setChanging] = useState(false);
   const [askAmount, setAskAmount] = useState(false);
   const [everyMonth, setEveryMonth] = useState(item.everyMonth);
+  const [typing, setTyping] = useState(false);
   const suggested = item.suggestedBillIds
     .map((id) => bills.find((b) => b.id === id))
     .filter((b): b is BillResponse => b !== undefined);
@@ -98,14 +106,18 @@ function Card({
           amount,
           day: item.paidOn ? dayText(item.paidOn) : t('inbox.today'),
         });
-  const ready = !fixing && item.outcome !== 'review';
+  // First the choice: AI reads it, or the person types it in.
+  const choosing = unread && item.aiOffer && !typing && !fixing;
+  const ready = !fixing && !choosing && item.outcome !== 'review';
   // An invoice nobody planned: it goes into the plan, and only a missing due date is asked for.
   const newBill = ready && item.outcome === 'new_bill';
-  const needsDue = newBill && !item.dueDate;
+  // What AI read can be corrected, the date too.
+  const needsDue = newBill && (!item.dueDate || changing);
   // "01/08/2027" on a bill that does not say whether the month or the day comes first.
   const eitherDay = ready && item.dayOptions?.length === 2 ? item.dayOptions : null;
   // An amount in another currency without a rate is asked for; a converted one can be corrected.
-  const typesAmount = unread || (foreign !== null && (item.amountMinor === null || changing));
+  const typesAmount =
+    !choosing && (unread || changing || (foreign !== null && item.amountMinor === null));
   const paid = amount;
   const planned = item.plannedAmountMinor === null ? '?' : formatMoney(item.plannedAmountMinor);
   const billNames = suggested.map(billLabel).join(', ');
@@ -131,6 +143,7 @@ function Card({
       <p className="text-xs uppercase tracking-wide text-gray-500">{item.from}</p>
       <p className="mt-1 font-medium">{headline}</p>
       {unread && <p className="text-sm text-gray-600">{item.subject}</p>}
+      {item.readByAi && <p className="mt-1 text-sm text-amber-700">{t('aiMail.readByAi')}</p>}
       {foreign && foreign.rate !== null && foreign.rateDay && (
         <p className="text-sm text-gray-600">
           {t('inbox.rate', {
@@ -205,7 +218,7 @@ function Card({
       {needsDue && !eitherDay && (
         <div className="mt-2">
           <label htmlFor={`due-${item.id}`} className="block text-sm text-gray-800">
-            {t(unread ? 'inbox.dueWhen' : 'inbox.newBillWhen')}
+            {t(unread || changing ? 'inbox.dueWhen' : 'inbox.newBillWhen')}
           </label>
           <input
             id={`due-${item.id}`}
@@ -226,7 +239,9 @@ function Card({
           )}
         </div>
       )}
-      {!ready && !fixing && <p className="mt-2 text-sm text-gray-600">{t('inbox.noMatch')}</p>}
+      {!ready && !fixing && !choosing && (
+        <p className="mt-2 text-sm text-gray-600">{t('inbox.noMatch')}</p>
+      )}
 
       {fixing && (
         <fieldset className="mt-2">
@@ -274,7 +289,22 @@ function Card({
         </label>
       )}
 
+      {asking && (
+        <p role="status" className="mt-2 text-sm text-gray-700">
+          {t('aiMail.reading')}
+        </p>
+      )}
       <div className="mt-3 flex flex-wrap gap-2">
+        {choosing && (
+          <>
+            <button type="button" className={primary} disabled={busy} onClick={onAskAi}>
+              {t('aiMail.read')}
+            </button>
+            <button type="button" className={quiet} disabled={busy} onClick={() => setTyping(true)}>
+              {t('aiMail.type')}
+            </button>
+          </>
+        )}
         {ready && (
           <button
             type="button"
@@ -285,7 +315,7 @@ function Card({
             {t(newBill ? 'inbox.addToPlan' : 'inbox.confirm')}
           </button>
         )}
-        {newBill ? null : fixing ? (
+        {newBill || choosing ? null : fixing ? (
           <button
             type="button"
             className={primary}
@@ -303,17 +333,28 @@ function Card({
           {t('inbox.ignore')}
         </button>
       </div>
-      {foreign && item.amountMinor !== null && !changing && (
+      {item.aiOffer && !choosing && !fixing && (
+        <button
+          type="button"
+          className="mt-2 mr-4 min-h-11 text-sm text-emerald-700 underline"
+          disabled={busy}
+          onClick={onAskAi}
+        >
+          {t('aiMail.read')}
+        </button>
+      )}
+      {ready && (foreign || item.readByAi) && item.amountMinor !== null && !changing && (
         <button
           type="button"
           className="mt-2 mr-4 min-h-11 text-sm text-emerald-700 underline"
           disabled={busy}
           onClick={() => {
             setAmountText(editableAmount(item.amountMinor!));
+            if (item.dueDate) setDue(item.dueDate);
             setChanging(true);
           }}
         >
-          {t('inbox.changeAmount')}
+          {t(item.readByAi && newBill && item.dueDate ? 'aiMail.change' : 'inbox.changeAmount')}
         </button>
       )}
       {item.outcome === 'new_bill' && bills.length > 0 && (
@@ -382,8 +423,12 @@ function Automatic({
  * confirms a card; an invoice sets the real amount and number on its bill, a payment marks it paid.
  */
 export function InboxPage() {
-  const { authedGet, authedSend } = useAuth();
+  const { state, authedGet, authedSend, changeAiEmailBills } = useAuth();
+  const aiOn = state.status === 'authenticated' && Boolean(state.user.aiEmailBills);
   const { t } = useT();
+  /** The email AI is reading, and the one waiting for the person to agree to it. */
+  const [asking, setAsking] = useState<string | null>(null);
+  const [consentFor, setConsentFor] = useState<string | null>(null);
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -424,7 +469,7 @@ export function InboxPage() {
 
   async function act(
     run: () => Promise<unknown>,
-    failed: 'inbox.failed' | 'inbox.undoFailed' = 'inbox.failed',
+    failed: 'inbox.failed' | 'inbox.undoFailed' | 'aiMail.failed' = 'inbox.failed',
   ) {
     setBusy(true);
     setMessage(null);
@@ -436,6 +481,35 @@ export function InboxPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function askAi(id: string) {
+    setAsking(id);
+    await act(async () => {
+      const { result } = await authedSend<ReadWithAiResponse>(
+        'POST',
+        `/inbox/${id}/read-with-ai`,
+        {},
+      );
+      if (result !== 'read') setMessage(t(`aiMail.${result}`));
+    }, 'aiMail.failed');
+    setAsking(null);
+  }
+
+  async function answerConsent(agreed: boolean) {
+    const id = consentFor;
+    if (!agreed || !id) return setConsentFor(null);
+    setBusy(true);
+    try {
+      await changeAiEmailBills(true);
+    } catch {
+      setMessage(t('aiMail.failed'));
+      setBusy(false);
+      setConsentFor(null);
+      return;
+    }
+    setConsentFor(null);
+    await askAi(id);
   }
 
   async function submitPaste(event: FormEvent) {
@@ -496,10 +570,13 @@ export function InboxPage() {
             <ul className="mt-4 space-y-3">
               {load.inbox.items.map((item) => (
                 <Card
-                  key={item.id}
+                  // After AI read it, the card starts afresh.
+                  key={`${item.id}-${item.readByAi}`}
                   item={item}
                   bills={load.bills}
                   busy={busy}
+                  asking={asking === item.id}
+                  onAskAi={() => (aiOn ? void askAi(item.id) : setConsentFor(item.id))}
                   onConfirm={(ids, trust, said) =>
                     act(() =>
                       authedSend('POST', `/inbox/${item.id}/confirm`, {
@@ -596,6 +673,7 @@ export function InboxPage() {
           </div>
         </>
       )}
+      {consentFor && <AiEmailSheet busy={busy} onAnswer={(agreed) => void answerConsent(agreed)} />}
     </section>
   );
 }

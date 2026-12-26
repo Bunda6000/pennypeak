@@ -73,6 +73,10 @@ export interface InboxItemResponse {
   everyMonth: boolean;
   /** Offer "apply automatically next time": it is clear what the email means. */
   canTrust: boolean;
+  /** PennyPeak could not read it, and AI can be asked to. */
+  aiOffer: boolean;
+  /** The amount and dates come from AI: the person checks and can correct them. */
+  readByAi: boolean;
 }
 
 /** Something an email of a trusted sender did without asking, which can be undone. */
@@ -98,6 +102,16 @@ export interface ForwardingConfirmationResponse {
   code: string | null;
   link: string | null;
 }
+
+/** Bill emails AI may read, per person per day. */
+export const EMAIL_AI_DAILY_LIMIT = 10;
+
+/**
+ * What came of asking AI to read an email: `same` is a bill that is already here, `limit` that today's
+ * are used up, `gone` that the email service no longer has the email.
+ */
+export type EmailAiResult = 'read' | 'nothing' | 'same' | 'limit' | 'failed' | 'gone';
+export type ReadWithAiResponse = InboxResponse & { result: EmailAiResult };
 
 export interface InboxResponse {
   items: InboxItemResponse[];

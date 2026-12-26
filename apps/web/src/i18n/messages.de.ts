@@ -146,6 +146,29 @@ export const de: Partial<Record<MessageKey, string>> = {
   'pick.noMatch': 'Nichts passt zu „{q}“.',
   'day.which': 'Welcher Tag ist {day}?',
   'day.missing': 'Wähle den Tag.',
+  'aiMail.title': 'Soll KI Rechnungen lesen, die wir nicht lesen können?',
+  'aiMail.point1':
+    'Der Text der E-Mail und ihrer PDF geht an Anthropic, unseren KI-Anbieter. Er kann deinen Namen und deine Adresse enthalten.',
+  'aiMail.point2': 'Lange Nummern, zum Beispiel Kontonummern, werden vorher ausgeblendet.',
+  'aiMail.point3': 'Gesendet werden nur Rechnungen, die PennyPeak nicht selbst lesen kann.',
+  'aiMail.point4': 'Du prüfst jede Antwort, bevor sie gespeichert wird.',
+  'aiMail.read': 'Mit KI lesen',
+  'aiMail.type': 'Selbst eingeben',
+  'aiMail.reading': 'KI liest die E-Mail…',
+  'aiMail.readByAi': 'Von KI gelesen. Bitte prüfen.',
+  'aiMail.change': 'Betrag oder Datum ändern',
+  'aiMail.nothing':
+    'KI hat in dieser E-Mail keine Rechnung gefunden. Du kannst sie selbst eingeben.',
+  'aiMail.same': 'Diese Rechnung ist schon in PennyPeak.',
+  'aiMail.limit':
+    'KI hat heute schon 10 Rechnungen für dich gelesen. Versuche es morgen wieder oder gib sie selbst ein.',
+  'aiMail.failed':
+    'KI konnte sie gerade nicht lesen. Versuche es später wieder oder gib sie selbst ein.',
+  'aiMail.gone':
+    'Diese E-Mail ist zu alt, um sie erneut zu lesen. Leite sie noch einmal weiter oder gib sie selbst ein.',
+  'set.aiMail.label': 'KI Rechnungen aus E-Mails lesen lassen',
+  'set.aiMail.hint':
+    'Nur der Text von Rechnungen, die PennyPeak nicht lesen kann, mit ausgeblendeten langen Nummern. Bis zu 10 am Tag.',
   'inbox.unread': 'Wir konnten diese E-Mail von {name} nicht lesen.',
   'inbox.dueWhen': 'Wann ist sie fällig?',
   'scan.receiptCurrency': 'Währung auf dem Beleg',
@@ -564,7 +587,7 @@ export const de: Partial<Record<MessageKey, string>> = {
   'scan.ai.turnOn': 'Einschalten',
   'scan.ai.notNow': 'Jetzt nicht',
   'scan.ai.settingsNote': 'Du kannst das jederzeit in den Einstellungen ändern.',
-  'set.aiBill.title': 'KI-Hilfe bei Belegen',
+  'set.aiBill.title': 'KI-Hilfe',
   'set.aiBill.label': 'KI bei unklaren Belegen helfen lassen',
   'set.aiBill.hint':
     'Nur der Belegtext wird gesendet, lange Zahlen sind ausgeblendet. Bis zu 3 Prüfungen pro Tag.',

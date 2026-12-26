@@ -21,7 +21,10 @@ describe('Prisma schema ownership', () => {
     );
   });
 
-  for (const model of models.filter((m) => m.name !== 'User')) {
+  // Totals for the whole app, with nothing about anyone in them.
+  const NOBODYS = ['AiSpend'];
+
+  for (const model of models.filter((m) => m.name !== 'User' && !NOBODYS.includes(m.name))) {
     it(`${model.name} belongs to a user and is deleted with them`, () => {
       expect(model.body).toMatch(/^\s*userId\s+String\s+@map\("user_id"\)\s+@db\.Uuid/m);
       expect(model.body).toMatch(

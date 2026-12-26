@@ -50,6 +50,8 @@ const item = (over: Record<string, unknown> = {}) => ({
   plannedAmountMinor: null,
   canTrust: false,
   everyMonth: false,
+  aiOffer: false,
+  readByAi: false,
   ...over,
 });
 
@@ -287,7 +289,7 @@ describe('Review inbox', () => {
   });
 
   describe('a receipt in another currency', () => {
-    const open2 = (over: Record<string, unknown>) => {
+    const open2 = (over: Record<string, unknown>, more: Parameters<typeof start>[0] = {}) => {
       let items: unknown[] = [
         item({
           kind: 'payment',
@@ -312,6 +314,7 @@ describe('Review inbox', () => {
           items = [];
           return { status: 200, body: {} };
         },
+        ...more,
       });
     };
     const sent = (api: ReturnType<typeof start>) =>
@@ -366,6 +369,79 @@ describe('Review inbox', () => {
         amountMinor: 120_000,
         dueDate: '2027-01-08',
         everyMonth: false,
+      });
+    });
+
+    const cannotRead = {
+      kind: 'invoice',
+      outcome: 'new_bill',
+      name: 'Prad',
+      paidOn: null,
+      amountMinor: null,
+      foreign: null,
+      aiOffer: true,
+    };
+
+    it('asks for consent once, then lets AI read the email', async () => {
+      setLanguage('en');
+      const on = { ...session.user, aiEmailBills: true };
+      const api = open2(cannotRead, {
+        'PUT /me/ai-email-bills': { status: 200, body: on },
+        'POST /inbox/e1/read-with-ai': { status: 200, body: { result: 'nothing' } },
+      });
+      // The choice comes before any field.
+      await userEvent.click(await screen.findByRole('button', { name: 'Read it with AI' }));
+      expect(screen.queryByLabelText(/How much is it in/)).toBeNull();
+      expect(screen.getByRole('dialog', { name: 'Let AI read bills we cannot?' })).toBeTruthy();
+      expect(screen.getByText(/goes to Anthropic/)).toBeTruthy();
+      await userEvent.click(screen.getByRole('button', { name: 'Not now' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(api.calls('PUT /me/ai-email-bills')).toHaveLength(0);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Read it with AI' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+      expect(await screen.findByText(/AI could not find a bill/)).toBeTruthy();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Read it with AI' }));
+      await waitFor(() => expect(api.calls('POST /inbox/e1/read-with-ai')).toHaveLength(2));
+      expect(api.calls('PUT /me/ai-email-bills')).toHaveLength(1);
+    });
+
+    it('can be typed in instead', async () => {
+      setLanguage('en');
+      open2(cannotRead);
+      await userEvent.click(await screen.findByRole('button', { name: 'Type it in' }));
+      expect(screen.getByLabelText(/How much is it in/)).toBeTruthy();
+      expect(screen.getByLabelText('When is it due?')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Add to plan' })).toBeTruthy();
+    });
+
+    it('marks what AI read, and lets the amount and date be corrected', async () => {
+      setLanguage('en');
+      const api = open2({
+        ...cannotRead,
+        amountMinor: 117_025,
+        dueDate: '2027-01-08',
+        everyMonth: true,
+        aiOffer: false,
+        readByAi: true,
+      });
+      expect(await screen.findByText('Read by AI. Check it.')).toBeTruthy();
+      await userEvent.click(screen.getByRole('button', { name: 'Change amount or date' }));
+      const amount = screen.getByLabelText(/^Amount in/);
+      await userEvent.clear(amount);
+      await userEvent.type(amount, '1180');
+      const day = screen.getByLabelText('When is it due?') as HTMLInputElement;
+      expect(day.value).toBe('2027-01-08');
+      await userEvent.clear(day);
+      await userEvent.type(day, '2027-01-18');
+      await userEvent.click(screen.getByRole('button', { name: 'Add to plan' }));
+      expect(await screen.findByText('Nothing to review.')).toBeTruthy();
+      expect(sent(api)).toEqual({
+        billIds: [],
+        amountMinor: 118_000,
+        dueDate: '2027-01-18',
+        everyMonth: true,
       });
     });
 

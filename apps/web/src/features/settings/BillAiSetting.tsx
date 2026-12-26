@@ -2,6 +2,7 @@ import type { AiStatusResponse } from '@pennypeak/shared';
 import { useEffect, useState } from 'react';
 import { useT } from '../../i18n/translate';
 import { useAuth } from '../auth/AuthContext';
+import { EmailAiSetting } from './EmailAiSetting';
 import { readBillAiChoice, writeBillAiChoice } from '../smartimport/billAi';
 
 /** Turn AI help with unclear receipts on or off; shown only when the API offers it. */
@@ -40,6 +41,7 @@ export function BillAiSetting() {
         {t('set.aiBill.label')}
       </label>
       <p className="text-sm text-gray-600">{t('set.aiBill.hint')}</p>
+      <EmailAiSetting />
     </section>
   );
 }

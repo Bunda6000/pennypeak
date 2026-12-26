@@ -7,6 +7,8 @@ export interface User {
   baseCurrency: string;
   /** Where the person lives, "MK"; null until they say. */
   country: string | null;
+  /** When the person agreed that AI may read bill emails PennyPeak cannot read; null = no. */
+  aiEmailBillsAt: Date | null;
   /** The screens pinned to the phone's bottom bar, in order; empty = default. */
   navBar: string[];
 }

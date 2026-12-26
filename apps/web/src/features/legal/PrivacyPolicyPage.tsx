@@ -67,9 +67,22 @@ export function PrivacyPolicyPage() {
         <strong>Bill emails.</strong> If you forward bills to your personal PennyPeak address, paste
         an email into the app, or connect your mailbox, PennyPeak reads it to find the bill. It
         keeps only the sender&rsquo;s address, the subject and what it read (amounts, dates, invoice
-        and customer numbers), not the text of the email. When the email does not say what is owed,
-        a PDF that came with it is read on our server in the same way and is not kept. It also keeps
-        the list of senders you chose to trust.
+        and customer numbers), not the text of the email, and, for forwarded emails, the number our
+        email service gave it. When the email does not say what is owed, a PDF that came with it is
+        read on our server in the same way and is not kept. It also keeps the list of senders you
+        chose to trust.
+      </p>
+      <p>
+        <strong>AI for bill emails, if you turn it on.</strong> When PennyPeak cannot read a bill
+        you forwarded, for example because of its language, it can send the text of that email and
+        of its PDF to our AI provider, Anthropic, to find the amount, the date, the invoice number
+        and what the bill is for. The text can include your name and address. Links, email addresses
+        and long numbers, such as account and card numbers, are taken out first. Emails that
+        PennyPeak can read itself, emails you paste and mailboxes you connect are never sent. If you
+        ask for it later, the email is fetched again from our email service, which keeps it for up
+        to 30 days. We keep what was read, the time you agreed and how many emails were read each
+        day, not the text. You check every answer before it is saved, and you can turn it off at any
+        time in Settings.
       </p>
       <p>
         <strong>Your mailbox, if you connect it.</strong> You approve read-only access on your mail
@@ -159,11 +172,12 @@ export function PrivacyPolicyPage() {
       <p>
         We do not sell your data, do not use it for advertising and do not use it to build profiles
         for anyone else. The coach&rsquo;s answers and the forecasts are calculated by PennyPeak
-        itself from your own numbers. Only two optional features use an AI service, and only after
+        itself from your own numbers. Only three optional features use an AI service, and only after
         you turn them on: suggesting a category for shop names when you import a bank statement
-        (only the shop names are sent, never amounts, dates or who you are), and reading an unclear
-        receipt (only the receipt text is sent, with long numbers hidden; the photo is never sent).
-        You always check the answer before anything is saved.
+        (only the shop names are sent, never amounts, dates or who you are), reading an unclear
+        receipt (only the receipt text is sent, with long numbers hidden; the photo is never sent),
+        and reading a forwarded bill email that PennyPeak cannot read (described above). You always
+        check the answer before anything is saved.
       </p>
       <p>
         If you live in the European Union, the United Kingdom or a country with similar law, we
@@ -210,7 +224,7 @@ export function PrivacyPolicyPage() {
           does.
         </li>
         <li>
-          <strong>Anthropic</strong>, which provides the AI service for the two optional features
+          <strong>Anthropic</strong>, which provides the AI service for the three optional features
           above. It receives only the text described there, and only when you have turned the
           feature on.
         </li>

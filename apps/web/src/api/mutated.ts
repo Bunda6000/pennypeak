@@ -14,6 +14,7 @@ const SILENT = [
   /^\/smart-import\//,
   /^\/transactions$/,
   /^\/me\/logout-all$/,
+  /^\/inbox\/[^/]+\/read-with-ai$/,
 ];
 
 /** Tells the app a change went through, so a confirmation can be shown. */

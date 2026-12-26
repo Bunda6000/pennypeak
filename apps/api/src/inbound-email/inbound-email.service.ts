@@ -8,7 +8,9 @@ import {
   type InboxOutcome,
   type InboxResponse,
   type ObligationResponse,
+  type EmailAiResult,
   type PasteEmailData,
+  type ReadWithAiResponse,
   UNDO_DAYS,
 } from '@pennypeak/shared';
 import {
@@ -28,6 +30,8 @@ import {
 import { ObligationsService } from '../obligations/obligations.service.js';
 import { BillNotifier } from '../push/bill-notifier.js';
 import { TransactionsService } from '../transactions/transactions.service.js';
+import { EmailBillAi } from '../ai/email-bill-ai.js';
+import type { EmailText } from '../ai/email-bill-text.js';
 import { ApiException } from '../common/api.exception.js';
 import { Clock } from '../common/clock.js';
 import {
@@ -52,7 +56,7 @@ import {
   type ForwardingConfirmation,
   readForwardingConfirmation,
 } from './forwarding-confirmation.js';
-import { receivingReady } from './resend.js';
+import { fetchReceivedEmail, ReceivedEmailGone, receivingReady } from './resend.js';
 import { htmlToText } from './html-text.js';
 import {
   INBOX_REPOSITORY,
@@ -61,6 +65,7 @@ import {
   type InboxRepository,
   type InboxUndo,
   type NewInboxEmail,
+  type ReadFields,
 } from './inbox.repository.js';
 
 /** "bills-<token>@domain", also inside "Name <bills-<token>@domain>". */
@@ -72,6 +77,9 @@ export function senderAddress(from: string): string {
     /<([^<>\s]+@[^<>\s]+)>/.exec(from)?.[1] ?? /([^\s<>"']+@[^\s<>"']+)/.exec(from)?.[1];
   return (inside ?? from).trim().toLowerCase().slice(0, 300);
 }
+
+/** The email service deletes mail after 30 days; a day less, to be safe. */
+const SOURCE_KEPT_MS = 29 * 86_400_000;
 
 /** Ignoring this many emails from an address that was never applied hides the rest of its mail. */
 const IGNORED_BEFORE_HIDING = 3;
@@ -173,6 +181,7 @@ export class InboundEmailService {
     private readonly rates: ExchangeRates,
     @Inject(OBLIGATIONS_REPOSITORY) private readonly entries: ObligationsRepository,
     private readonly notifier: BillNotifier,
+    private readonly ai: EmailBillAi,
   ) {}
 
   /** The forwarding address of a user; null until the server is set up to receive email. */
@@ -187,6 +196,8 @@ export class InboundEmailService {
    */
   async receive(input: {
     to: string;
+    /** The email service's id of the email. */
+    sourceId?: string;
     from: string;
     subject: string;
     text?: string;
@@ -198,6 +209,10 @@ export class InboundEmailService {
     if (!userId) {
       this.log.warn('Email for an unknown address dropped');
       return { accepted: false };
+    }
+    // Delivered a second time, because the first answer took too long.
+    if (input.sourceId && (await this.inbox.hasSource(userId, input.sourceId))) {
+      return { accepted: true };
     }
     const from = senderAddress(input.from);
     const text = readableText(input);
@@ -211,7 +226,10 @@ export class InboundEmailService {
       await this.keepConfirmation(userId, from, confirmation);
       return { accepted: true };
     }
-    const accepted = await this.store(userId, input, { sentOnPurpose: true });
+    const accepted = await this.store(userId, input, {
+      sentOnPurpose: true,
+      sourceId: input.sourceId,
+    });
     if (accepted) {
       // A bill came through, so forwarding works and there is nothing left to confirm.
       await this.inbox.markAddressUsed(userId);
@@ -236,7 +254,7 @@ export class InboundEmailService {
   async store(
     userId: string,
     input: { from: string; subject: string; text?: string; html?: string; pdfs?: IncomingPdf[] },
-    { sentOnPurpose = false } = {},
+    { sentOnPurpose = false, sourceId }: { sentOnPurpose?: boolean; sourceId?: string } = {},
   ): Promise<boolean> {
     // Forwarded by hand: the bill is the email inside, and the company that sent it is the sender.
     const original = unwrapForwarded({
@@ -252,14 +270,29 @@ export class InboundEmailService {
       : [];
     const { read: attached, unreadable } = await readPdfs(pdfs);
     let kept = false;
-    for (const read of readWithAttachments(said, attached, place)) {
+    const reads = readWithAttachments(said, attached, place);
+    for (const read of reads) {
       // A bill we cannot read (a scan, a password) is still shown, so that it is not missed.
       // So is anything the person sent here on purpose: they say what it costs, or ignore it.
       const seen =
         read.kind === 'unknown' && (unreadable > 0 || sentOnPurpose)
           ? { ...read, kind: 'invoice' as const }
           : read;
-      if (await this.keep(userId, original, seen, place, sentOnPurpose)) kept = true;
+      const email: NewInboxEmail = {
+        fromAddress: senderAddress(original.from),
+        subject: original.subject.slice(0, 300),
+        ...(await this.fieldsOf(place, seen)),
+        sourceId: sourceId ?? null,
+        // With several bills in one email it is not clear which one AI would be asked about.
+        unread:
+          sentOnPurpose &&
+          reads.length === 1 &&
+          (read.kind === 'unknown' || read.amountMinor === null),
+      };
+      const pdfTexts = attached.map((pdf) => pdf.text);
+      if (await this.keep(userId, email, { ...original, pdfs: pdfTexts }, place, sentOnPurpose)) {
+        kept = true;
+      }
     }
     return kept;
   }
@@ -267,35 +300,26 @@ export class InboundEmailService {
   /** Files one bill or payment. `notify` when it arrived while the person was not looking. */
   private async keep(
     userId: string,
-    original: { from: string; subject: string },
-    read: ReadEmail,
+    email: NewInboxEmail,
+    original: EmailText,
     place: ReaderPlace,
     notify: boolean,
   ): Promise<boolean> {
     // Mail that is not about a bill is not worth the person's attention.
-    if (read.kind === 'unknown' && read.amountMinor === null) return false;
-    const email: NewInboxEmail = {
-      fromAddress: senderAddress(original.from),
-      subject: original.subject.slice(0, 300),
-      kind: read.kind,
-      sender: read.sender,
-      ...(await this.inOwnCurrency(place, read)),
-      dueDate: read.dueDate,
-      ...this.paidDay(read),
-      billType: read.billType,
-      reference: read.reference,
-      customerRef: read.customerRef,
-      hasInterest: read.hasInterest,
-      paidItems: read.paid,
-    };
+    if (email.kind === 'unknown' && email.amountMinor === null && !email.foreign) return false;
     if (await this.inbox.existsSame(userId, email)) return false;
-    const record = await this.inbox.create(userId, email);
+    let record = await this.inbox.create(userId, email);
 
     const history = await this.inbox.senderHistory(userId, email.fromAddress);
     if (history.applied === 0 && history.ignored >= IGNORED_BEFORE_HIDING) {
       // The person keeps ignoring this sender: keep the mail, but out of the way.
       await this.inbox.finish(userId, record.id, 'ignored', null);
       return true;
+    }
+    if (email.unread && (await this.users.findById(userId))?.aiEmailBillsAt) {
+      const result = await this.askAi(userId, record, original, place);
+      if (result === 'same') return true;
+      record = (await this.inbox.find(userId, record.id)) ?? record;
     }
     const undo = await this.applyIfTrusted(userId, record);
     if (notify) {
@@ -308,6 +332,94 @@ export class InboundEmailService {
       });
     }
     return true;
+  }
+
+  private async fieldsOf(place: ReaderPlace, read: ReadEmail): Promise<ReadFields> {
+    return {
+      kind: read.kind,
+      sender: read.sender,
+      ...(await this.inOwnCurrency(place, read)),
+      dueDate: read.dueDate,
+      ...this.paidDay(read),
+      billType: read.billType,
+      reference: read.reference,
+      customerRef: read.customerRef,
+      hasInterest: read.hasInterest,
+      paidItems: read.paid,
+    };
+  }
+
+  /** Asks AI to read an email that is already filed, and files its answer. Never throws. */
+  private async askAi(
+    userId: string,
+    record: InboxEmailRecord,
+    original: EmailText,
+    place: ReaderPlace,
+  ): Promise<EmailAiResult> {
+    try {
+      const answer = await this.ai.read(userId, original, place);
+      if (answer.result === 'nothing') await this.inbox.saveAiAnswer(userId, record.id, null);
+      if (answer.result !== 'read') return answer.result;
+      const read = await this.fieldsOf(place, answer.read);
+      if (await this.inbox.existsSame(userId, { ...record, ...read }, record.id)) {
+        await this.inbox.finish(userId, record.id, 'ignored', null);
+        return 'same';
+      }
+      await this.inbox.saveAiAnswer(userId, record.id, read);
+      return 'read';
+    } catch (error) {
+      this.log.warn(`AI reading failed: ${error instanceof Error ? error.message : 'unknown'}`);
+      return 'failed';
+    }
+  }
+
+  /** AI can be asked: PennyPeak could not read it, and the email can still be fetched. */
+  private aiOffer(record: InboxEmailRecord): boolean {
+    return (
+      this.ai.available &&
+      Boolean(process.env.RESEND_API_KEY) &&
+      record.unread &&
+      record.ai === null &&
+      record.sourceId !== null &&
+      Date.parse(record.receivedAt) > this.clock.now().getTime() - SOURCE_KEPT_MS
+    );
+  }
+
+  /**
+   * The person asks AI to read an email. Its text was not kept, so it is fetched again from the
+   * email service.
+   */
+  async readWithAi(userId: string, id: string): Promise<ReadWithAiResponse> {
+    const record = await this.inbox.find(userId, id);
+    if (!record) throw notFound();
+    if (record.status !== 'pending' || !this.aiOffer(record)) {
+      throw conflict('This email cannot be read with AI.');
+    }
+    if (!(await this.users.findById(userId))?.aiEmailBillsAt) {
+      throw conflict('Turn on AI reading first.');
+    }
+    const result = await this.fetchAndAsk(userId, record);
+    return { ...(await this.list(userId)), result };
+  }
+
+  private async fetchAndAsk(userId: string, record: InboxEmailRecord): Promise<EmailAiResult> {
+    let original: EmailText;
+    try {
+      const email = await fetchReceivedEmail(record.sourceId!, process.env.RESEND_API_KEY!);
+      const { read } = await readPdfs(email.pdfs);
+      original = {
+        ...unwrapForwarded({ ...email, text: readableText(email) }),
+        pdfs: read.map((pdf) => pdf.text),
+      };
+    } catch (error) {
+      if (error instanceof ReceivedEmailGone) {
+        await this.inbox.saveAiAnswer(userId, record.id, null);
+        return 'gone';
+      }
+      this.log.warn(`Email not fetched: ${error instanceof Error ? error.message : 'unknown'}`);
+      return 'failed';
+    }
+    return this.askAi(userId, record, original, await this.placeOf(userId));
   }
 
   /** Where the person lives and their currency: what a bill leaves unsaid is read by these. */
@@ -374,6 +486,8 @@ export class InboundEmailService {
       customerRef: null,
       hasInterest: false,
       paidItems: [],
+      sourceId: null,
+      unread: false,
     });
   }
 
@@ -400,6 +514,8 @@ export class InboundEmailService {
   ): Promise<InboxUndo | null> {
     const trusted = await this.inbox.listTrusted(userId);
     if (!trusted.includes(record.fromAddress)) return null;
+    // AI can be wrong: the person always checks what it read.
+    if (record.ai === 'read') return null;
     // A converted amount is close, not exact: the bank uses its own rate.
     if (record.foreign) return null;
     // Something is left for the person to say.
@@ -441,11 +557,15 @@ export class InboundEmailService {
         plan.outcome !== 'review' &&
         record.amountMinor !== null &&
         !record.foreign &&
+        record.ai !== 'read' &&
         !trusted.includes(record.fromAddress);
       const everyMonth =
         plan.outcome === 'new_bill' &&
         this.everyMonth(record, await this.knownEntry(userId, record));
-      items.push(toItem(record, plan, canTrust, everyMonth));
+      items.push({
+        ...toItem(record, plan, canTrust, everyMonth),
+        aiOffer: this.aiOffer(record),
+      });
     }
     const waiting = records.find(isConfirmation);
     return {
@@ -563,12 +683,15 @@ export class InboundEmailService {
   ): Promise<InboxResponse> {
     const found = await this.inbox.find(userId, id);
     if (!found) throw notFound();
+    const byAi = found.ai === 'read';
     const email = {
       ...found,
-      dueDate: found.dueDate ?? said.dueDate ?? null,
-      paidOn: found.paidOn ?? said.paidOn ?? null,
+      // What AI read can be corrected; what the email itself says cannot.
+      dueDate: (byAi && said.dueDate) || (found.dueDate ?? said.dueDate ?? null),
+      paidOn: (byAi && said.paidOn) || (found.paidOn ?? said.paidOn ?? null),
       amountMinor:
-        ((found.foreign || found.amountMinor === null) && said.amountMinor) || found.amountMinor,
+        ((byAi || found.foreign || found.amountMinor === null) && said.amountMinor) ||
+        found.amountMinor,
     };
     if (email.status !== 'pending') throw conflict('This email was already handled.');
     let plan: Plan;
@@ -929,9 +1052,10 @@ function toItem(
   plan: Plan,
   canTrust: boolean,
   everyMonth: boolean,
-): InboxItemResponse {
+): Omit<InboxItemResponse, 'aiOffer'> {
   return {
     id: record.id,
+    readByAi: record.ai === 'read',
     receivedAt: record.receivedAt,
     from: record.fromAddress,
     name: billNameFor(record),

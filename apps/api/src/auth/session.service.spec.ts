@@ -37,6 +37,7 @@ describe('SessionService', () => {
       displayName: null,
       currency: 'USD',
       country: null,
+      aiEmailBills: false,
       navBar: [],
     });
     expect(tokens.rows).toHaveLength(1);

@@ -33,9 +33,15 @@ export interface UserResponse {
   currency: CurrencyCode;
   /** Where the person lives; null until they say. */
   country: string | null;
+  /** AI may read the bill emails that PennyPeak cannot read. */
+  aiEmailBills: boolean;
   /** The screens pinned to the phone's bottom bar, in order. Empty means the default bar. */
   navBar: string[];
 }
+
+/** PUT /me/ai-email-bills: turn it on (which is the person's consent) or off. */
+export const updateAiEmailBillsSchema = z.object({ on: z.boolean() }).strict();
+export type UpdateAiEmailBillsData = z.output<typeof updateAiEmailBillsSchema>;
 
 /** At most four screens fit the bar (the fifth slot is More); no screen twice. */
 export const NAV_BAR_MAX = 4;

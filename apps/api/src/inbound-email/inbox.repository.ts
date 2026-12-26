@@ -24,7 +24,14 @@ export interface NewInboxEmail {
   customerRef: string | null;
   hasInterest: boolean;
   paidItems: PaidItem[];
+  /** The email service's id; null for pasted mail and mailboxes. */
+  sourceId: string | null;
+  /** PennyPeak could not read it by itself. */
+  unread: boolean;
 }
+
+/** What was read, as far as AI can change it. */
+export type ReadFields = Omit<NewInboxEmail, 'fromAddress' | 'subject' | 'sourceId' | 'unread'>;
 
 /** What an obligation was before an invoice changed it. */
 export interface EntryBefore {
@@ -60,6 +67,8 @@ export interface InboxEmailRecord extends NewInboxEmail {
   /** ISO timestamp. */
   receivedAt: string;
   status: InboxStatus;
+  /** What AI made of it; null when it was not asked. */
+  ai: 'read' | 'nothing' | null;
   obligationId: string | null;
   /** Set when it was applied without asking. */
   undo: InboxUndo | null;
@@ -83,7 +92,13 @@ export interface InboxRepository {
   create(userId: string, email: NewInboxEmail): Promise<InboxEmailRecord>;
 
   /** The same email already waiting or handled (same kind, number and amount), so the same email twice adds nothing. */
-  existsSame(userId: string, email: NewInboxEmail): Promise<boolean>;
+  existsSame(userId: string, email: NewInboxEmail, exceptId?: string): Promise<boolean>;
+
+  /** True when this very email was filed before: the email service can deliver it twice. */
+  hasSource(userId: string, sourceId: string): Promise<boolean>;
+
+  /** Files AI's answer on a pending email; without `read` there was nothing it could tell. */
+  saveAiAnswer(userId: string, id: string, read: ReadFields | null): Promise<void>;
 
   /** Emails still waiting, newest first. */
   listPending(userId: string): Promise<InboxEmailRecord[]>;

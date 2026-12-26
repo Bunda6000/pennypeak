@@ -68,6 +68,7 @@ describe.skipIf(!process.env.DATABASE_URL)('login, refresh, logout and /me', () 
       displayName: null,
       currency: 'USD',
       country: null,
+      aiEmailBills: false,
       navBar: [],
     });
     expect(JSON.stringify(body)).not.toContain('argon2');
@@ -97,6 +98,7 @@ describe.skipIf(!process.env.DATABASE_URL)('login, refresh, logout and /me', () 
       displayName: null,
       currency: 'USD',
       country: null,
+      aiEmailBills: false,
       navBar: [],
     });
 

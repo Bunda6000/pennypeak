@@ -27,6 +27,8 @@ model User {
   baseCurrency       String    @default("USD") @map("base_currency") @db.Char(3)
   /// Where the person lives (ISO 3166-1 alpha-2); null until they say.
   country            String?   @db.Char(2)
+  /// When the person agreed that AI may read bill emails PennyPeak cannot read; null = no.
+  aiEmailBillsAt     DateTime? @map("ai_email_bills_at")
   locale             String    @default("en")
   /// The screens pinned to the phone's bottom bar, in order. Empty = the default bar.
   navBar             String[]  @default([]) @map("nav_bar")
@@ -510,6 +512,12 @@ model InboundEmail {
   dayOptions      String[]           @default([]) @map("day_options")
   /// What the bill is for (see BillType), when the email says so.
   billType        String?            @map("bill_type")
+  /// The email service's id, to fetch the email again when AI is asked to read it.
+  sourceId        String?            @map("source_id")
+  /// PennyPeak could not read it by itself.
+  unread          Boolean            @default(false)
+  /// What AI made of it: "read" or "nothing"; null when it was not asked.
+  ai              String?
   reference       String?
   customerRef     String?            @map("customer_ref")
   hasInterest     Boolean            @default(false) @map("has_interest")
@@ -526,6 +534,7 @@ model InboundEmail {
 
   @@index([userId, status, receivedAt(sort: Desc)])
   @@index([userId, sender, customerRef])
+  @@index([userId, sourceId])
   @@map("inbound_emails")
 }
 
@@ -639,6 +648,14 @@ model IdeaDismissal {
 }
 
 /// How many times the AI helped with an unclear receipt for a person on a calendar day.
+/// What the AI provider was paid per month ("YYYY-MM"), in millionths of a dollar.
+model AiSpend {
+  month    String @id
+  microUsd BigInt @default(0) @map("micro_usd")
+
+  @@map("ai_spend")
+}
+
 model AiUsage {
   userId String @map("user_id") @db.Uuid
   /// The person's own day, "YYYY-MM-DD".

@@ -34,6 +34,7 @@ export const session = {
     displayName: 'Filip',
     currency: 'MKD',
     country: 'MK',
+    aiEmailBills: false,
     navBar: [],
   },
 };

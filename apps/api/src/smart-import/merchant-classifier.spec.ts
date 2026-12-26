@@ -96,6 +96,7 @@ describe('SmartImportService.classify', () => {
       classify: async () => new Map([['BP', 1]]),
       detectLayout: async () => null,
       readBill: async () => null,
+      readEmailBill: async () => '',
     };
     expect(await make(classifier).classify('u', ['BP', 'BP', 'Unknown'])).toEqual({
       available: true,
@@ -114,6 +115,7 @@ describe('SmartImportService.classify', () => {
       },
       detectLayout: async () => null,
       readBill: async () => null,
+      readEmailBill: async () => '',
     };
     const reply = await make(classifier).classify('u', ['OWN TRANSFER']);
     expect(seen[0]).toHaveLength(3);
@@ -128,6 +130,7 @@ describe('SmartImportService.classify', () => {
       },
       detectLayout: async () => null,
       readBill: async () => null,
+      readEmailBill: async () => '',
     };
     expect(await make(classifier).classify('u', ['BP'])).toEqual({
       available: true,
@@ -258,6 +261,7 @@ describe('SmartImportService.readBill', () => {
       classify: async () => new Map(),
       detectLayout: async () => null,
       readBill,
+      readEmailBill: async () => '',
     };
     return { service: new SmartImportService(prisma as never, clock, classifier), prisma, counts };
   };
@@ -304,5 +308,25 @@ describe('SmartImportService.readBill', () => {
     expect(seen[0]).toBe('ID ############# total 5,00');
     expect(reply.guess?.date).toBeNull();
     await expect(service.readBill('u', { ...input, day: '2026-11-20' })).rejects.toThrow();
+  });
+});
+
+describe('the monthly cap', () => {
+  const reply = (text: string) =>
+    Response.json({
+      content: [{ type: 'text', text }],
+      usage: { input_tokens: 3_000, output_tokens: 100 },
+    });
+
+  it('counts what every answer cost, and asks nothing once the cap is reached', async () => {
+    const add = vi.fn(async () => undefined);
+    const check = vi.fn(async () => undefined);
+    const http = vi.fn(async () => reply('{}'));
+    const ai = new AnthropicMerchantClassifier('k', 'm', http as never, { add, check });
+    await ai.readEmailBill('text');
+    expect(add).toHaveBeenCalledWith(3_000, 100);
+    check.mockRejectedValueOnce(new Error('cap'));
+    await expect(ai.readEmailBill('text')).rejects.toThrow('cap');
+    expect(http).toHaveBeenCalledTimes(1);
   });
 });

@@ -91,6 +91,11 @@ export class AuthService {
     return this.getProfile(userId);
   }
 
+  async setAiEmailBills(userId: string, on: boolean): Promise<UserResponse> {
+    await this.users.setAiEmailBills(userId, on ? new Date() : null);
+    return this.getProfile(userId);
+  }
+
   async setNavBar(userId: string, items: string[]): Promise<UserResponse> {
     await this.users.setNavBar(userId, items);
     return this.getProfile(userId);

@@ -9,6 +9,7 @@ import type {
   InboxStatus,
   InboxUndo,
   NewInboxEmail,
+  ReadFields,
 } from './inbox.repository.js';
 
 const toDay = (value: string | null) => (value ? new Date(`${value}T00:00:00.000Z`) : null);
@@ -35,10 +36,31 @@ interface Row {
   customerRef: string | null;
   hasInterest: boolean;
   paidItems: unknown;
+  sourceId: string | null;
+  unread: boolean;
+  ai: string | null;
   obligationId: string | null;
   autoAppliedAt: Date | null;
   undo: unknown;
 }
+
+const readColumns = (email: ReadFields) => ({
+  kind: email.kind,
+  sender: email.sender,
+  amountMinor: email.amountMinor,
+  foreignCurrency: email.foreign?.currency ?? null,
+  foreignMinor: email.foreign?.amountMinor ?? null,
+  foreignRate: email.foreign?.rate ?? null,
+  foreignRateDay: toDay(email.foreign?.rateDay ?? null),
+  dueDate: toDay(email.dueDate),
+  paidOn: toDay(email.paidOn),
+  dayOptions: email.dayOptions,
+  billType: email.billType,
+  reference: email.reference,
+  customerRef: email.customerRef,
+  hasInterest: email.hasInterest,
+  paidItems: email.paidItems as unknown as object,
+});
 
 function toRecord(row: Row): InboxEmailRecord {
   return {
@@ -67,6 +89,9 @@ function toRecord(row: Row): InboxEmailRecord {
     customerRef: row.customerRef,
     hasInterest: row.hasInterest,
     paidItems: Array.isArray(row.paidItems) ? (row.paidItems as PaidItem[]) : [],
+    sourceId: row.sourceId,
+    unread: row.unread,
+    ai: row.ai as InboxEmailRecord['ai'],
     obligationId: row.obligationId,
     undo: row.autoAppliedAt ? (row.undo as InboxUndo | null) : null,
   };
@@ -133,27 +158,27 @@ export class PrismaInboxRepository implements InboxRepository {
         userId,
         fromAddress: email.fromAddress,
         subject: email.subject,
-        kind: email.kind,
-        sender: email.sender,
-        amountMinor: email.amountMinor,
-        foreignCurrency: email.foreign?.currency,
-        foreignMinor: email.foreign?.amountMinor,
-        foreignRate: email.foreign?.rate,
-        foreignRateDay: toDay(email.foreign?.rateDay ?? null),
-        dueDate: toDay(email.dueDate),
-        paidOn: toDay(email.paidOn),
-        dayOptions: email.dayOptions,
-        billType: email.billType,
-        reference: email.reference,
-        customerRef: email.customerRef,
-        hasInterest: email.hasInterest,
-        paidItems: email.paidItems as unknown as object,
+        sourceId: email.sourceId,
+        unread: email.unread,
+        ...readColumns(email),
       },
     });
     return toRecord(row as unknown as Row);
   }
 
-  async existsSame(userId: string, email: NewInboxEmail): Promise<boolean> {
+  async hasSource(userId: string, sourceId: string): Promise<boolean> {
+    return (await this.prisma.inboundEmail.count({ where: { userId, sourceId } })) > 0;
+  }
+
+  async saveAiAnswer(userId: string, id: string, read: ReadFields | null): Promise<void> {
+    await this.prisma.inboundEmail.updateMany({
+      where: { id, userId, status: 'pending' },
+      data: read ? { ...readColumns(read), ai: 'read' } : { ai: 'nothing' },
+    });
+  }
+
+  async existsSame(userId: string, email: NewInboxEmail, exceptId?: string): Promise<boolean> {
+    const other = exceptId ? { id: { not: exceptId } } : {};
     // The same foreign amount can be converted at another day's rate.
     const amount = email.foreign
       ? { foreignCurrency: email.foreign.currency, foreignMinor: email.foreign.amountMinor }
@@ -162,6 +187,7 @@ export class PrismaInboxRepository implements InboxRepository {
       // No number to go by: the same email read twice in a day (a repeated delivery or check).
       const again = await this.prisma.inboundEmail.findFirst({
         where: {
+          ...other,
           userId,
           fromAddress: email.fromAddress,
           subject: email.subject,
@@ -177,6 +203,7 @@ export class PrismaInboxRepository implements InboxRepository {
     }
     const found = await this.prisma.inboundEmail.findFirst({
       where: {
+        ...other,
         userId,
         kind: email.kind,
         sender: email.sender,

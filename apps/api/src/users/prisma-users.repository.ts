@@ -11,6 +11,7 @@ const userFields = {
   displayName: true,
   baseCurrency: true,
   country: true,
+  aiEmailBillsAt: true,
   navBar: true,
 } as const;
 
@@ -44,6 +45,10 @@ export class PrismaUsersRepository implements UsersRepository {
 
   async setCountry(id: string, country: string): Promise<void> {
     await this.prisma.user.update({ where: { id }, data: { country } });
+  }
+
+  async setAiEmailBills(id: string, at: Date | null): Promise<void> {
+    await this.prisma.user.update({ where: { id }, data: { aiEmailBillsAt: at } });
   }
 
   async setNavBar(id: string, items: string[]): Promise<void> {

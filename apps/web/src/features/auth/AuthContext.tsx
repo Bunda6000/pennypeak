@@ -62,6 +62,8 @@ interface AuthContextValue {
   changeCurrency: (currency: CurrencyCode) => Promise<void>;
   /** Saves where the person lives. Bills read from now on use it; saved ones stay as they are. */
   changeCountry: (country: string) => Promise<void>;
+  /** Whether AI may read the bill emails PennyPeak cannot read. Turning it on is the consent. */
+  changeAiEmailBills: (on: boolean) => Promise<void>;
   /**
    * GET with the access token. If the token has expired (15 minutes), the session is renewed from
    * the refresh cookie and the request is retried once; if that fails the user is logged out.
@@ -314,6 +316,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [authedSend],
   );
 
+  const changeAiEmailBills = useCallback(
+    async (on: boolean) => {
+      const user = await authedSend<UserResponse>('PUT', '/me/ai-email-bills', { on });
+      setState((current) => (current.status === 'authenticated' ? { ...current, user } : current));
+    },
+    [authedSend],
+  );
+
   const value = useMemo(
     () => ({
       state,
@@ -330,6 +340,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       deleteAccount,
       changeCurrency,
       changeCountry,
+      changeAiEmailBills,
       authedGet,
       authedSend,
     }),
@@ -348,6 +359,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       deleteAccount,
       changeCurrency,
       changeCountry,
+      changeAiEmailBills,
       authedGet,
       authedSend,
     ],

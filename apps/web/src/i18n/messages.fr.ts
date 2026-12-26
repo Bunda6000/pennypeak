@@ -149,6 +149,27 @@ export const fr: Partial<Record<MessageKey, string>> = {
   'pick.noMatch': 'Rien ne correspond à « {q} ».',
   'day.which': 'Quel jour est le {day} ?',
   'day.missing': 'Choisissez le jour.',
+  'aiMail.title': 'Laisser l’IA lire les factures que nous ne pouvons pas lire ?',
+  'aiMail.point1':
+    'Le texte de l’e-mail et de son PDF est envoyé à Anthropic, notre fournisseur d’IA. Il peut contenir votre nom et votre adresse.',
+  'aiMail.point2': 'Les longs numéros, comme les numéros de compte, sont d’abord masqués.',
+  'aiMail.point3': 'Seules les factures que PennyPeak ne peut pas lire lui-même sont envoyées.',
+  'aiMail.point4': 'Vous vérifiez chaque réponse avant l’enregistrement.',
+  'aiMail.read': 'Lire avec l’IA',
+  'aiMail.type': 'Saisir moi-même',
+  'aiMail.reading': 'L’IA lit l’e-mail…',
+  'aiMail.readByAi': 'Lu par l’IA. À vérifier.',
+  'aiMail.change': 'Modifier le montant ou la date',
+  'aiMail.nothing': 'L’IA n’a pas trouvé de facture dans cet e-mail. Vous pouvez la saisir.',
+  'aiMail.same': 'Cette facture est déjà dans PennyPeak.',
+  'aiMail.limit':
+    'L’IA a déjà lu 10 factures pour vous aujourd’hui. Réessayez demain ou saisissez-la.',
+  'aiMail.failed': 'L’IA n’a pas pu la lire pour le moment. Réessayez plus tard ou saisissez-la.',
+  'aiMail.gone':
+    'Cet e-mail est trop ancien pour être relu. Transférez-le à nouveau ou saisissez la facture.',
+  'set.aiMail.label': 'Laisser l’IA lire les factures reçues par e-mail',
+  'set.aiMail.hint':
+    'Seulement le texte des factures que PennyPeak ne peut pas lire, longs numéros masqués. Jusqu’à 10 par jour.',
   'inbox.unread': 'Nous n’avons pas pu lire cet e-mail de {name}.',
   'inbox.dueWhen': 'Quelle est son échéance ?',
   'scan.receiptCurrency': 'Devise du reçu',
@@ -568,7 +589,7 @@ export const fr: Partial<Record<MessageKey, string>> = {
   'scan.ai.turnOn': 'Activer',
   'scan.ai.notNow': 'Pas maintenant',
   'scan.ai.settingsNote': 'Vous pouvez modifier cela à tout moment dans les Réglages.',
-  'set.aiBill.title': 'Aide de l’IA pour les tickets',
+  'set.aiBill.title': 'Aide de l’IA',
   'set.aiBill.label': 'Laisser l’IA aider pour les tickets peu clairs',
   'set.aiBill.hint':
     'Seul le texte du ticket est envoyé, avec les longs numéros masqués. Jusqu’à 3 vérifications par jour.',

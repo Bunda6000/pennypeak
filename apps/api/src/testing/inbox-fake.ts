@@ -3,6 +3,7 @@ import type {
   InboxUndo,
   InboxRepository,
   NewInboxEmail,
+  ReadFields,
 } from '../inbound-email/inbox.repository.js';
 
 const sameAmount = (a: NewInboxEmail, b: NewInboxEmail) =>
@@ -56,6 +57,7 @@ export class InMemoryInbox implements InboxRepository {
       id: `inbox-${this.counter}`,
       receivedAt: new Date(Date.UTC(2026, 11, 8, 12, 0, this.counter)).toISOString(),
       status: 'pending' as const,
+      ai: null,
       obligationId: null,
       undo: null,
     };
@@ -63,11 +65,22 @@ export class InMemoryInbox implements InboxRepository {
     return Promise.resolve(row);
   }
 
-  existsSame(userId: string, email: NewInboxEmail): Promise<boolean> {
+  hasSource(userId: string, sourceId: string): Promise<boolean> {
+    return Promise.resolve(this.rows.some((r) => r.userId === userId && r.sourceId === sourceId));
+  }
+
+  saveAiAnswer(userId: string, id: string, read: ReadFields | null): Promise<void> {
+    const row = this.rows.find((r) => r.userId === userId && r.id === id && r.status === 'pending');
+    if (row) Object.assign(row, read ? { ...read, ai: 'read' } : { ai: 'nothing' });
+    return Promise.resolve();
+  }
+
+  existsSame(userId: string, email: NewInboxEmail, exceptId?: string): Promise<boolean> {
     if (!email.reference && email.paidItems.length === 0) {
       return Promise.resolve(
         this.rows.some(
           (r) =>
+            r.id !== exceptId &&
             r.userId === userId &&
             r.fromAddress === email.fromAddress &&
             r.subject === email.subject &&
@@ -81,6 +94,7 @@ export class InMemoryInbox implements InboxRepository {
     return Promise.resolve(
       this.rows.some(
         (r) =>
+          r.id !== exceptId &&
           r.userId === userId &&
           r.status !== 'ignored' &&
           r.kind === email.kind &&

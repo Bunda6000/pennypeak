@@ -18,6 +18,8 @@ export interface MerchantClassifier {
   detectLayout(columns: DetectLayoutData['columns']): Promise<LayoutGuess | null>;
   /** Reads the shop, total and date from a receipt's text; null when none could be found. */
   readBill(text: string): Promise<BillGuess | null>;
+  /** The reply about a bill email, as the model wrote it (see `parseEmailBill`). */
+  readEmailBill(text: string): Promise<string>;
 }
 
 export const MERCHANT_CLASSIFIER = Symbol('MERCHANT_CLASSIFIER');
@@ -33,5 +35,8 @@ export class DisabledMerchantClassifier implements MerchantClassifier {
   }
   readBill(): Promise<BillGuess | null> {
     return Promise.resolve(null);
+  }
+  readEmailBill(): Promise<string> {
+    return Promise.resolve('');
   }
 }

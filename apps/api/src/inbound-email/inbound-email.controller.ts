@@ -8,6 +8,7 @@ import {
   type InboxResponse,
   type PasteEmailData,
   pasteEmailSchema,
+  type ReadWithAiResponse,
   type UntrustSenderData,
   untrustSenderSchema,
 } from '@pennypeak/shared';
@@ -77,7 +78,11 @@ export class InboundEmailController {
     const to = event?.recipients.find((address) => tokenFromAddress(address) !== null);
     // Other events, and mail to an address that is not a bills address, are answered and dropped.
     if (event && to) {
-      await this.emails.receive({ to, ...(await fetchReceivedEmail(event.emailId, apiKey)) });
+      await this.emails.receive({
+        to,
+        sourceId: event.emailId,
+        ...(await fetchReceivedEmail(event.emailId, apiKey)),
+      });
     }
     return { received: true };
   }
@@ -117,6 +122,16 @@ export class InboxController {
     @Body(new ZodValidationPipe<ConfirmInboxData>(confirmInboxSchema)) body: ConfirmInboxData,
   ): Promise<InboxResponse> {
     return this.emails.confirm(user.id, id, body.billIds, body.trustSender, body);
+  }
+
+  /** Asks AI to read an email PennyPeak could not read. Only after the person agreed to it. */
+  @Post(':id/read-with-ai')
+  @HttpCode(HttpStatus.OK)
+  readWithAi(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', UuidParamPipe) id: string,
+  ): Promise<ReadWithAiResponse> {
+    return this.emails.readWithAi(user.id, id);
   }
 
   /** Stop applying a sender's emails automatically. */

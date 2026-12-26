@@ -9,6 +9,7 @@ export function toUserResponse(user: User): UserResponse {
     displayName: user.displayName,
     currency: isCurrencyCode(user.baseCurrency) ? user.baseCurrency : DEFAULT_CURRENCY,
     country: user.country,
+    aiEmailBills: Boolean(user.aiEmailBillsAt),
     navBar: user.navBar,
   };
 }

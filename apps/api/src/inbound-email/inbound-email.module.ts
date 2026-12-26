@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AiModule } from '../ai/ai.module.js';
 import { BillsModule } from '../bills/bills.module.js';
 import { CategoriesModule } from '../categories/categories.module.js';
 import { Clock } from '../common/clock.js';
@@ -14,6 +15,7 @@ import { PrismaInboxRepository } from './prisma-inbox.repository.js';
 
 @Module({
   imports: [
+    AiModule,
     BillsModule,
     CategoriesModule,
     ObligationsModule,

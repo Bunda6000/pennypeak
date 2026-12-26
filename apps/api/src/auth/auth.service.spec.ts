@@ -41,6 +41,7 @@ describe('AuthService.register', () => {
       displayName: null,
       currency: 'USD',
       country: null,
+      aiEmailBills: false,
       navBar: [],
     });
   });

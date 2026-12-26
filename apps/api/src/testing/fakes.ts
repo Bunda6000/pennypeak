@@ -52,6 +52,11 @@ export class InMemoryUsers implements UsersRepository {
     if (row) row.country = country;
   }
 
+  async setAiEmailBills(id: string, at: Date | null): Promise<void> {
+    const row = this.rows.find((u) => u.id === id);
+    if (row) row.aiEmailBillsAt = at;
+  }
+
   async setNavBar(id: string, items: string[]): Promise<void> {
     const row = this.rows.find((u) => u.id === id);
     if (row) row.navBar = items;
@@ -69,6 +74,7 @@ export class InMemoryUsers implements UsersRepository {
       displayName: null,
       baseCurrency: 'USD',
       country: null,
+      aiEmailBillsAt: null,
       navBar: [],
       ...user,
     };

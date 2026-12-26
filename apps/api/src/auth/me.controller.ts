@@ -13,6 +13,8 @@ import {
 import {
   type DeleteAccountData,
   deleteAccountSchema,
+  type UpdateAiEmailBillsData,
+  updateAiEmailBillsSchema,
   type UpdateCountryData,
   updateCountrySchema,
   type UpdateCurrencyData,
@@ -60,6 +62,16 @@ export class MeController {
     @Body(new ZodValidationPipe<UpdateCountryData>(updateCountrySchema)) body: UpdateCountryData,
   ): Promise<UserResponse> {
     return this.auth.setCountry(user.id, body.country);
+  }
+
+  /** Whether AI may read the bill emails PennyPeak cannot read. Turning it on is the consent. */
+  @Put('ai-email-bills')
+  setAiEmailBills(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe<UpdateAiEmailBillsData>(updateAiEmailBillsSchema))
+    body: UpdateAiEmailBillsData,
+  ): Promise<UserResponse> {
+    return this.auth.setAiEmailBills(user.id, body.on);
   }
 
   /** The screens on the phone's bottom bar, in the user's order; follows the account to every device. */
