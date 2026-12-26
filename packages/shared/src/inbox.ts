@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MAX_BULK_PAY } from './bills.js';
+import { isoDateSchema } from './transactions.js';
 
 /** What an email turned out to be. */
 export type InboxEmailKind = 'invoice' | 'payment' | 'unknown';
@@ -7,7 +8,8 @@ export type InboxEmailKind = 'invoice' | 'payment' | 'unknown';
 /**
  * What confirming an email will do:
  * - `update_bill`: an invoice fills in the amount of the planned bill it belongs to.
- * - `new_bill`: an invoice with no planned bill becomes a new planned bill.
+ * - `new_bill`: an invoice with no planned bill becomes a new planned bill, not paid yet. When the
+ *   email does not say when it is due (`dueDate` is null), the person says so when confirming.
  * - `paid_match`: a payment matches a planned bill and the amount agrees; the bill is marked paid.
  * - `paid_differs`: a payment matches a planned bill but the amount is different; needs a look.
  * - `add_expense`: a payment with no planned bill is added as an expense.
@@ -29,6 +31,8 @@ export interface InboxItemResponse {
   id: string;
   receivedAt: string;
   from: string;
+  /** What to call the sender, and the bill made from this email: "EVN". */
+  name: string;
   subject: string;
   kind: InboxEmailKind;
   /** Who sent it when the app knows the sender's layout ("vodovod", "telekom"), else "generic". */
@@ -101,6 +105,8 @@ export const confirmInboxSchema = z.object({
     .max(MAX_BULK_PAY)
     .refine((ids) => new Set(ids).size === ids.length, 'Each bill only once')
     .default([]),
+  /** A new planned bill whose email did not say when it is due. */
+  dueDate: isoDateSchema.optional(),
   /** Apply emails from this sender automatically from now on. */
   trustSender: z.boolean().optional(),
 });

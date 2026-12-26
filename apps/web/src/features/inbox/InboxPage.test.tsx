@@ -34,6 +34,7 @@ const item = (over: Record<string, unknown> = {}) => ({
   id: 'e1',
   receivedAt: '2026-12-08T12:00:00.000Z',
   from: 'e-smetka@smetki.telekom.mk',
+  name: 'Telekom',
   subject: 'Сметка',
   kind: 'invoice',
   sender: 'telekom',
@@ -179,6 +180,64 @@ describe('Review inbox', () => {
     await waitFor(() => expect(screen.queryByText('Applied automatically')).toBeNull());
     expect(JSON.parse(String(api.calls('POST /inbox/untrust')[0]![1]?.body))).toEqual({
       from: 'e-smetka@smetki.telekom.mk',
+    });
+  });
+
+  describe('an invoice nobody planned', () => {
+    const start2 = (over: Record<string, unknown>, bills: unknown[] = [bill]) => {
+      let items: unknown[] = [item({ suggestedBillIds: [], outcome: 'new_bill', ...over })];
+      const d = new Date();
+      const asOf = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      return start({
+        'GET /inbox': () => ({ status: 200, body: { items, trustedSenders: [] } }),
+        [`GET /bills/inbox?tab=due&asOf=${asOf}`]: billsInbox('due', bills),
+        [`GET /bills/inbox?tab=overdue&asOf=${asOf}`]: billsInbox('overdue', []),
+        'POST /inbox/e1/confirm': () => {
+          items = [];
+          return { status: 200, body: {} };
+        },
+      });
+    };
+    const sent = (api: ReturnType<typeof start>) =>
+      JSON.parse(String(api.calls('POST /inbox/e1/confirm')[0]![1]?.body));
+
+    it('is added to the plan without asking which bill it is', async () => {
+      setLanguage('en');
+      const api = start2({ name: 'EVN', dueDate: '2099-01-08' }, []);
+      expect(await screen.findByText(/^EVN, .*4,520.*, due Jan 8, 2099$/)).toBeTruthy();
+      expect(screen.getByText('New planned bill for January 2099. Not paid yet.')).toBeTruthy();
+      expect(screen.queryByText(/Which bill/)).toBeNull();
+      expect(screen.queryByText(/already planned/)).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Add to plan' }));
+      expect(await screen.findByText('Nothing to review.')).toBeTruthy();
+      expect(sent(api)).toEqual({ billIds: [] });
+    });
+
+    it('asks only for a missing due date', async () => {
+      setLanguage('en');
+      const api = start2({ dueDate: null });
+      await userEvent.click(await screen.findByRole('button', { name: 'Add to plan' }));
+      expect(screen.getByRole('alert').textContent).toBe('Choose the due date.');
+      expect(api.calls('POST /inbox/e1/confirm')).toHaveLength(0);
+      await userEvent.type(screen.getByLabelText(/When is it due/), '2027-01-08');
+      expect(screen.queryByRole('alert')).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Add to plan' }));
+      expect(await screen.findByText('Nothing to review.')).toBeTruthy();
+      expect(sent(api)).toEqual({ billIds: [], dueDate: '2027-01-08' });
+    });
+
+    it('can still belong to a planned bill, and back', async () => {
+      setLanguage('en');
+      const api = start2({});
+      const other = { name: 'Belongs to a bill I already planned' };
+      await userEvent.click(await screen.findByRole('button', other));
+      await userEvent.click(screen.getByRole('button', { name: 'It is a new bill' }));
+      expect(screen.getByRole('button', { name: 'Add to plan' })).toBeTruthy();
+      await userEvent.click(screen.getByRole('button', other));
+      await userEvent.click(screen.getByRole('radio'));
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+      expect(await screen.findByText('Nothing to review.')).toBeTruthy();
+      expect(sent(api)).toEqual({ billIds: ['b1'] });
     });
   });
 

@@ -10,6 +10,7 @@ import { localDay } from '../../format';
 import { useT } from '../../i18n/translate';
 import { formatMoney } from '../../money';
 import { useAuth } from '../auth/AuthContext';
+import { formatMonth } from '../spending/months';
 import { formatDueDate } from '../obligations/obligationText';
 import { ForwardingPanel } from './ForwardingPanel';
 import { MailboxPanel } from './MailboxPanel';
@@ -25,6 +26,11 @@ const quiet = `${button} border border-gray-300 bg-white text-gray-800 hover:bg-
 
 /** "4 Dec" style day for a "YYYY-MM-DD" string. */
 const dayText = (value: string) => formatDueDate({ dueDate: value });
+/** The same with the year when it is not this one: around New Year a bare "Jan 8" is unclear. */
+const dueText = (value: string) =>
+  value.slice(0, 4) === localDay().slice(0, 4)
+    ? dayText(value)
+    : `${dayText(value)}, ${value.slice(0, 4)}`;
 
 function billLabel(bill: BillResponse): string {
   return `${bill.obligationName} · ${formatDueDate(bill)} · ${formatMoney(bill.amountMinor)}`;
@@ -40,27 +46,33 @@ function Card({
   item: InboxItemResponse;
   bills: BillResponse[];
   busy: boolean;
-  onConfirm: (ids: string[], trust: boolean) => void;
+  onConfirm: (ids: string[], trust: boolean, dueDate?: string) => void;
   onIgnore: () => void;
 }) {
   const { t } = useT();
   const [fixing, setFixing] = useState(false);
   const [chosen, setChosen] = useState<string[]>([]);
   const [trust, setTrust] = useState(false);
+  const [due, setDue] = useState('');
+  const [askDue, setAskDue] = useState(false);
   const suggested = item.suggestedBillIds
     .map((id) => bills.find((b) => b.id === id))
     .filter((b): b is BillResponse => b !== undefined);
   const invoice = item.kind === 'invoice';
   const headline = invoice
-    ? t('inbox.invoice', {
+    ? t(item.dueDate ? 'inbox.invoice' : 'inbox.invoiceNoDue', {
+        name: item.name,
         amount: item.amountMinor === null ? '?' : formatMoney(item.amountMinor),
-        due: item.dueDate ? dayText(item.dueDate) : '?',
+        due: item.dueDate ? dueText(item.dueDate) : '',
       })
     : t('inbox.payment', {
         amount: item.amountMinor === null ? '?' : formatMoney(item.amountMinor),
         day: item.paidOn ? dayText(item.paidOn) : t('inbox.today'),
       });
   const ready = !fixing && item.outcome !== 'review' && item.amountMinor !== null;
+  // An invoice nobody planned: it goes into the plan, and only a missing due date is asked for.
+  const newBill = ready && item.outcome === 'new_bill';
+  const needsDue = newBill && !item.dueDate;
   const paid = item.amountMinor === null ? '?' : formatMoney(item.amountMinor);
   const planned = item.plannedAmountMinor === null ? '?' : formatMoney(item.plannedAmountMinor);
   const billNames = suggested.map(billLabel).join(', ');
@@ -80,12 +92,37 @@ function Card({
         >
           {item.outcome === 'update_bill' && t('inbox.setOn', { bill: billNames })}
           {item.outcome === 'new_bill' &&
-            t('inbox.newBill', { name: item.from.split('@')[1] ?? item.from })}
+            item.dueDate &&
+            t('inbox.newBill', { month: formatMonth(item.dueDate.slice(0, 7)) })}
           {item.outcome === 'paid_match' && t('inbox.paidMatch', { planned, bill: billNames })}
           {item.outcome === 'paid_differs' &&
             t('inbox.paidDiffers', { planned, paid, bill: billNames })}
           {item.outcome === 'add_expense' && t('inbox.addExpense')}
         </p>
+      )}
+      {needsDue && (
+        <div className="mt-2">
+          <label htmlFor={`due-${item.id}`} className="block text-sm text-gray-800">
+            {t('inbox.newBillWhen')}
+          </label>
+          <input
+            id={`due-${item.id}`}
+            type="date"
+            className="mt-1 min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3 py-2"
+            value={due}
+            onChange={(e) => {
+              setDue(e.target.value);
+              setAskDue(false);
+            }}
+            aria-invalid={askDue || undefined}
+            aria-describedby={askDue ? `due-error-${item.id}` : undefined}
+          />
+          {askDue && (
+            <p id={`due-error-${item.id}`} role="alert" className="mt-1 text-sm text-red-700">
+              {t('inbox.dueMissing')}
+            </p>
+          )}
+        </div>
       )}
       {!ready && !fixing && <p className="mt-2 text-sm text-gray-600">{t('inbox.noMatch')}</p>}
 
@@ -130,17 +167,22 @@ function Card({
             type="button"
             className={primary}
             disabled={busy}
-            onClick={() =>
+            onClick={() => {
+              if (needsDue && !due) {
+                setAskDue(true);
+                return;
+              }
               onConfirm(
                 suggested.map((b) => b.id),
                 trust,
-              )
-            }
+                needsDue ? due : undefined,
+              );
+            }}
           >
-            {t('inbox.confirm')}
+            {t(newBill ? 'inbox.addToPlan' : 'inbox.confirm')}
           </button>
         )}
-        {fixing ? (
+        {newBill ? null : fixing ? (
           <button
             type="button"
             className={primary}
@@ -158,6 +200,16 @@ function Card({
           {t('inbox.ignore')}
         </button>
       </div>
+      {item.outcome === 'new_bill' && bills.length > 0 && (
+        <button
+          type="button"
+          className="mt-2 min-h-11 text-sm text-emerald-700 underline"
+          disabled={busy}
+          onClick={() => setFixing(!fixing)}
+        >
+          {t(fixing ? 'inbox.isNewBill' : 'inbox.otherBill')}
+        </button>
+      )}
     </li>
   );
 }
@@ -282,11 +334,12 @@ export function InboxPage() {
                   item={item}
                   bills={load.bills}
                   busy={busy}
-                  onConfirm={(ids, trust) =>
+                  onConfirm={(ids, trust, dueDate) =>
                     act(() =>
                       authedSend('POST', `/inbox/${item.id}/confirm`, {
                         billIds: ids,
                         ...(trust && { trustSender: true }),
+                        ...(dueDate && { dueDate }),
                       }),
                     )
                   }

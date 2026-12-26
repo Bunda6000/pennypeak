@@ -291,12 +291,67 @@ describe('what an email does to the plan', () => {
     expect(inbox.rows[0]!.obligationId).toBeTruthy();
   });
 
-  it('keeps an invoice due far ahead for the person to decide', async () => {
+  const EVN = {
+    from: 'efaktura@evnservice.mk',
+    subject: 'Вашата фактура од EVN Home 1100000001',
+    text: 'Вашата фактура за електрична енергија ФЕ-1100000001 за број на корисник 100000001, на износ од 3695.00 денари и со рок на плаќање до 08.12.2026.',
+  };
+  const planned = async (month: string, ref: string) =>
+    (await bills.list(A, month)).bills.find((b) => b.invoiceRef === ref);
+
+  it('names an EVN bill and puts it under Electricity, unpaid', async () => {
+    await service.paste(A, EVN);
+    const item = (await service.list(A)).items[0]!;
+    expect(item).toMatchObject({ outcome: 'new_bill', name: 'EVN', dueDate: '2026-12-08' });
+    await service.confirm(A, item.id);
+    expect(await planned('2026-12', '1100000001')).toMatchObject({
+      obligationName: 'EVN',
+      categoryName: 'Electricity',
+      amountMinor: 369_500,
+      paidOn: null,
+    });
+  });
+
+  it('plans the next invoice as its own bill while the last one is still unpaid', async () => {
+    await service.paste(A, EVN);
+    await service.confirm(A, (await service.list(A)).items[0]!.id);
+    await service.paste(A, {
+      ...EVN,
+      text: EVN.text
+        .replace('1100000001', '1100000002')
+        .replace('3695.00', '4000.00')
+        .replace('08.12.2026', '08.01.2027'),
+    });
+    const item = (await service.list(A)).items[0]!;
+    expect(item.outcome).toBe('new_bill');
+    await service.confirm(A, item.id);
+    expect(await planned('2026-12', '1100000001')).toMatchObject({ amountMinor: 369_500 });
+    expect(await planned('2027-01', '1100000002')).toMatchObject({ amountMinor: 400_000 });
+  });
+
+  it('asks only for the due date when the email does not say it', async () => {
+    await inbox.trust(A, EVN.from);
+    await service.paste(A, {
+      ...EVN,
+      text: EVN.text.replace(' и со рок на плаќање до 08.12.2026', ''),
+    });
+    const item = (await service.list(A)).items[0]!;
+    expect(item).toMatchObject({ outcome: 'new_bill', dueDate: null });
+    expect((await failure(service.confirm(A, item.id))).getStatus()).toBe(400);
+    await service.confirm(A, item.id, [], false, '2026-12-15');
+    expect(await planned('2026-12', '1100000001')).toMatchObject({ dueDate: '2026-12-15' });
+  });
+
+  it('plans an invoice due far ahead, but never without asking', async () => {
+    await inbox.trust(A, 'e-smetka@smetki.telekom.mk');
     await service.paste(A, {
       ...TELEKOM_INVOICE,
       text: TELEKOM_INVOICE.text.replace('21.12.2026', '21.04.2027'),
     });
-    expect((await service.list(A)).items[0]!.outcome).toBe('review');
+    const item = (await service.list(A)).items[0]!;
+    expect(item.outcome).toBe('new_bill');
+    await service.confirm(A, item.id);
+    expect(await planned('2027-04', '100000000001')).toMatchObject({ dueDate: '2027-04-21' });
   });
 
   it('marks the planned bill paid when the payment agrees with the plan', async () => {

@@ -80,6 +80,17 @@ export class BillsService {
   }
 
   /**
+   * Creates the bill of one obligation in one month, however far ahead: for an invoice that already
+   * arrived, so nothing is invented. A bill that exists is left as it is.
+   */
+  async createFor(userId: string, obligationId: string, month: string): Promise<void> {
+    const found = (await this.obligations.list(userId)).find((o) => o.id === obligationId);
+    if (found && isDueInMonth(scheduleOf(found), month)) {
+      await this.bills.createMissing(userId, [newBill(found, month)]);
+    }
+  }
+
+  /**
    * Catching up: creates every bill that should exist and does not, from the month each obligation
    * was entered (or its first month, if that is later) up to next month. So a month in which the
    * user never opened Bills still shows its unpaid bills as overdue. Safe to repeat.

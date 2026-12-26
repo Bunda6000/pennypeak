@@ -89,6 +89,17 @@ const SENDER_LABELS: Partial<Record<EmailSender, string>> = {
   vodovod: 'Water',
   telekom: 'Telekom',
 };
+/** Suppliers whose address says less than their name, by the end of the domain. */
+const SUPPLIER_DOMAINS: { domain: string; name: string }[] = [
+  { domain: 'evnservice.mk', name: 'EVN' },
+  { domain: 'evn.mk', name: 'EVN' },
+];
+/** The default category of the suppliers above, for their first bill. */
+const SUPPLIER_CATEGORIES: Record<string, string> = {
+  Water: 'Water',
+  Telekom: 'Phone & internet',
+  EVN: 'Electricity',
+};
 /** The category a new bill or expense gets when nothing is known about the sender. */
 const DEFAULT_CATEGORY = 'Miscellaneous';
 
@@ -96,7 +107,11 @@ const DEFAULT_CATEGORY = 'Miscellaneous';
 export function billNameFor(email: { sender: string; fromAddress: string }): string {
   const known = SENDER_LABELS[email.sender as EmailSender];
   if (known) return known;
-  const domain = email.fromAddress.split('@')[1] ?? '';
+  const domain = (email.fromAddress.split('@')[1] ?? '').toLowerCase();
+  const supplier = SUPPLIER_DOMAINS.find(
+    (s) => domain === s.domain || domain.endsWith(`.${s.domain}`),
+  );
+  if (supplier) return supplier.name;
   const parts = domain.split('.').filter(Boolean);
   const label = parts.length > 1 ? parts[parts.length - 2]! : (parts[0] ?? 'Bill');
   return (label.charAt(0).toUpperCase() + label.slice(1)).slice(0, 60);
@@ -289,6 +304,8 @@ export class InboundEmailService {
     if (!trusted.includes(record.fromAddress)) return;
     const plan = await this.plan(userId, record, await this.billRecords.listUnpaid(userId));
     if (plan.outcome === 'review' || plan.outcome === 'paid_differs') return;
+    // Without a due date, or with one far ahead (it may be misread), the person has a look first.
+    if (plan.outcome === 'new_bill' && !(record.dueDate && this.isSoon(record.dueDate))) return;
     try {
       await this.apply(userId, record, plan);
     } catch (error) {
@@ -352,10 +369,10 @@ export class InboundEmailService {
       if (byRef) return { outcome: 'update_bill', billIds: [byRef.id], plannedMinor: null };
       const mine = await this.knownBills(userId, email, unpaid);
       const month = email.dueDate?.slice(0, 7);
-      const same = mine.find((b) => b.period === month) ?? mine[0];
+      // A bill of another month that already has its own invoice is still to be paid by itself.
+      const same = mine.find((b) => b.period === month) ?? mine.find((b) => !b.invoiceRef);
       if (same) return { outcome: 'update_bill', billIds: [same.id], plannedMinor: null };
-      // No bill in the plan: it can be planned from the email if it says when it is due.
-      if (!email.dueDate || email.dueDate.slice(0, 7) > this.nextMonth()) return review;
+      // Nobody planned it: an invoice is something still to be paid, so it goes into the plan.
       return { outcome: 'new_bill', billIds: [], plannedMinor: null };
     }
     if (email.kind === 'payment') {
@@ -379,6 +396,11 @@ export class InboundEmailService {
     return review;
   }
 
+  /** Due next month or earlier. */
+  private isSoon(day: string): boolean {
+    return day.slice(0, 7) <= this.nextMonth();
+  }
+
   private nextMonth(): string {
     const now = this.clock.now();
     const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
@@ -388,15 +410,18 @@ export class InboundEmailService {
   /**
    * The person confirmed the email. With bills chosen, an invoice fills in the amount of that one
    * bill and a payment pays those bills. Without, PennyPeak does what the email says (see `Plan`).
+   * `dueDate` is asked for a new bill whose email did not say it.
    */
   async confirm(
     userId: string,
     id: string,
     billIds: string[] = [],
     trustSender = false,
+    dueDate?: string,
   ): Promise<InboxResponse> {
-    const email = await this.inbox.find(userId, id);
-    if (!email) throw notFound();
+    const found = await this.inbox.find(userId, id);
+    if (!found) throw notFound();
+    const email = { ...found, dueDate: found.dueDate ?? dueDate ?? null };
     if (email.status !== 'pending') throw conflict('This email was already handled.');
     let plan: Plan;
     if (billIds.length > 0) {
@@ -461,7 +486,7 @@ export class InboundEmailService {
       startMonth: month,
       endMonth: month,
     });
-    await this.bills.generate(userId, month);
+    await this.bills.createFor(userId, obligation.id, month);
     const [bill] = await this.billRecords.listForObligation(userId, obligation.id);
     if (!bill) throw conflict('The bill could not be planned.');
     await this.bills.update(userId, bill.id, {
@@ -498,7 +523,7 @@ export class InboundEmailService {
     });
   }
 
-  /** The category of this sender's earlier bills; else "Miscellaneous"; else the first one there is. */
+  /** The category of this sender's earlier bills; else the supplier's own; else "Miscellaneous"; else the first one there is. */
   private async categoryFor(userId: string, email: InboxEmailRecord): Promise<string> {
     const obligationId = await this.inbox.knownObligation(
       userId,
@@ -511,8 +536,10 @@ export class InboundEmailService {
       if (bill) return bill.categoryId;
     }
     const all = (await this.categories.list(userId, false)).groups.flatMap((g) => g.categories);
+    const named = (name: string | undefined) =>
+      all.find((c) => c.name.toLowerCase() === name?.toLowerCase());
     const fallback =
-      all.find((c) => c.name.toLowerCase() === DEFAULT_CATEGORY.toLowerCase()) ?? all[0];
+      named(SUPPLIER_CATEGORIES[billNameFor(email)]) ?? named(DEFAULT_CATEGORY) ?? all[0];
     if (!fallback) throw invalid('Create a category first.');
     return fallback.id;
   }
@@ -556,6 +583,7 @@ function toItem(record: InboxEmailRecord, plan: Plan, canTrust: boolean): InboxI
     id: record.id,
     receivedAt: record.receivedAt,
     from: record.fromAddress,
+    name: billNameFor(record),
     subject: record.subject,
     kind: record.kind,
     sender: record.sender,
