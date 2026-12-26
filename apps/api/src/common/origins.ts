@@ -1,9 +1,12 @@
-/** The address the app is served from since the rename to PennyPeak. */
-const PRODUCTION_WEB_ORIGIN = 'https://pennypeak.vercel.app';
+/**
+ * The addresses the app is served from. The first one is used in links the app sends by email; the
+ * second still works for people who saved it.
+ */
+const PRODUCTION_WEB_ORIGINS = ['https://pennypeak.mijakforge.com', 'https://pennypeak.vercel.app'];
 
 /**
  * WEB_ORIGIN may list several comma-separated origins (e.g. two web domains). In production the
- * PennyPeak address is always allowed, first, even if WEB_ORIGIN still lists only the old one:
+ * PennyPeak addresses are always allowed, first, even if WEB_ORIGIN lists only an old one:
  * a missing origin makes every login renewal fail with 403 and logs users out on every visit.
  */
 export function allowedOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
@@ -12,5 +15,5 @@ export function allowedOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
     .map((origin) => origin.trim())
     .filter(Boolean);
   if (env.NODE_ENV !== 'production') return listed;
-  return [PRODUCTION_WEB_ORIGIN, ...listed.filter((origin) => origin !== PRODUCTION_WEB_ORIGIN)];
+  return [...new Set([...PRODUCTION_WEB_ORIGINS, ...listed])];
 }

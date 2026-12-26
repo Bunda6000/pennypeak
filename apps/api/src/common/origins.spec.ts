@@ -14,11 +14,19 @@ describe('allowedOrigins', () => {
       NODE_ENV: 'production',
       WEB_ORIGIN: 'https://nestmint.vercel.app',
     });
-    expect(old).toEqual(['https://pennypeak.vercel.app', 'https://nestmint.vercel.app']);
+    expect(old).toEqual([
+      'https://pennypeak.mijakforge.com',
+      'https://pennypeak.vercel.app',
+      'https://nestmint.vercel.app',
+    ]);
     const both = allowedOrigins({
       NODE_ENV: 'production',
       WEB_ORIGIN: 'https://nestmint.vercel.app,https://pennypeak.vercel.app',
     });
-    expect(both).toEqual(['https://pennypeak.vercel.app', 'https://nestmint.vercel.app']);
+    expect(both).toEqual([
+      'https://pennypeak.mijakforge.com',
+      'https://pennypeak.vercel.app',
+      'https://nestmint.vercel.app',
+    ]);
   });
 });

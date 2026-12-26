@@ -23,6 +23,7 @@ describe('loadAuthConfig', () => {
     });
     expect(config.cookieSecure).toBe(true);
     expect(config.allowedOrigins).toEqual([
+      'https://pennypeak.mijakforge.com',
       'https://pennypeak.vercel.app',
       'https://a.test',
       'https://b.test',
