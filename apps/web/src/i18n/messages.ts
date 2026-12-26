@@ -1000,6 +1000,9 @@ export const en = {
   'ofm.until': 'Until month (optional)',
   'itm.extraOn': 'Extra payment on {name}',
   'itm.payOff': 'Pay off {name}',
+  'itm.editInstallment': 'Edit installment plan',
+  'isf.fixed':
+    'The amounts and months of a running plan cannot change. If they are wrong, delete the plan and add it again.',
   'itm.editLoan': 'Edit loan',
   'itm.rateFor': 'Rate change for {name}',
   'itm.editBill': 'Edit bill',
@@ -2385,6 +2388,9 @@ export const mk: Partial<Record<MessageKey, string>> = {
   'ofm.until': 'До месец (незадолжително)',
   'itm.extraOn': 'Дополнителна уплата за {name}',
   'itm.payOff': 'Отплати ја {name}',
+  'itm.editInstallment': 'Уреди план на рати',
+  'isf.fixed':
+    'Износите и месеците на план што тече не можат да се менуваат. Ако се погрешни, избришете го планот и додајте го повторно.',
   'itm.editLoan': 'Уреди заем',
   'itm.rateFor': 'Промена на каматна стапка за {name}',
   'itm.editBill': 'Уреди сметка',

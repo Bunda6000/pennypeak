@@ -5,6 +5,7 @@ import type {
   CreateLoanData,
   CreateObligationData,
   CreateRateChangeData,
+  EditInstallmentData,
   PayOffLoanData,
   ObligationResponse,
 } from '@pennypeak/shared';
@@ -12,6 +13,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { localDay } from '../../format';
 import { formatMoney } from '../../money';
+import { InstallmentForm } from './InstallmentForm';
 import { describeInstallmentPlan, describeInstallmentProgress } from './installmentText';
 import { LoanForm } from './LoanForm';
 import { ExtraPaymentForm } from './ExtraPaymentForm';
@@ -36,6 +38,7 @@ interface ObligationItemProps {
   locked: boolean;
   onEdit: (values: CreateObligationData) => Promise<void>;
   onEditLoan: (values: CreateLoanData) => Promise<void>;
+  onEditInstallment: (values: EditInstallmentData) => Promise<void>;
   onRateChange: (values: CreateRateChangeData) => Promise<void>;
   onExtraPayment: (values: CreateExtraPaymentData) => Promise<void>;
   onPayOff: (values: PayOffLoanData) => Promise<void>;
@@ -55,6 +58,7 @@ export function ObligationItem({
   locked,
   onEdit,
   onEditLoan,
+  onEditInstallment,
   onRateChange,
   onExtraPayment,
   onPayOff,
@@ -143,6 +147,23 @@ export function ObligationItem({
     );
   }
 
+  if (editing && obligation.installment) {
+    return (
+      <li className="p-3">
+        <p className="mb-3 font-medium">{t('itm.editInstallment')}</p>
+        <InstallmentForm
+          groups={groups}
+          initial={obligation}
+          onSave={async (values) => {
+            await onEditInstallment(values);
+            stop();
+          }}
+          onCancel={stop}
+        />
+      </li>
+    );
+  }
+
   if (editing) {
     return (
       <li className="p-3">
@@ -216,7 +237,7 @@ export function ObligationItem({
         <Link
           to={`/obligations/${obligation.id}/history`}
           aria-label={t('itm.historyOf', { name: obligation.name })}
-          className={`${small} inline-block`}
+          className={`${small} inline-flex items-center justify-center`}
         >
           {t('itm.history')}
         </Link>
@@ -253,17 +274,15 @@ export function ObligationItem({
             {t('itm.rateBtn')}
           </button>
         )}
-        {!obligation.installment && (
-          <button
-            type="button"
-            disabled={locked}
-            aria-label={t('itm.editAria', { label })}
-            onClick={() => start('edit')}
-            className={small}
-          >
-            {t('itm.edit')}
-          </button>
-        )}
+        <button
+          type="button"
+          disabled={locked}
+          aria-label={t('itm.editAria', { label })}
+          onClick={() => start('edit')}
+          className={small}
+        >
+          {t('itm.edit')}
+        </button>
         <button
           type="button"
           disabled={locked}

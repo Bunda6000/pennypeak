@@ -2,9 +2,12 @@ import {
   type CategoryGroupResponse,
   type CreateInstallmentData,
   createInstallmentSchema,
+  type EditInstallmentData,
+  editInstallmentSchema,
   fieldErrors,
   MAX_OBLIGATION_NAME_LENGTH,
   MAX_PAYEE_LENGTH,
+  type ObligationResponse,
 } from '@pennypeak/shared';
 import { useT } from '../../i18n/translate';
 import { type FormEvent, useState } from 'react';
@@ -14,12 +17,14 @@ import { parseAmount } from '../spending/amount';
 import { CategoryPicker } from '../spending/CategoryPicker';
 import { previewInstallmentPlan } from './installmentText';
 
-interface InstallmentFormProps {
+/** Called with checked values. Throw the ApiError to show the server's message in the form. */
+type InstallmentFormProps = {
   groups: CategoryGroupResponse[];
-  /** Called with checked values. Throw the ApiError to show the server's message in the form. */
-  onSave: (values: CreateInstallmentData) => Promise<void>;
   onCancel: () => void;
-}
+} & (
+  | { initial?: undefined; onSave: (values: CreateInstallmentData) => Promise<void> }
+  | { initial: ObligationResponse; onSave: (values: EditInstallmentData) => Promise<void> }
+);
 
 const input = 'mt-1 w-full rounded-xl border border-gray-300 bg-white px-3 py-2';
 const label = 'text-sm font-medium text-gray-700';
@@ -61,16 +66,20 @@ function AmountField({ id, title, value, onChange, error }: AmountFieldProps) {
   );
 }
 
-/** A purchase paid to the seller in installments: the total, the first one and the regular one. */
-export function InstallmentForm({ groups, onSave, onCancel }: InstallmentFormProps) {
+/**
+ * A purchase paid to the seller in installments: the total, the first one and the regular one.
+ * With `initial`, changes the details of a plan that is running.
+ */
+export function InstallmentForm(props: InstallmentFormProps) {
+  const { groups, initial, onCancel } = props;
   const { t } = useT();
-  const [name, setName] = useState('');
-  const [seller, setSeller] = useState('');
-  const [categoryId, setCategoryId] = useState('');
+  const [name, setName] = useState(initial?.name ?? '');
+  const [seller, setSeller] = useState(initial?.payee ?? '');
+  const [categoryId, setCategoryId] = useState(initial?.categoryId ?? '');
   const [totalText, setTotalText] = useState('');
   const [firstText, setFirstText] = useState('');
   const [regularText, setRegularText] = useState('');
-  const [dueDay, setDueDay] = useState('');
+  const [dueDay, setDueDay] = useState(initial ? String(initial.dueDay) : '');
   const [startMonth, setStartMonth] = useState(localDay().slice(0, 7));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
@@ -90,11 +99,22 @@ export function InstallmentForm({ groups, onSave, onCancel }: InstallmentFormPro
     if (saving) return;
     setProblem(null);
 
-    const result = createInstallmentSchema.safeParse({
+    const details = {
       name,
       payee: seller,
       categoryId: categoryId === '' ? undefined : categoryId,
       dueDay: dueDay.trim() === '' ? undefined : Number(dueDay),
+    };
+    if (props.initial) {
+      const edited = editInstallmentSchema.safeParse(details);
+      setErrors(edited.success ? {} : fieldErrors(edited.error));
+      const { onSave } = props;
+      if (edited.success) await save(() => onSave(edited.data));
+      return;
+    }
+
+    const result = createInstallmentSchema.safeParse({
+      ...details,
       startMonth,
       contractTotalMinor: total.status === 'ok' ? total.value : undefined,
       firstInstallmentMinor: first.status === 'ok' ? first.value : undefined,
@@ -115,10 +135,14 @@ export function InstallmentForm({ groups, onSave, onCancel }: InstallmentFormPro
       return;
     }
     setErrors({});
+    const { onSave } = props;
+    await save(() => onSave(result.data));
+  }
 
+  async function save(send: () => Promise<void>) {
     setSaving(true);
     try {
-      await onSave(result.data);
+      await send();
     } catch (error) {
       if (error instanceof ApiError) {
         setErrors(error.details);
@@ -130,6 +154,25 @@ export function InstallmentForm({ groups, onSave, onCancel }: InstallmentFormPro
       setSaving(false);
     }
   }
+
+  const dueDayField = (
+    <div>
+      <label htmlFor="plan-due-day" className={label}>
+        {t('isf.dueDay')}
+      </label>
+      <input
+        id="plan-due-day"
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        value={dueDay}
+        onChange={(event) => setDueDay(event.target.value)}
+        aria-invalid={errors.dueDay ? true : undefined}
+        className={input}
+      />
+      <FieldError message={errors.dueDay} />
+    </div>
+  );
 
   return (
     <form onSubmit={(event) => void handleSubmit(event)} noValidate className="flex flex-col gap-4">
@@ -173,66 +216,60 @@ export function InstallmentForm({ groups, onSave, onCancel }: InstallmentFormPro
         error={errors.categoryId}
       />
 
-      <AmountField
-        id="plan-total"
-        title={t('isf.total')}
-        value={totalText}
-        onChange={setTotalText}
-        error={errors.contractTotalMinor}
-      />
-
-      <div className="grid grid-cols-2 gap-3">
-        <AmountField
-          id="plan-first"
-          title={t('isf.first')}
-          value={firstText}
-          onChange={setFirstText}
-          error={errors.firstInstallmentMinor}
-        />
-        <AmountField
-          id="plan-regular"
-          title={t('isf.regular')}
-          value={regularText}
-          onChange={setRegularText}
-          error={errors.regularInstallmentMinor}
-        />
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label htmlFor="plan-start" className={label}>
-            {t('isf.start')}
-          </label>
-          <input
-            id="plan-start"
-            type="month"
-            value={startMonth}
-            onChange={(event) => setStartMonth(event.target.value)}
-            aria-invalid={errors.startMonth ? true : undefined}
-            className={input}
+      {initial ? (
+        <>
+          {dueDayField}
+          <p className="-mt-2 text-sm text-gray-600">{t('isf.fixed')}</p>
+        </>
+      ) : (
+        <>
+          <AmountField
+            id="plan-total"
+            title={t('isf.total')}
+            value={totalText}
+            onChange={setTotalText}
+            error={errors.contractTotalMinor}
           />
-          <FieldError message={errors.startMonth} />
-        </div>
-        <div>
-          <label htmlFor="plan-due-day" className={label}>
-            {t('isf.dueDay')}
-          </label>
-          <input
-            id="plan-due-day"
-            type="text"
-            inputMode="numeric"
-            autoComplete="off"
-            value={dueDay}
-            onChange={(event) => setDueDay(event.target.value)}
-            aria-invalid={errors.dueDay ? true : undefined}
-            className={input}
-          />
-          <FieldError message={errors.dueDay} />
-        </div>
-      </div>
-      <p aria-live="polite" className="-mt-2 min-h-5 text-sm text-gray-600">
-        {preview ?? t('isf.lastHint')}
-      </p>
+
+          <div className="grid grid-cols-2 gap-3">
+            <AmountField
+              id="plan-first"
+              title={t('isf.first')}
+              value={firstText}
+              onChange={setFirstText}
+              error={errors.firstInstallmentMinor}
+            />
+            <AmountField
+              id="plan-regular"
+              title={t('isf.regular')}
+              value={regularText}
+              onChange={setRegularText}
+              error={errors.regularInstallmentMinor}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="plan-start" className={label}>
+                {t('isf.start')}
+              </label>
+              <input
+                id="plan-start"
+                type="month"
+                value={startMonth}
+                onChange={(event) => setStartMonth(event.target.value)}
+                aria-invalid={errors.startMonth ? true : undefined}
+                className={input}
+              />
+              <FieldError message={errors.startMonth} />
+            </div>
+            {dueDayField}
+          </div>
+          <p aria-live="polite" className="-mt-2 min-h-5 text-sm text-gray-600">
+            {preview ?? t('isf.lastHint')}
+          </p>
+        </>
+      )}
 
       {errors.form && (
         <p role="alert" className="text-sm text-red-700">
@@ -251,7 +288,7 @@ export function InstallmentForm({ groups, onSave, onCancel }: InstallmentFormPro
           disabled={saving}
           className="flex-1 min-h-11 rounded-xl bg-emerald-700 shadow-sm hover:bg-emerald-800 px-4 py-3 text-base font-medium text-white disabled:opacity-50"
         >
-          {saving ? t('common.saving') : t('isf.save')}
+          {saving ? t('common.saving') : t(initial ? 'itm.saveChanges' : 'isf.save')}
         </button>
         <button
           type="button"

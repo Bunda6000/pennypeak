@@ -356,6 +356,18 @@ export const createInstallmentSchema = z
 export type CreateInstallmentInput = z.input<typeof createInstallmentSchema>;
 export type CreateInstallmentData = z.output<typeof createInstallmentSchema>;
 
+/** What can change on a running plan: its amounts and months fix the installments (ADR-021). */
+export const editInstallmentSchema = z
+  .object({
+    name: nameSchema,
+    payee: payeeSchema,
+    categoryId: categoryIdSchema,
+    dueDay: dueDaySchema,
+  })
+  .strict();
+
+export type EditInstallmentData = z.output<typeof editInstallmentSchema>;
+
 /**
  * A rate change: from `effectiveMonth` on, the loan has this rate and this monthly payment (typed
  * in from the bank's letter, not worked out). Months before it keep what they had. A second change

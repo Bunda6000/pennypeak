@@ -1157,7 +1157,7 @@ describe('ObligationsPage: installment plans', () => {
     },
   });
 
-  it('shows the plan, the amount left and the installments left, without an Edit button', async () => {
+  it('shows the plan, the amount left and the installments left', async () => {
     fakeApi([kirbyRow()]);
     renderPage();
     await loaded();
@@ -1166,7 +1166,34 @@ describe('ObligationsPage: installment plans', () => {
     ).toBeTruthy();
     expect(screen.getByText('Paid 28 of 50 · MKD 65,225 left · 22 installments left')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Delete Kirby' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^Edit Kirby/ })).toBeNull();
+  });
+
+  it('changes the details of a running plan, not its amounts', async () => {
+    fakeApi([kirbyRow()]);
+    const sent = vi.spyOn(globalThis, 'fetch');
+    renderPage();
+    await loaded();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /^Edit Kirby/ }));
+    expect(screen.queryByLabelText(/Contract total/)).toBeNull();
+    expect(screen.getByText(/amounts and months of a running plan cannot change/)).toBeTruthy();
+    const name = screen.getByLabelText('Name');
+    await user.clear(name);
+    await user.type(name, 'Vacuum');
+    await user.clear(screen.getByLabelText(/Seller/));
+    const day = screen.getByLabelText(/Due day/);
+    await user.clear(day);
+    await user.type(day, '15');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText('Vacuum')).toBeTruthy();
+    const patch = sent.mock.calls.find(([, init]) => init?.method === 'PATCH')!;
+    expect(JSON.parse(String(patch[1]?.body))).toEqual({
+      name: 'Vacuum',
+      payee: null,
+      categoryId: WATER_ID,
+      dueDay: 15,
+    });
   });
 
   it('adds a plan, previews its length and lists it', async () => {

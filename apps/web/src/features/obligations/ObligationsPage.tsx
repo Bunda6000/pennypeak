@@ -4,6 +4,7 @@ import type {
   CreateInstallmentData,
   CreateLoanData,
   CreateObligationData,
+  EditInstallmentData,
   ObligationResponse,
   CreateRateChangeData,
   PayOffLoanData,
@@ -145,6 +146,11 @@ export function ObligationsPage({ embedded = false }: { embedded?: boolean } = {
     reload();
   }
 
+  async function editInstallment(id: string, values: EditInstallmentData) {
+    await authedSend('PATCH', `/obligations/${id}`, { ...values, payee: values.payee ?? null });
+    reload();
+  }
+
   async function changeRate(id: string, values: CreateRateChangeData) {
     await authedSend('POST', `/obligations/${id}/rate-changes`, values);
     reload();
@@ -190,6 +196,7 @@ export function ObligationsPage({ embedded = false }: { embedded?: boolean } = {
       onEditing={setEditing}
       onEdit={(values) => edit(obligation.id, values)}
       onEditLoan={(values) => editLoan(obligation.id, values)}
+      onEditInstallment={(values) => editInstallment(obligation.id, values)}
       onRateChange={(values) => changeRate(obligation.id, values)}
       onExtraPayment={(values) => addExtraPayment(obligation.id, values)}
       onPayOff={(values) => payOff(obligation.id, values)}

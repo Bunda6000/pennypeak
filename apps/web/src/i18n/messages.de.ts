@@ -1026,6 +1026,9 @@ export const de: Partial<Record<MessageKey, string>> = {
   'ofm.until': 'Bis Monat (optional)',
   'itm.extraOn': 'Sonderzahlung auf {name}',
   'itm.payOff': '{name} abbezahlen',
+  'itm.editInstallment': 'Ratenplan bearbeiten',
+  'isf.fixed':
+    'Beträge und Monate eines laufenden Plans lassen sich nicht ändern. Wenn sie falsch sind, lösche den Plan und füge ihn neu hinzu.',
   'itm.editLoan': 'Kredit bearbeiten',
   'itm.rateFor': 'Zinsänderung für {name}',
   'itm.editBill': 'Rechnung bearbeiten',
