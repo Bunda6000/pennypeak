@@ -14,6 +14,7 @@ Works only with the local copy that start.sh runs.
 import json
 import os
 import re
+import subprocess
 import urllib.request
 
 from playwright.sync_api import sync_playwright
@@ -113,6 +114,16 @@ class Darko:
                 },
             )
         )
+
+    def week_passes(self, days=7):
+        """Moves his balance checks back, so that the next one is due (ADR-074)."""
+        moved = ', '.join(
+            [f'{c} = {c} - {days}' for c in ('day', 'from_day')]
+            + [f"{c} = {c} - interval '{days} days'" for c in ('taken_at', 'from_at')]
+        )
+        query = f"update weekly_checks set {moved} where user_id = (select id from users where email = '{EMAIL}')"
+        psql = ['/usr/lib/postgresql/16/bin/psql', '-h', 'localhost', '-p', '5479', '-U', 'postgres']
+        subprocess.run([*psql, '-d', 'darko', '-qc', query], check=True)
 
 
 if __name__ == '__main__':

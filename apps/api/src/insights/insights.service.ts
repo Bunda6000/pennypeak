@@ -16,6 +16,7 @@ import {
   type MonthBreakdownResponse,
   type SavingsIdeasResponse,
   TOP_EXPENSES,
+  UNSORTED_CATEGORY,
 } from '@pennypeak/shared';
 import {
   IDEA_SETTINGS_REPOSITORY,
@@ -82,7 +83,8 @@ export class InsightsService {
     const byMonth = Object.fromEntries(
       window.map((m, i) => [
         m,
-        rows[i]!.map((r) => ({
+        // Nobody can cut back on "Not sorted yet".
+        rows[i]!.filter((r) => r.categoryName !== UNSORTED_CATEGORY).map((r) => ({
           categoryId: r.categoryId,
           categoryName: r.categoryName,
           amountMinor: r.amountMinor,

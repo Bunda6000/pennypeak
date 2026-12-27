@@ -31,3 +31,4 @@ export * from './bill-attachment.js';
 export * from './country.js';
 export * from './written-day.js';
 export * from './bill-type.js';
+export * from './weekly-check.js';

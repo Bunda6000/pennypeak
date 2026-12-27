@@ -77,6 +77,33 @@ describe('monthSpendingKnown', () => {
   });
 });
 
+describe('weeks from balance checks', () => {
+  const week = (from: string, day: string): SpendingDay => ({ day, from, source: 'week' });
+
+  it('make a full month without anything typed in', () => {
+    const weeks = [
+      week('2027-01-03', '2027-01-10'),
+      week('2027-01-10', '2027-01-17'),
+      week('2027-01-17', '2027-01-24'),
+      week('2027-01-24', '2027-01-31'),
+    ];
+    expect(isFullMonth('2027-01', weeks)).toBe(true);
+    expect(isFullMonth('2027-01', weeks.slice(2))).toBe(false);
+  });
+
+  it('know the month about, from its start on', () => {
+    expect(monthSpendingKnown('2027-01-10', [week('2027-01-03', '2027-01-10')])).toEqual({
+      known: 'about',
+      entryDays: 7,
+      quietDays: 0,
+      paceKnown: true,
+    });
+    expect(monthSpendingKnown('2027-01-24', [week('2027-01-17', '2027-01-24')]).known).toBe(
+      'unknown',
+    );
+  });
+});
+
 describe('readyOn', () => {
   it('is next month only when this one can still be full', () => {
     expect(readyOn('2026-12-26', [])).toBe('2027-02-01');

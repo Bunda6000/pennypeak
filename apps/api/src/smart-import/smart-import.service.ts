@@ -18,6 +18,7 @@ import { ApiException } from '../common/api.exception.js';
 import { Clock } from '../common/clock.js';
 import { latestDay } from '../common/latest-day.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { rebalanceWeeks } from '../weekly-checks/weekly-spending.js';
 import { MERCHANT_CLASSIFIER, type MerchantClassifier } from './merchant-classifier.js';
 
 const day = (value: Date) => value.toISOString().slice(0, 10);
@@ -419,6 +420,7 @@ export class SmartImportService {
         ),
       );
       await saveRules(tx, userId, latest);
+      await rebalanceWeeks(tx, userId);
       return { expensesAdded, incomesAdded, rulesSaved: latest.size };
     }, COMMIT_TRANSACTION_OPTIONS);
 

@@ -54,8 +54,8 @@ export class TransactionsService {
 
   /**
    * Keeps one rough number for the month so far (ADR-073). What was already added this month is
-   * taken off, so nothing counts twice; a new number replaces the earlier one. The category is
-   * "Other", or the first one there is when the person has removed it.
+   * taken off, so nothing counts twice; a new number replaces the earlier one. It is stored
+   * under "Not sorted yet" (ADR-074).
    */
   async setEstimate(userId: string, input: SpendingEstimateData): Promise<TransactionResponse> {
     const today = deviceDay(this.clock.now(), input.today);

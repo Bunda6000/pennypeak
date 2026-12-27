@@ -177,6 +177,14 @@ export function Notifications() {
             on={kinds.dueSoon}
             onChange={(dueSoon) => void choose({ dueSoon })}
           />
+          {kinds.weekly !== undefined && (
+            <Switch
+              label={t('push.weekly')}
+              hint={t('push.weeklyHint')}
+              on={kinds.weekly}
+              onChange={(weekly) => void choose({ weekly })}
+            />
+          )}
           <Switch
             label={t('push.coachNotes')}
             hint={t('push.coachNotesHint')}

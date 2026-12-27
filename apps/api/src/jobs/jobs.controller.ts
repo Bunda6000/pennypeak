@@ -6,6 +6,7 @@ import { ErrorCode } from '@pennypeak/shared';
 import { type MailboxJobResult, MailboxService } from '../mailbox/mailbox.service.js';
 import { BillNotifier } from '../push/bill-notifier.js';
 import { type PushJobResult, PushService } from '../push/push.service.js';
+import { WeeklyNotifier } from '../push/weekly-notifier.js';
 import { type MonthlyJobResult, MonthlyJobService } from './monthly-job.service.js';
 
 /** True when `header` is exactly "Bearer <secret>", compared in constant time. */
@@ -28,6 +29,7 @@ export class JobsController {
     private readonly monthly: MonthlyJobService,
     private readonly push: PushService,
     private readonly notifier: BillNotifier,
+    private readonly weekly: WeeklyNotifier,
     private readonly mailboxes: MailboxService,
   ) {}
 
@@ -39,16 +41,17 @@ export class JobsController {
     return this.monthly.run();
   }
 
-  /** The daily phone notifications: bills due soon, and the coach's note. */
+  /** The daily phone notifications: bills due soon, Sunday's balance question, and the coach's note. */
   @Get('coach-notes')
   async coachNotes(
     @Headers('authorization') authorization?: string,
-  ): Promise<PushJobResult & { reminders: PushJobResult }> {
+  ): Promise<PushJobResult & { reminders: PushJobResult; weekly: PushJobResult }> {
     if (!isCronAuthorized(authorization, process.env.CRON_SECRET)) {
       throw new ApiException(HttpStatus.UNAUTHORIZED, ErrorCode.Unauthorized, 'Not authorized.');
     }
     const reminders = await this.notifier.sendReminders();
-    return { ...(await this.push.sendDailyNotes()), reminders };
+    const weekly = await this.weekly.send();
+    return { ...(await this.push.sendDailyNotes()), reminders, weekly };
   }
 
   /** Reads new bill emails from every connected mailbox. */

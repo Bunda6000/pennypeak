@@ -55,7 +55,7 @@ export function QuickExpense({ onSaved }: { onSaved: () => void }) {
   const quick = useMemo(
     () =>
       recentCategories(
-        (recent ?? []).filter((t) => t.kind !== 'estimate'),
+        (recent ?? []).filter((t) => t.kind !== 'estimate' && t.kind !== 'weekly'),
         label,
       ),
     [recent, label],

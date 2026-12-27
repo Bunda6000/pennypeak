@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { shiftMonth } from '@pennypeak/finance-engine';
 import type { GroupMonthTotal } from '@pennypeak/shared';
 import { randomUUID } from 'node:crypto';
+import { rebalanceWeeks } from '../weekly-checks/weekly-spending.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   type BillChange,
@@ -305,6 +306,7 @@ export class PrismaBillsRepository implements BillsRepository {
         });
         if (count === 0) throw new BillPaymentError('already_paid', payment.billId);
       }
+      await rebalanceWeeks(tx, userId);
 
       const rows = await tx.bill.findMany({
         where: { userId, id: { in: payments.map((p) => p.billId) } },
@@ -331,6 +333,7 @@ export class PrismaBillsRepository implements BillsRepository {
       });
       if (count === 0) throw new BillPaymentError('not_paid', billId);
       await tx.transaction.deleteMany({ where: { id: bill.transactionId, userId } });
+      await rebalanceWeeks(tx, userId);
 
       const row = await tx.bill.findFirstOrThrow({ where: { id: billId, userId }, select });
       return toRecord(row);

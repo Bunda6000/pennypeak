@@ -7,7 +7,9 @@ export class InMemoryPush implements PushRepository {
   readonly chosen = new Map<string, PushKinds>();
 
   async kinds(userId: string): Promise<PushKinds> {
-    return this.chosen.get(userId) ?? { newBills: true, dueSoon: true, coachNotes: true };
+    return (
+      this.chosen.get(userId) ?? { newBills: true, dueSoon: true, coachNotes: true, weekly: true }
+    );
   }
   async setKinds(userId: string, kinds: PushKinds): Promise<void> {
     this.chosen.set(userId, kinds);

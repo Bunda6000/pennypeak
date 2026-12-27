@@ -696,7 +696,7 @@ describe.skipIf(!process.env.DATABASE_URL)('transactions', () => {
       expect(first.body).toMatchObject({
         kind: 'estimate',
         amountMinor: 7_000,
-        categoryName: 'Other',
+        categoryName: 'Not sorted yet',
         occurredOn: today(),
       });
       const second = await e2e

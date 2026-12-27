@@ -52,6 +52,7 @@ const KEYS: Record<string, (row: Row) => unknown[]> = {
   loanRateChange: (row) => same(row, ['obligationId', 'effectiveMonth']),
   loanExtraPayment: (row) => same(row, ['obligationId', 'paidOn', 'amountMinor', 'kind']),
   balanceCheckIn: (row) => same(row, ['month']),
+  weeklyCheck: (row) => same(row, ['day']),
   savingsGoal: (row) => [name(row), ...same(row, ['kind'])],
   goalContribution: (row) => same(row, ['goalId', 'occurredOn', 'amountMinor', 'note']),
   merchantRule: (row) => same(row, ['key']),

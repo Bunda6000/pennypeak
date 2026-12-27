@@ -17,3 +17,4 @@ export * from './savings-ideas.js';
 export * from './coach-note.js';
 export * from './left-to-spend.js';
 export * from './spending-known.js';
+export * from './weekly-check.js';

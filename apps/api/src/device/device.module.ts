@@ -1,5 +1,6 @@
 import { type DynamicModule, Global, Module } from '@nestjs/common';
 import { BackupModule } from '../backup/backup.module.js';
+import { WeeklyChecksModule } from '../weekly-checks/weekly-checks.module.js';
 import { BalanceCheckInsModule } from '../balance-check-ins/balance-check-ins.module.js';
 import { BillsModule } from '../bills/bills.module.js';
 import { BudgetImportModule } from '../budget-import/budget-import.module.js';
@@ -52,6 +53,7 @@ class DevicePrismaModule {
     ObligationsModule,
     ObligationLedgerModule,
     BalanceCheckInsModule,
+    WeeklyChecksModule,
     ForecastModule,
     CoachModule,
     ExportModule,

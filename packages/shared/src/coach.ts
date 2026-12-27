@@ -99,6 +99,8 @@ export const pushKindsSchema = z
     /** A bill is due in `DUE_SOON_DAYS` days, or today. */
     dueSoon: z.boolean(),
     coachNotes: z.boolean(),
+    /** Sunday's balance question. An app from before it leaves it out: then it stays as it is. */
+    weekly: z.boolean().optional(),
   })
   .strict();
 export type PushKinds = z.output<typeof pushKindsSchema>;

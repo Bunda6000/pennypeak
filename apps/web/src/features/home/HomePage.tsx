@@ -1,6 +1,6 @@
 import { compareMonths, type MonthlySummary } from '@pennypeak/finance-engine';
 import { LoadErrorText } from '../../components/LoadErrorText';
-import type { MonthSummaryResponse } from '@pennypeak/shared';
+import type { MonthSummaryResponse, SpendingKnownResponse } from '@pennypeak/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { useDataChanged } from '../../api/dataChanged';
 import { lastAnswer } from '../../api/lastAnswer';
@@ -22,6 +22,9 @@ import { QuoteLine } from '../quotes/QuoteLine';
 import { CoachNoteStrip } from './CoachNoteStrip';
 import { HomeHero } from './HomeHero';
 import { CountryCard } from './CountryCard';
+import { QUIET_DAYS } from './spendingKnown';
+import { useWeeklyCheck } from './useWeeklyCheck';
+import { WeeklyCard } from './WeeklyCard';
 import { GetStartedCard } from './GetStartedCard';
 
 type Load =
@@ -80,6 +83,8 @@ export function HomePage() {
   const [attempt, setAttempt] = useState(0);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   useDataChanged(reload);
+  const weekly = useWeeklyCheck();
+  const [spending, setSpending] = useState<SpendingKnownResponse | null>(null);
   /** Which way the month last changed, so the numbers come in from that side. */
   const [came, setCame] = useState<'left' | 'right' | null>(null);
   // Phones show one lower section at a time; bills are what needs doing, so they open first.
@@ -165,6 +170,8 @@ export function HomePage() {
                 month={shown}
                 netMinor={load.status === 'ready' ? load.current.net : null}
                 version={attempt}
+                weekly={weekly}
+                onSpending={setSpending}
               />
             </div>
           )}
@@ -208,6 +215,18 @@ export function HomePage() {
         )}
       </div>
 
+      {!fresh && month === thisMonth && weekly && (
+        <WeeklyCard
+          check={weekly}
+          // One question at a time: first the rough number, then this. Never to who logs it all.
+          offer={
+            spending !== null &&
+            (spending.known === 'about' ||
+              (spending.known === 'exact' && (spending.quietDays ?? 0) >= QUIET_DAYS))
+          }
+        />
+      )}
+
       {!fresh && month === thisMonth && <CoachNoteStrip enabled />}
 
       {load.status === 'loading' && (
@@ -246,7 +265,7 @@ export function HomePage() {
         </p>
       )}
 
-      {!fresh && <BalanceCheckInPanel key={month} month={month} />}
+      {!fresh && !weekly?.active && <BalanceCheckInPanel key={month} month={month} />}
 
       {!fresh && <HomeTabBar active={tab} onChange={setTab} />}
 

@@ -10,8 +10,9 @@ const EARLIEST_DATE = '2000-01-01';
  * expense (decision of 2026-11), but is tagged so the balance check-in can tell it apart.
  */
 export const TRANSACTION_KINDS = ['expense', 'cash_withdrawal'] as const;
-/** `estimate` is the one rough number for the month so far (ADR-073); it has its own request. */
-export type TransactionKind = (typeof TRANSACTION_KINDS)[number] | 'estimate';
+/** `estimate` is the one rough number for the month so far (ADR-073) and `weekly` what a balance
+ * check found (ADR-074); both have their own request. */
+export type TransactionKind = (typeof TRANSACTION_KINDS)[number] | 'estimate' | 'weekly';
 
 /** A money movement as shown in lists. Amounts are in hundredths (minor units). */
 export interface TransactionResponse {

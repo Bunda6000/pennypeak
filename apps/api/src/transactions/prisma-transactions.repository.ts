@@ -10,6 +10,12 @@ import { randomUUID } from 'node:crypto';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
+  correctWeek,
+  forgetWeek,
+  rebalanceWeeks,
+  unsortedCategory,
+} from '../weekly-checks/weekly-spending.js';
+import {
   type NewTransaction,
   SHEET_NOTE,
   type TransactionChange,
@@ -70,13 +76,17 @@ export class PrismaTransactionsRepository implements TransactionsRepository {
         id: randomUUID(),
         userId,
         kind: input.kind,
-        categoryId: input.categoryId,
+        categoryId:
+          input.kind === 'estimate'
+            ? await unsortedCategory(this.prisma, userId)
+            : input.categoryId,
         amountMinor: input.amountMinor,
         occurredOn: new Date(`${input.occurredOn}T00:00:00.000Z`),
         note: input.note,
       },
       select,
     });
+    await rebalanceWeeks(this.prisma, userId);
     return toResponse(row);
   }
 
@@ -234,11 +244,24 @@ export class PrismaTransactionsRepository implements TransactionsRepository {
       occurredOn: { gte: monthRange(fromMonth).from, lt: monthRange(toMonth).to },
       bill: { is: null },
     };
-    const [days, sheet] = await Promise.all([
-      this.prisma.transaction.groupBy({ by: ['occurredOn', 'kind'], where }),
+    const [days, sheet, weeks] = await Promise.all([
+      this.prisma.transaction.groupBy({
+        by: ['occurredOn', 'kind'],
+        where: { ...where, kind: { not: 'weekly' } },
+      }),
       this.prisma.transaction.groupBy({
         by: ['occurredOn'],
         where: { ...where, note: { startsWith: SHEET_NOTE } },
+      }),
+      // From the checks, not from their expenses: a week can be known and have nothing unsorted.
+      this.prisma.weeklyCheck.findMany({
+        where: {
+          userId,
+          outMinor: { not: null },
+          day: { gte: where.occurredOn.gte },
+          fromDay: { lt: where.occurredOn.lt },
+        },
+        select: { day: true, fromDay: true },
       }),
     ]);
     const day = (date: Date) => date.toISOString().slice(0, 10);
@@ -248,6 +271,7 @@ export class PrismaTransactionsRepository implements TransactionsRepository {
         source: row.kind === 'estimate' ? ('estimate' as const) : ('entry' as const),
       })),
       ...sheet.map((row) => ({ day: day(row.occurredOn), source: 'sheet' as const })),
+      ...weeks.map((w) => ({ day: day(w.day), from: day(w.fromDay!), source: 'week' as const })),
     ];
   }
 
@@ -261,24 +285,38 @@ export class PrismaTransactionsRepository implements TransactionsRepository {
     id: string,
     change: TransactionChange,
   ): Promise<TransactionResponse | null> {
+    const before = await this.prisma.transaction.findFirst({ where: { id, userId } });
+    if (!before) return null;
+    const weekly = before.kind === 'weekly';
     const { count } = await this.prisma.transaction.updateMany({
       where: { id, userId },
       data: {
         ...(change.categoryId !== undefined ? { categoryId: change.categoryId } : {}),
         ...(change.amountMinor !== undefined ? { amountMinor: change.amountMinor } : {}),
-        ...(change.occurredOn !== undefined
+        // A week's expense stands for its whole week, so it stays on its day.
+        ...(change.occurredOn !== undefined && !weekly
           ? { occurredOn: new Date(`${change.occurredOn}T00:00:00.000Z`) }
           : {}),
         ...(change.note !== undefined ? { note: change.note } : {}),
       },
     });
-    return count === 0 ? null : this.find(userId, id);
+    if (count === 0) return null;
+    if (weekly && change.amountMinor !== undefined) {
+      const by = change.amountMinor - Number(before.amountMinor);
+      await correctWeek(this.prisma, userId, before.occurredOn, by);
+    }
+    await rebalanceWeeks(this.prisma, userId);
+    return this.find(userId, id);
   }
 
   async delete(userId: string, id: string): Promise<boolean> {
     try {
-      const { count } = await this.prisma.transaction.deleteMany({ where: { id, userId } });
-      return count > 0;
+      const row = await this.prisma.transaction.findFirst({ where: { id, userId } });
+      if (!row) return false;
+      await this.prisma.transaction.deleteMany({ where: { id, userId } });
+      if (row.kind === 'weekly') await forgetWeek(this.prisma, userId, row.occurredOn);
+      await rebalanceWeeks(this.prisma, userId);
+      return true;
     } catch (error) {
       // A bill points at this expense (foreign key), so it is the payment of that bill.
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {

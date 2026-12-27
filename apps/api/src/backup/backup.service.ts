@@ -28,6 +28,7 @@ export const BACKUP_TABLES = [
   'loanRateChange',
   'loanExtraPayment',
   'balanceCheckIn',
+  'weeklyCheck',
   'savingsGoal',
   'goalContribution',
   'merchantRule',
@@ -69,7 +70,14 @@ interface Delegate {
 const IMPORT_TIME = { timeout: 30_000, maxWait: 10_000 };
 
 /** Tables whose rows mean the account is already in use (the default categories do not count). */
-const IN_USE_TABLES = ['transaction', 'income', 'obligation', 'savingsGoal', 'balanceCheckIn'];
+const IN_USE_TABLES = [
+  'transaction',
+  'income',
+  'obligation',
+  'savingsGoal',
+  'balanceCheckIn',
+  'weeklyCheck',
+];
 
 @Injectable()
 export class BackupService {

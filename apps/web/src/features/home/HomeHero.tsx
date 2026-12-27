@@ -1,12 +1,16 @@
-import type { LeftToSpendResponse } from '@pennypeak/shared';
+import type {
+  LeftToSpendResponse,
+  SpendingKnownResponse,
+  WeeklyCheckResponse,
+} from '@pennypeak/shared';
 import { useEffect, useState } from 'react';
 import { lastAnswer } from '../../api/lastAnswer';
 import type { MessageKey } from '../../i18n/messages';
 import { useT } from '../../i18n/translate';
 import { formatMoney } from '../../money';
 import { useAuth } from '../auth/AuthContext';
-import { localDay } from '../../format';
-import { currentMonth, formatMonth } from '../spending/months';
+import { formatDayMonth, localDay } from '../../format';
+import { currentMonth, formatMonth, lastDayOfMonth } from '../spending/months';
 import { SpendingGuessButton } from './SpendingGuess';
 import { QUIET_DAYS } from './spendingKnown';
 
@@ -27,13 +31,28 @@ interface HomeHeroProps {
   netMinor: number | null;
   /** Changes when money moved on this page, so the number is asked for again. */
   version?: number;
+  /** Set for people who check their balance weekly (ADR-074). */
+  weekly?: WeeklyCheckResponse | null;
+  /** Tells the page how well the spending is known. */
+  onSpending?: (spending: SpendingKnownResponse | null) => void;
+}
+
+/** What is left, shared over the weeks still to come; null in the last week. */
+export function perWeek(leftMinor: number, today: string): number | null {
+  const last = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0));
+  const days = last.getUTCDate() - Number(today.slice(8));
+  if (leftMinor <= 0 || days < 7) return null;
+  // Three figures are enough for an "about".
+  const exact = Math.floor((leftMinor / days) * 7);
+  const step = 10 ** Math.max(0, String(exact).length - 3);
+  return Math.floor(exact / step) * step;
 }
 
 /**
  * The big number of the page (ADR-063). This month: income minus everyday spending, bills (paid or
  * not) and what goals need. An earlier month, or one without income: what was kept.
  */
-export function HomeHero({ month, netMinor, version = 0 }: HomeHeroProps) {
+export function HomeHero({ month, netMinor, version = 0, weekly, onSpending }: HomeHeroProps) {
   const { authedGet } = useAuth();
   const { t } = useT();
   const running = month === currentMonth();
@@ -44,13 +63,17 @@ export function HomeHero({ month, netMinor, version = 0 }: HomeHeroProps) {
     if (!running) return;
     let active = true;
     authedGet<LeftToSpendResponse>(path)
-      .then((response) => active && setLeft(response))
+      .then((response) => {
+        if (!active) return;
+        setLeft(response);
+        onSpending?.(response.incomeMinor > 0 ? (response.spending ?? null) : null);
+      })
       // The hero falls back to the net; it never blocks the page.
       .catch(() => active && setLeft(null));
     return () => {
       active = false;
     };
-  }, [authedGet, path, running, version]);
+  }, [authedGet, path, running, version, onSpending]);
 
   const number = 'font-display mt-1 text-4xl font-bold';
 
@@ -82,7 +105,11 @@ export function HomeHero({ month, netMinor, version = 0 }: HomeHeroProps) {
   }
 
   const amount = formatMoney(Math.abs(left.leftMinor));
-  const quiet = quietDays !== null && quietDays >= QUIET_DAYS;
+  // Who checks weekly is asked for the balance instead, right below.
+  const checked = weekly?.active === true;
+  const quiet = !checked && quietDays !== null && quietDays >= QUIET_DAYS;
+  const today = localDay();
+  const week = checked && weekly.result ? perWeek(left.leftMinor, today) : null;
 
   return (
     <div role="group" aria-label={t('home.left')} data-testid="home-hero">
@@ -116,7 +143,21 @@ export function HomeHero({ month, netMinor, version = 0 }: HomeHeroProps) {
           </div>
         ))}
       </dl>
-      {known === 'about' && !quiet && <p className="mt-3 text-[13px]">{t('home.aboutText')}</p>}
+      {week !== null ? (
+        <p className="mt-3 text-sm font-medium">
+          {t('week.each', {
+            amount: formatMoney(week),
+            day: formatDayMonth(lastDayOfMonth(today.slice(0, 7))),
+          })}
+        </p>
+      ) : (
+        known === 'about' &&
+        !quiet && (
+          <p className="mt-3 text-[13px]">
+            {t(checked && weekly.result ? 'week.based' : 'home.aboutText')}
+          </p>
+        )
+      )}
       {quiet && (
         <>
           <p className="mt-3 text-sm">{t('home.quiet', { days: quietDays })}</p>

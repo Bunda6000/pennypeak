@@ -2,6 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { ErrorCode, type TransactionKind } from '@pennypeak/shared';
 import { ApiException } from '../common/api.exception.js';
 import { Clock } from '../common/clock.js';
+import { rebalanceWeeks } from '../weekly-checks/weekly-spending.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 export const TRASH_DAYS = 30;
@@ -125,6 +126,7 @@ export class ConnectorTrashService {
               createdAt: day(p.createdAt),
             },
           });
+          await rebalanceWeeks(tx, userId);
         } else if (row.kind === 'income') {
           await tx.income.create({
             data: {

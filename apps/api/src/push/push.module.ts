@@ -3,23 +3,26 @@ import { Clock } from '../common/clock.js';
 import { BillsModule } from '../bills/bills.module.js';
 import { CoachModule } from '../coach/coach.module.js';
 import { UsersModule } from '../users/users.module.js';
+import { WeeklyChecksModule } from '../weekly-checks/weekly-checks.module.js';
 import { BillNotifier } from './bill-notifier.js';
 import { PrismaPushRepository } from './prisma-push.repository.js';
 import { PushController } from './push.controller.js';
 import { PUSH_REPOSITORY } from './push.repository.js';
 import { PUSH_SENDER, WebPushSender } from './push.sender.js';
+import { WeeklyNotifier } from './weekly-notifier.js';
 import { PushService } from './push.service.js';
 
 @Module({
-  imports: [BillsModule, CoachModule, UsersModule],
+  imports: [BillsModule, CoachModule, UsersModule, WeeklyChecksModule],
   controllers: [PushController],
   providers: [
     PushService,
     BillNotifier,
+    WeeklyNotifier,
     Clock,
     { provide: PUSH_REPOSITORY, useClass: PrismaPushRepository },
     { provide: PUSH_SENDER, useClass: WebPushSender },
   ],
-  exports: [PushService, BillNotifier],
+  exports: [PushService, BillNotifier, WeeklyNotifier],
 })
 export class PushModule {}

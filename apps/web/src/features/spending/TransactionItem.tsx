@@ -7,6 +7,8 @@ import { ExpenseForm, type ExpenseValues } from './ExpenseForm';
 import { useT } from '../../i18n/translate';
 import { swipeIcons, SwipeRow } from '../../components/SwipeRow';
 
+import { expenseTitle } from './expenseTitle';
+
 interface TransactionItemProps {
   transaction: TransactionResponse;
   groups: CategoryGroupResponse[];
@@ -59,8 +61,7 @@ export function TransactionItem(props: TransactionItemProps) {
     );
   }
 
-  // The one rough number for the start of the month is called what it is, not "Other".
-  const title = t.kind === 'estimate' ? tr('guess.name') : label(t.categoryName);
+  const title = expenseTitle(t, tr, label);
   const summary = `${title}, ${formatMoney(t.amountMinor)}, ${formatDay(t.occurredOn)}`;
 
   const removeLabel = tr(t.billId ? 'bills.undo' : 'exp.deleteBtn');

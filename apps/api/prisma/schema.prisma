@@ -70,6 +70,10 @@ model User {
   pushNewBills        Boolean              @default(true) @map("push_new_bills")
   pushDueSoon         Boolean              @default(true) @map("push_due_soon")
   pushCoachNotes      Boolean              @default(true) @map("push_coach_notes")
+  pushWeekly          Boolean              @default(true) @map("push_weekly")
+  /// Money put into goals stays in the main account; null until the person says.
+  goalsInAccount      Boolean?             @map("goals_in_account")
+  weeklyChecks        WeeklyCheck[]
   ideaDismissals      IdeaDismissal[]
   connectorGrants     ConnectorGrant[]
   connectorCodes      ConnectorCode[]
@@ -160,6 +164,8 @@ enum TransactionKind {
   cash_withdrawal
   /// One rough number for everyday spending since the start of the month (ADR-073).
   estimate
+  /// What a weekly balance check found and nothing else explains (ADR-074).
+  weekly
 
   @@map("transaction_kind")
 }
@@ -394,6 +400,34 @@ model Bill {
   @@unique([transactionId, userId])
   @@index([userId, periodMonth])
   @@map("bills")
+}
+
+/// A weekly check of the main account (ADR-074). `outMinor` is all the money that left the account
+/// since the check before; what bills and expenses do not explain is kept as `weekly` expenses.
+model WeeklyCheck {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  day          DateTime  @db.Date
+  /// The moment of the check: what is entered later for the same day counts for the next week.
+  takenAt      DateTime  @map("taken_at")
+  balanceMinor BigInt    @map("balance_minor")
+  /// The check before this one; empty when this one only starts the count.
+  fromDay      DateTime? @map("from_day") @db.Date
+  fromAt       DateTime? @map("from_at")
+  openingMinor BigInt    @default(0) @map("opening_minor")
+  incomeMinor  BigInt    @default(0) @map("income_minor")
+  otherMinor   BigInt    @default(0) @map("other_minor")
+  goalsMinor   BigInt    @default(0) @map("goals_minor")
+  /// A salary still to arrive (above 0) or a bill still to leave (below 0).
+  carryMinor   BigInt    @default(0) @map("carry_minor")
+  /// Empty for a start, and for a week the person could not explain.
+  outMinor     BigInt?   @map("out_minor")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, day])
+  @@map("weekly_checks")
 }
 
 /// A monthly check of the books against the real balance of the main salary account. The opening

@@ -79,7 +79,7 @@ export function ChartsSection({ month, version = 0 }: Props) {
     // The charts of the month before stay until the new ones are here, then wipe in.
     <div
       key={load.month}
-      className={`pp-wipe-left mt-6 grid gap-4 md:grid-cols-2 ${load.month === month ? '' : 'opacity-50'}`}
+      className={`pp-wipe-left mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 ${load.month === month ? '' : 'opacity-50'}`}
     >
       <Card title={t('ch.spending')}>
         <CategoryDonut categories={load.breakdown.categories} month={load.month} />

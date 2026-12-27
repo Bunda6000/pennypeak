@@ -1,13 +1,19 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { localDay } from '../../format';
 import { resetLanguage, setLanguage } from '../../i18n/language';
 import { routes } from '../../routes';
 import { session } from '../../testing/mock-api';
 import { AuthProvider } from '../auth/AuthContext';
 import { formatDueDate } from './obligationText';
+
+// Mid-month: near its end, "in 5 days" is a bill of the next month and not on this screen.
+vi.useFakeTimers({ now: new Date(2026, 11, 12, 10), toFake: ['Date'] });
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 const TODAY = localDay();
 

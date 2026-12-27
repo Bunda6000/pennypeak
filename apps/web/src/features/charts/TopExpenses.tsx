@@ -1,3 +1,4 @@
+import { expenseTitle } from '../spending/expenseTitle';
 import type { TransactionResponse } from '@pennypeak/shared';
 import { useT } from '../../i18n/translate';
 import { formatMonth } from '../spending/months';
@@ -26,9 +27,7 @@ export function TopExpenses({ transactions, month }: Props) {
             {i + 1}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate">
-              {t.note || (t.kind === 'estimate' ? tr('guess.name') : category(t.categoryName))}
-            </span>
+            <span className="line-clamp-2">{t.note || expenseTitle(t, tr, category)}</span>
             <span className="block text-xs text-gray-600">
               {t.note ? `${category(t.categoryName)} · ` : ''}
               {formatDay(t.occurredOn)}

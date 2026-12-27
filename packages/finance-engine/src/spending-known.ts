@@ -12,8 +12,11 @@ export interface SpendingDay {
   /**
    * `entry`: something the person added. `estimate`: their one rough number for the month so far.
    * `sheet`: a month's total from the spreadsheet import, all of it on the first day.
+   * `week`: worked out from two balance checks (ADR-074); it covers every day after `from`.
    */
-  source: 'entry' | 'estimate' | 'sheet';
+  source: 'entry' | 'estimate' | 'sheet' | 'week';
+  /** `week` only: the day of the check before. */
+  from?: string;
 }
 
 /** How well this month's everyday spending is known. */
@@ -35,9 +38,23 @@ const dayOfMonth = (day: string) => Number(day.slice(8));
 const daysIn = (month: string) =>
   new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
 
+const isKnownDay = (d: SpendingDay) => d.source === 'entry' || d.source === 'week';
+
+/** A checked week stands for each of its days. */
+function eachDay(days: readonly SpendingDay[]): SpendingDay[] {
+  return days.flatMap((d) => {
+    if (d.source !== 'week' || !d.from) return [d];
+    const count = Math.round((at(d.day) - at(d.from)) / DAY_MS);
+    return Array.from({ length: Math.max(1, count) }, (_, i) => ({
+      day: new Date(at(d.day) - i * DAY_MS).toISOString().slice(0, 10),
+      source: 'week' as const,
+    }));
+  });
+}
+
 function monthFacts(month: string, days: readonly SpendingDay[]) {
   const inMonth = days.filter((d) => d.day.startsWith(`${month}-`));
-  const entries = [...new Set(inMonth.filter((d) => d.source === 'entry').map((d) => d.day))];
+  const entries = [...new Set(inMonth.filter(isKnownDay).map((d) => d.day))];
   const estimated = inMonth.some((d) => d.source === 'estimate');
   const sheet = inMonth.some((d) => d.source === 'sheet');
   const first = Math.min(...entries.map(dayOfMonth));
@@ -45,6 +62,7 @@ function monthFacts(month: string, days: readonly SpendingDay[]) {
   return {
     entryDays: entries.length,
     estimated,
+    weekly: inMonth.some((d) => d.source === 'week'),
     sheet,
     last,
     startKnown: estimated || sheet || first <= KNOWN_GAP_DAYS,
@@ -53,7 +71,7 @@ function monthFacts(month: string, days: readonly SpendingDay[]) {
 
 /** Is a finished month's spending known well enough to forecast from it and to score it? */
 export function isFullMonth(month: string, days: readonly SpendingDay[]): boolean {
-  const { sheet, entryDays, startKnown, last } = monthFacts(month, days);
+  const { sheet, entryDays, startKnown, last } = monthFacts(month, eachDay(days));
   if (sheet) return true;
   return entryDays >= MIN_SPENDING_DAYS && startKnown && daysIn(month) - last <= KNOWN_GAP_DAYS;
 }
@@ -61,8 +79,9 @@ export function isFullMonth(month: string, days: readonly SpendingDay[]): boolea
 /** What is known of the running month on `today` ("YYYY-MM-DD"). `days` also holds last month's. */
 export function monthSpendingKnown(
   today: string,
-  days: readonly SpendingDay[],
+  entries: readonly SpendingDay[],
 ): MonthSpendingKnown {
+  const days = eachDay(entries);
   const month = today.slice(0, 7);
   const facts = monthFacts(month, days);
   const recent = days.filter((d) => d.day >= `${shiftMonth(month, -1)}-01`).map((d) => d.day);
@@ -75,7 +94,8 @@ export function monthSpendingKnown(
     dayOfMonth(today) === 1 ||
     (dayOfMonth(today) <= KNOWN_GAP_DAYS &&
       days.some((d) => d.day.startsWith(shiftMonth(month, -1))));
-  const known = facts.estimated ? 'about' : facts.startKnown || early ? 'exact' : 'unknown';
+  const known =
+    !facts.startKnown && !early ? 'unknown' : facts.estimated || facts.weekly ? 'about' : 'exact';
   return {
     known,
     entryDays: facts.entryDays,

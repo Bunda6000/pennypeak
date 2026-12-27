@@ -1,3 +1,4 @@
+import { expenseTitle } from './expenseTitle';
 import type { TransactionResponse } from '@pennypeak/shared';
 import { formatDay } from '../../format';
 import { formatMoney } from '../../money';
@@ -18,9 +19,7 @@ export function RecentExpenses({ expenses }: RecentExpensesProps) {
       {expenses.map((expense) => (
         <li key={expense.id} className="flex items-start justify-between gap-4 p-3">
           <div className="min-w-0">
-            <p className="font-medium">
-              {expense.kind === 'estimate' ? t('guess.name') : label(expense.categoryName)}
-            </p>
+            <p className="font-medium">{expenseTitle(expense, t, label)}</p>
             {expense.note && <p className="truncate text-sm text-gray-600">{expense.note}</p>}
             <p className="text-xs text-gray-600">{formatDay(expense.occurredOn)}</p>
           </div>
