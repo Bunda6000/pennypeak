@@ -1,12 +1,18 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { PushConfigResponse, PushKinds, PushSubscribeData } from '@pennypeak/shared';
+import type {
+  CoachNoteEnvelope,
+  PushConfigResponse,
+  PushKinds,
+  PushLanguage,
+  PushSubscribeData,
+} from '@pennypeak/shared';
 import { Clock } from '../common/clock.js';
 import { CoachService } from '../coach/coach.service.js';
 import { USERS_REPOSITORY, type UsersRepository } from '../users/users.repository.js';
 import { asLanguage, localDay, type PushJobResult } from './bill-notifier.js';
-import { noteMessage, testMessage } from './push-text.js';
+import { calmMessage, categoryMessage, noteMessage, testMessage } from './push-text.js';
 import { PUSH_REPOSITORY, type PushRepository } from './push.repository.js';
-import { PUSH_SENDER, type PushSender } from './push.sender.js';
+import { PUSH_SENDER, type PushMessage, type PushSender } from './push.sender.js';
 
 export { localDay, type PushJobResult };
 
@@ -62,7 +68,8 @@ export class PushService {
 
   /**
    * The daily job: for each person with a subscribed device, today's coach note as one
-   * notification per device, but only when spending is clearly under or over the plan.
+   * notification per device, but only when there is something to do: a category above its usual
+   * (once a month each), money for a goal, or a pace clearly under or over the plan.
    * One person's failure never stops the others.
    */
   async sendDailyNotes(): Promise<PushJobResult> {
@@ -79,22 +86,37 @@ export class PushService {
           continue;
         }
         // The note is for the day where the device is, so it is built once per local day.
-        const notes = new Map<string, Awaited<ReturnType<CoachService['note']>>['note']>();
+        const notes = new Map<string, CoachNoteEnvelope>();
+        const named = new Map<string, boolean>();
+        const arrived = new Map<string, { categoryId: string; month: string }>();
         let any = false;
         for (const device of devices) {
           const day = localDay(this.clock.now(), device.timeZone);
-          if (!notes.has(day)) notes.set(day, (await this.coach.note(userId, day)).note);
-          const note = notes.get(day);
-          if (!note) continue;
-          const message = noteMessage(note, user.baseCurrency, asLanguage(device.language));
+          if (!notes.has(day)) notes.set(day, await this.coach.note(userId, day));
+          const today = notes.get(day)!;
+          const high = today.category && {
+            categoryId: today.category.category.categoryId,
+            month: today.category.month,
+          };
+          const key = high ? `${high.categoryId} ${high.month}` : '';
+          if (high && !named.has(key)) {
+            named.set(key, await this.repository.wasNamed(userId, high.categoryId, high.month));
+          }
+          if (named.get(key)) continue;
+          const message = messageOf(today, user.baseCurrency, asLanguage(device.language));
           if (!message) continue;
           any = true;
           const outcome = await this.sender.send(device, message);
-          if (outcome === 'sent') result.sent += 1;
-          else if (outcome === 'gone') {
+          if (outcome === 'sent') {
+            result.sent += 1;
+            if (high) arrived.set(key, high);
+          } else if (outcome === 'gone') {
             await this.repository.removeEndpoint(device.endpoint);
             result.removed += 1;
           } else result.failed += 1;
+        }
+        for (const { categoryId, month } of arrived.values()) {
+          await this.repository.setNamed(userId, categoryId, month);
         }
         if (!any) result.skipped += 1;
       } catch (error) {
@@ -104,4 +126,18 @@ export class PushService {
     }
     return result;
   }
+}
+
+/** The same order as on the Coach page. A category with a limit has a notification of its own. */
+function messageOf(
+  today: CoachNoteEnvelope,
+  currency: string,
+  language: PushLanguage,
+): PushMessage | null {
+  if (today.category) {
+    if (today.category.category.limitMinor !== null) return null;
+    return categoryMessage(today.category, currency, language);
+  }
+  if (today.calm) return calmMessage(today.calm.goal, currency, language);
+  return today.note && noteMessage(today.note, currency, language);
 }

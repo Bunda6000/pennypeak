@@ -90,12 +90,21 @@ export function stripWords(
   t: Translate,
   money: (minor: number) => string,
 ): string {
-  if (note.goal && note.goal.monthsSooner !== null) {
-    return t(note.goal.monthsSooner === 1 ? 'home.strip.goal.one' : 'home.strip.goal.other', {
-      amount: money(note.goal.amountMinor),
-      goal: note.goal.name,
-      n: note.goal.monthsSooner,
-    });
-  }
+  const goal = goalStrip(note.goal, t, money);
+  if (goal) return goal;
   return t(`home.strip.${note.status}`, { amount: money(Math.abs(note.gapMinor)) });
+}
+
+/** What the money left over could do for a goal, in one line; null when it brings nothing closer. */
+export function goalStrip(
+  goal: CoachNoteResponse['goal'],
+  t: Translate,
+  money: (minor: number) => string,
+): string | null {
+  if (!goal || goal.monthsSooner === null) return null;
+  return t(goal.monthsSooner === 1 ? 'home.strip.goal.one' : 'home.strip.goal.other', {
+    amount: money(goal.amountMinor),
+    goal: goal.name,
+    n: goal.monthsSooner,
+  });
 }

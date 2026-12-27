@@ -19,3 +19,4 @@ export * from './left-to-spend.js';
 export * from './spending-known.js';
 export * from './weekly-check.js';
 export * from './category-usual.js';
+export * from './weekly-sort.js';

@@ -11,6 +11,8 @@ export interface CategorySpendingResponse {
   state: 'above' | 'below' | 'usual' | null;
   limitMinor: number | null;
   limitState: 'over' | 'heading' | 'within' | null;
+  /** Part of the amount comes from a sorted week, so it is about right, not exact. */
+  about: boolean;
 }
 
 export interface MonthSpendingResponse {
@@ -29,6 +31,8 @@ export interface MonthSpendingResponse {
   usualFrom: string[];
   /** "YYYY-MM-DD": when it can be compared, if the reason is that no whole month is known yet. */
   readyOn: string | null;
+  /** What the rest of the month usually costs without bills; null without a comparison. */
+  usualRestMinor: number | null;
   /** Biggest first. */
   categories: CategorySpendingResponse[];
 }

@@ -17,6 +17,13 @@ export class InMemoryPush implements PushRepository {
       }
     );
   }
+  readonly named = new Set<string>();
+  async wasNamed(userId: string, categoryId: string, month: string): Promise<boolean> {
+    return this.named.has(`${userId} ${categoryId} ${month}`);
+  }
+  async setNamed(userId: string, categoryId: string, month: string): Promise<void> {
+    this.named.add(`${userId} ${categoryId} ${month}`);
+  }
   async setKinds(userId: string, kinds: PushKinds): Promise<void> {
     this.chosen.set(userId, kinds);
   }

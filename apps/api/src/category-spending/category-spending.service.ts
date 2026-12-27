@@ -8,6 +8,7 @@ import {
   suggestLimit,
   USUAL_WINDOW,
   usualMonths,
+  usualRest,
   type CategoryRow,
 } from '@pennypeak/finance-engine';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
@@ -41,6 +42,10 @@ interface Spending {
   unsorted: Map<string, number>;
   unsortedCategoryId: string | null;
   bills: Map<string, number>;
+  /** What is not sorted, day by day. */
+  unsortedRows: CategoryRow[];
+  /** "month category" with a part from a sorted week. */
+  about: Set<string>;
 }
 
 /** What the money goes on, against the usual and the limits (ADR-075). The maths is in the engine. */
@@ -76,6 +81,7 @@ export class CategorySpendingService {
       state: null,
       limitMinor: null,
       limitState: null,
+      about: false,
     };
     const totalOf = (month: string) =>
       spending.rows
@@ -121,8 +127,8 @@ export class CategorySpendingService {
       await this.prisma.categoryLimit.upsert({
         where: { userId_categoryId: { userId, categoryId } },
         create: { userId, categoryId, limitMinor },
-        // A new amount may be warned about again.
-        update: { limitMinor, warnedMonth: null },
+        // One notification a month per category, also after a new amount (ADR-076).
+        update: { limitMinor },
       });
       // Set while already past it: the person has just seen that, so no notification says it again.
       const { view } = await this.work(userId, undefined, today);
@@ -195,7 +201,17 @@ export class CategorySpendingService {
         baseMonths,
         incomeMinor,
         limits: Object.fromEntries(limits.map((l) => [l.categoryId, Number(l.limitMinor)])),
-      }).map((v) => ({ ...v, categoryName: spending.names.get(v.categoryId) ?? '' })),
+      }).map((v) => ({
+        ...v,
+        categoryName: spending.names.get(v.categoryId) ?? '',
+        about: spending.about.has(`${month} ${v.categoryId}`),
+      })),
+      usualRestMinor: usualRest(
+        [...spending.rows, ...spending.unsortedRows],
+        month,
+        day,
+        baseMonths,
+      ),
     };
     return { view, spending, incomeMinor };
   }
@@ -231,6 +247,8 @@ export class CategorySpendingService {
       unsorted: new Map(),
       unsortedCategoryId: null,
       bills: new Map(),
+      unsortedRows: [],
+      about: new Set(),
     };
     const add = (map: Map<string, number>, key: string, amount: number) =>
       map.set(key, (map.get(key) ?? 0) + amount);
@@ -242,8 +260,10 @@ export class CategorySpendingService {
       } else if (t.kind === 'estimate' || t.category.name === UNSORTED_CATEGORY) {
         add(result.unsorted, day.slice(0, 7), amountMinor);
         result.unsortedCategoryId = t.categoryId;
+        result.unsortedRows.push({ categoryId: t.categoryId, day, amountMinor, sheet: false });
       } else {
         result.names.set(t.categoryId, t.category.name);
+        if (t.kind === 'weekly') result.about.add(`${day.slice(0, 7)} ${t.categoryId}`);
         result.rows.push({
           categoryId: t.categoryId,
           day,

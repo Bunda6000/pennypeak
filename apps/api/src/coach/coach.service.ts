@@ -1,6 +1,15 @@
-import { coachNote, formatMinor, type NoteGoal } from '@pennypeak/finance-engine';
+import {
+  byAttention,
+  coachNote,
+  formatMinor,
+  goalLift,
+  isHigh,
+  MIN_COMPARE_DAY,
+  type NoteGoal,
+} from '@pennypeak/finance-engine';
 import { Inject, Injectable } from '@nestjs/common';
 import type { CoachAnswerResponse, CoachFactResponse, CoachNoteEnvelope } from '@pennypeak/shared';
+import { CategorySpendingService } from '../category-spending/category-spending.service.js';
 import { Clock } from '../common/clock.js';
 import { deviceDay } from '../common/device-day.js';
 import { GoalsService } from '../goals/goals.service.js';
@@ -20,6 +29,7 @@ export class CoachService {
     private readonly insights: InsightsService,
     private readonly goals: GoalsService,
     private readonly left: LeftToSpendService,
+    private readonly spending: CategorySpendingService,
     private readonly clock: Clock,
     @Inject(COACH_PROVIDER) private readonly provider: CoachProvider,
   ) {}
@@ -68,21 +78,45 @@ export class CoachService {
   }
 
   /**
-   * The proactive note for the running month: everyday spending against what is free for it once
-   * bills and goals are taken off the income (ADR-063), and what the money left over at this pace
-   * would do for the goal that matters most. Numbers only; the screen words them. `note` is null
-   * while nothing is free for everyday spending, too few days have passed, or too little is known of
-   * what was spent; `waiting` then says what is missing (ADR-073).
+   * What the coach says today (ADR-076), as numbers only; the screen words them. First the category
+   * furthest above its usual or its limit. Otherwise, when nothing is too high and what is left
+   * covers the rest of a usual month, that. Where categories cannot be compared, the pace of all
+   * everyday spending against what is free for it (ADR-063). `waiting` says what is missing while
+   * too little is known of what was spent (ADR-073).
    */
   async note(userId: string, today?: string): Promise<CoachNoteEnvelope> {
     const day = deviceDay(this.clock.now(), today);
     const month = day.slice(0, 7);
-    const [left, { goals }] = await Promise.all([
+    const [left, { goals }, view] = await Promise.all([
       this.left.month(userId, month, day),
       this.goals.list(userId),
+      this.spending.month(userId, month, day),
     ]);
-    if (left.everydayBudgetMinor <= 0) return { note: null, waiting: null };
-    if (!left.paceKnown) return { note: null, waiting: left.spending };
+    const answer: CoachNoteEnvelope = {
+      note: null,
+      waiting: null,
+      category: null,
+      calm: null,
+      leftMinor: left.paceKnown ? left.leftMinor : null,
+    };
+    const { daysInMonth } = view;
+    // One past its limit comes last: nothing more can be done about it this month.
+    const allHigh = byAttention(view.categories).filter(isHigh);
+    const high = allHigh.find((c) => c.limitState !== 'over') ?? allHigh[0];
+    if (high) {
+      const { suggestedLimitMinor } = await this.spending.category(userId, high.categoryId, day);
+      answer.category = {
+        category: high,
+        month,
+        day: view.day,
+        daysInMonth,
+        suggestedLimitMinor,
+      };
+    }
+    if (left.everydayBudgetMinor <= 0) return answer;
+    if (!left.paceKnown) return { ...answer, waiting: left.spending };
+    if (high) return answer;
+
     const noteGoals: NoteGoal[] = goals
       .filter((g) => !g.archived && g.targetMinor !== null && (g.remainingMinor ?? 0) > 0)
       .map((g) => ({
@@ -95,16 +129,32 @@ export class CoachService {
         paceMinor: g.paceMinor,
         completionMonth: g.completionMonth,
       }));
-    const note = coachNote({
+    const rest = view.usualRestMinor;
+    const mostUnsorted = view.unsortedMinor * 2 > view.everydayMinor;
+    if (
+      rest !== null &&
+      view.day >= MIN_COMPARE_DAY &&
+      !mostUnsorted &&
+      left.leftMinor > 0 &&
+      left.leftMinor >= rest
+    ) {
+      answer.calm = {
+        day: view.day,
+        daysInMonth,
+        leftMinor: left.leftMinor,
+        usualRestMinor: rest,
+        goal: goalLift(noteGoals, left.leftMinor - rest, month),
+      };
+      return answer;
+    }
+    answer.note = coachNote({
       month,
-      dayOfMonth: Number(day.slice(8)),
-      daysInMonth: new Date(
-        Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0),
-      ).getUTCDate(),
+      dayOfMonth: view.day,
+      daysInMonth,
       plannedMinor: left.everydayBudgetMinor,
       spentMinor: left.everydayMinor,
       goals: noteGoals,
     });
-    return { note, waiting: null };
+    return answer;
   }
 }

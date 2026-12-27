@@ -145,6 +145,37 @@ export function categoryViews(input: CategoryViewInput): CategoryView[] {
     );
 }
 
+/** Worth a word: heading over its limit or, without one, above the usual. */
+export const isHigh = (c: Pick<CategoryView, 'state' | 'limitMinor' | 'limitState'>): boolean =>
+  c.limitMinor === null ? c.state === 'above' : c.limitState !== 'within';
+
+/** What needs a look first, the biggest difference on top; the rest by amount. */
+export function byAttention<
+  T extends Pick<
+    CategoryView,
+    'state' | 'limitMinor' | 'limitState' | 'spentMinor' | 'usualByNowMinor'
+  >,
+>(categories: readonly T[]): T[] {
+  const excess = (c: T) => c.spentMinor - (c.usualByNowMinor ?? 0);
+  return [...categories].sort((a, b) => {
+    if (isHigh(a) !== isHigh(b)) return isHigh(a) ? -1 : 1;
+    return isHigh(a) ? excess(b) - excess(a) : b.spentMinor - a.spentMinor;
+  });
+}
+
+/** What the days after `day` usually cost, all categories together; null without whole months. */
+export function usualRest(
+  rows: readonly CategoryRow[],
+  month: string,
+  day: number,
+  baseMonths: readonly string[],
+): number | null {
+  if (baseMonths.length === 0) return null;
+  const share = day / daysIn(month);
+  const rest = baseMonths.map((m) => upTo(rows, m, 1, 0) - upTo(rows, m, share, day));
+  return Math.round(rest.reduce((sum, r) => sum + r, 0) / rest.length / 100) * 100;
+}
+
 /** Two figures are enough for a limit somebody has to remember. */
 export function roundLimit(minor: number): number {
   const units = Math.round(minor / 100);

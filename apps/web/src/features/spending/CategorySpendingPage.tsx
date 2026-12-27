@@ -1,3 +1,4 @@
+import { isHigh } from '@pennypeak/finance-engine';
 import type {
   CategoryHistoryResponse,
   GoalsResponse,
@@ -14,8 +15,7 @@ import { useT } from '../../i18n/translate';
 import { formatMoney } from '../../money';
 import { useAuth } from '../auth/AuthContext';
 import { expensesOf } from './CategoriesTab';
-import { isHigh, stateText } from './categoryState';
-import { expenseTitle } from './expenseTitle';
+import { spentText, stateText } from './categoryState';
 import { LimitBox } from './LimitBox';
 import { formatMonth, shortMonth } from './months';
 
@@ -147,7 +147,7 @@ export function CategorySpendingPage() {
           <p className="mt-2 text-sm text-gray-600">
             {t('spend.soFar', { month: formatMonth(data.month) })}
           </p>
-          <p className="font-display text-4xl font-bold">{formatMoney(data.category.spentMinor)}</p>
+          <p className="font-display text-4xl font-bold">{spentText(data.category, t)}</p>
           {data.category.limitMinor === null && text && (
             <p
               className={`mt-1 ${isHigh(data.category) ? 'font-medium text-amber-800' : 'text-gray-600'}`}
@@ -188,9 +188,10 @@ export function CategorySpendingPage() {
               {expenses?.transactions.slice(0, SHOWN).map((e) => (
                 <li key={e.id} className="flex items-baseline justify-between gap-3 py-2 text-sm">
                   <span className="min-w-0 truncate">
-                    {e.note || e.kind === 'weekly'
-                      ? `${e.note || expenseTitle(e, t, label)} · ${formatDayMonth(e.occurredOn)}`
+                    {e.kind === 'weekly'
+                      ? t('sort.weekTo', { day: formatDayMonth(e.occurredOn) })
                       : formatDayMonth(e.occurredOn)}
+                    {e.note && ` · ${e.note}`}
                   </span>
                   <span className="shrink-0 font-medium">{formatMoney(e.amountMinor)}</span>
                 </li>

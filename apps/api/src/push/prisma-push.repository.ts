@@ -85,6 +85,18 @@ export class PrismaPushRepository implements PushRepository {
     };
   }
 
+  async wasNamed(userId: string, categoryId: string, month: string): Promise<boolean> {
+    return (await this.prisma.categoryNotice.count({ where: { userId, categoryId, month } })) > 0;
+  }
+
+  async setNamed(userId: string, categoryId: string, month: string): Promise<void> {
+    await this.prisma.categoryNotice.upsert({
+      where: { userId_categoryId: { userId, categoryId } },
+      create: { userId, categoryId, month },
+      update: { month },
+    });
+  }
+
   async setKinds(userId: string, kinds: PushKinds): Promise<void> {
     await this.prisma.user.updateMany({
       where: { id: userId },

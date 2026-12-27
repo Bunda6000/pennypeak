@@ -1,3 +1,4 @@
+import type { CategorySpendingResponse } from './category-spending.js';
 import { z } from 'zod';
 import type { SpendingKnownResponse } from './summary.js';
 
@@ -56,11 +57,39 @@ export interface CoachNoteResponse {
   } | null;
 }
 
-/** `note` is null while there is no plan for the month or too few days have passed. */
+/** The category that is furthest above its usual or its limit (ADR-076). */
+export interface CoachCategoryResponse {
+  category: CategorySpendingResponse;
+  /** "YYYY-MM". */
+  month: string;
+  day: number;
+  daysInMonth: number;
+  /** A limit worth trying; null when it has one, or nothing would be gained. */
+  suggestedLimitMinor: number | null;
+}
+
+/** No category is above its usual, and what is left covers the rest of a usual month. */
+export interface CoachCalmResponse {
+  day: number;
+  daysInMonth: number;
+  leftMinor: number;
+  usualRestMinor: number;
+  /** What the difference would do for the goal that matters most. */
+  goal: CoachNoteResponse['goal'];
+}
+
+/**
+ * What the coach says today. `category` comes first, then `calm`; `note` (the pace of all spending)
+ * is for when categories cannot be compared.
+ */
 export interface CoachNoteEnvelope {
   note: CoachNoteResponse | null;
   /** Set when there is money to judge, but too little is known of what was spent (ADR-073). */
   waiting: SpendingKnownResponse | null;
+  category: CoachCategoryResponse | null;
+  calm: CoachCalmResponse | null;
+  /** Left to spend this month; null while that is not known well enough. */
+  leftMinor: number | null;
 }
 
 /** The languages a phone notification can be written in (the app's languages). */

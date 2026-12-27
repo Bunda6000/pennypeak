@@ -76,6 +76,8 @@ model User {
   weeklyChecks        WeeklyCheck[]
   pushLimits          Boolean              @default(true) @map("push_limits")
   categoryLimits      CategoryLimit[]
+  weeklySplits        WeeklySplit[]
+  categoryNotices     CategoryNotice[]
   ideaDismissals      IdeaDismissal[]
   connectorGrants     ConnectorGrant[]
   connectorCodes      ConnectorCode[]
@@ -153,6 +155,8 @@ model Category {
   obligations    Obligation[]
   ideaExclusions IdeaExclusion[]
   limits         CategoryLimit[]
+  weeklySplits   WeeklySplit[]
+  notices        CategoryNotice[]
 
   @@unique([groupId, name])
   /// Lets transactions reference (category, owner) together, so a transaction can never use another user's category.
@@ -427,10 +431,47 @@ model WeeklyCheck {
   outMinor     BigInt?   @map("out_minor")
   createdAt    DateTime  @default(now()) @map("created_at")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Empty until the week was sorted (ADR-076); true when the suggested split was kept.
+  sortKept     Boolean?  @map("sort_kept")
+
+  user   User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  splits WeeklySplit[]
 
   @@unique([userId, day])
   @@map("weekly_checks")
+}
+
+/// What the person said a part of a week was spent on (ADR-076). The `weekly` expenses are made
+/// from it, so a receipt that comes later can take its part out.
+model WeeklySplit {
+  id            String @id @default(uuid()) @db.Uuid
+  userId        String @map("user_id") @db.Uuid
+  weeklyCheckId String @map("weekly_check_id") @db.Uuid
+  categoryId    String @map("category_id") @db.Uuid
+  amountMinor   BigInt @map("amount_minor")
+  /// What was already known of this category in that week when it was sorted.
+  knownMinor    BigInt @default(0) @map("known_minor")
+
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  check    WeeklyCheck @relation(fields: [weeklyCheckId], references: [id], onDelete: Cascade)
+  /// Ties the category to the same owner.
+  category Category    @relation(fields: [categoryId, userId], references: [id, userId], onDelete: Cascade)
+
+  @@index([weeklyCheckId])
+  @@map("weekly_splits")
+}
+
+/// The last month a notification named this category, so there is one a month at most (ADR-076).
+model CategoryNotice {
+  userId     String @map("user_id") @db.Uuid
+  categoryId String @map("category_id") @db.Uuid
+  month      String
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId, userId], references: [id, userId], onDelete: Cascade)
+
+  @@id([userId, categoryId])
+  @@map("category_notices")
 }
 
 /// A monthly check of the books against the real balance of the main salary account. The opening

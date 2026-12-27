@@ -65,6 +65,44 @@ export interface WeeklyResult {
   unsortedMinor: number;
 }
 
+/** One week to sort: "Where did it go?" (ADR-076). */
+export interface WeekToSort {
+  fromDay: string;
+  day: string;
+  /** What no receipt or bill explains. */
+  totalMinor: number;
+  /** Everyday spending of the week that was added one by one; not in the total. */
+  knownMinor: number;
+  /**
+   * `last`: filled in like the last sorted week. `ask`: the same split was kept too often, so the
+   * amounts are empty. `first`: nothing was sorted before.
+   */
+  start: 'last' | 'ask' | 'first';
+  split: { categoryId: string; amountMinor: number }[];
+}
+
+export interface WeeksToSortResponse {
+  /** Newest first. */
+  weeks: WeekToSort[];
+  /** A few everyday categories to offer first. */
+  common: string[];
+  /** Every category that can be chosen; bills and "Not sorted yet" are left out. */
+  categories: { id: string; name: string; group: string }[];
+}
+
+export const sortWeekSchema = z
+  .object({
+    day: isoDateSchema,
+    split: z
+      .array(z.object({ categoryId: z.uuid(), amountMinor: amountMinorSchema }).strict())
+      .max(30)
+      .refine((parts) => new Set(parts.map((p) => p.categoryId)).size === parts.length, {
+        message: 'Each category only once',
+      }),
+  })
+  .strict();
+export type SortWeekData = z.output<typeof sortWeekSchema>;
+
 export interface WeeklyCheckResponse {
   /** The person checks weekly: there was a check in the last four weeks. */
   active: boolean;

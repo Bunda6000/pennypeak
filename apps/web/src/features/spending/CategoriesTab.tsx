@@ -1,7 +1,11 @@
-import { MIN_COMPARE_DAY } from '@pennypeak/finance-engine';
-import type { CategorySpendingResponse, MonthSpendingResponse } from '@pennypeak/shared';
+import { byAttention, isHigh, MIN_COMPARE_DAY } from '@pennypeak/finance-engine';
+import type {
+  CategorySpendingResponse,
+  MonthSpendingResponse,
+  WeeksToSortResponse,
+} from '@pennypeak/shared';
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useDataChanged } from '../../api/dataChanged';
 import { lastAnswer } from '../../api/lastAnswer';
 import { LoadErrorText } from '../../components/LoadErrorText';
@@ -10,7 +14,8 @@ import { useT } from '../../i18n/translate';
 import { formatMoney } from '../../money';
 import { useAuth } from '../auth/AuthContext';
 import { ChartsSection } from '../charts/ChartsSection';
-import { byAttention, isHigh, mostlyUnsorted, stateText } from './categoryState';
+import { mostlyUnsorted, spentText, stateText } from './categoryState';
+import { SortSheet } from './SortSheet';
 import { currentMonth, formatMonth, shiftMonth } from './months';
 
 /** One category: the amount as a bar, and a line where the usual or the limit is. */
@@ -36,7 +41,7 @@ function Row({
       >
         <span className="flex items-baseline justify-between gap-3">
           <span className="min-w-0 truncate font-medium">{label(category.categoryName)}</span>
-          <span className="shrink-0 font-semibold">{formatMoney(category.spentMinor)}</span>
+          <span className="shrink-0 font-semibold">{spentText(category, t)}</span>
         </span>
         <span aria-hidden="true" className="relative mt-2 block h-2 rounded-full bg-gray-100">
           <span
@@ -80,6 +85,8 @@ export function CategoriesTab() {
   const [month, setMonth] = useState(thisMonth);
   const [load, setLoad] = useState<Load>(() => remembered(month) ?? { status: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const navigate = useNavigate();
+  const [sorting, setSorting] = useState<WeeksToSortResponse | null>(null);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   useDataChanged(reload);
 
@@ -92,6 +99,13 @@ export function CategoriesTab() {
       active = false;
     };
   }, [authedGet, month, attempt]);
+
+  /** Week by week in one place; what is not from a weekly check is sorted in the list. */
+  async function sort(categoryId: string) {
+    const answer = await authedGet<WeeksToSortResponse>('/weekly-check/sort').catch(() => null);
+    if (answer && answer.weeks.length > 0) setSorting(answer);
+    else void navigate(expensesOf(categoryId));
+  }
 
   function goTo(next: string) {
     // The month on the screen stays until the next one is here.
@@ -170,15 +184,18 @@ export function CategoriesTab() {
             {t('spend.mostUnsortedText', { amount: formatMoney(data.unsortedMinor) })}
           </p>
           {data.unsortedCategoryId && (
-            <Link
-              to={expensesOf(data.unsortedCategoryId)}
+            <button
+              type="button"
+              onClick={() => void sort(data.unsortedCategoryId!)}
               className="mt-3 inline-flex min-h-12 items-center rounded-xl bg-emerald-700 px-4 font-semibold text-white shadow-sm hover:bg-emerald-800"
             >
               {t('spend.sort')}
-            </Link>
+            </button>
           )}
         </section>
       )}
+
+      {sorting && <SortSheet data={sorting} onClose={() => setSorting(null)} />}
 
       {data && data.everydayMinor === 0 && rows.length === 0 && (
         <p className="mt-6 text-sm text-gray-600">

@@ -25,4 +25,7 @@ export interface PushRepository {
   /** Which notifications the person wants. */
   kinds(userId: string): Promise<PushKinds>;
   setKinds(userId: string, kinds: PushKinds): Promise<void>;
+  /** Has a notification named this category in this month ("YYYY-MM")? One a month is enough. */
+  wasNamed(userId: string, categoryId: string, month: string): Promise<boolean>;
+  setNamed(userId: string, categoryId: string, month: string): Promise<void>;
 }

@@ -16,6 +16,8 @@ import { useAuth } from '../auth/AuthContext';
 import { ForecastSection } from '../forecast/ForecastSection';
 import { HealthScoreCard } from '../home/HealthScoreCard';
 import { currentMonth } from '../spending/months';
+import { CoachCalmCard } from './CoachCalmCard';
+import { CoachCategoryCard } from './CoachCategoryCard';
 import { CoachNoteCard } from './CoachNoteCard';
 import { CoachWaitingCard } from './CoachWaitingCard';
 import { CoachQuestions } from './CoachQuestions';
@@ -42,7 +44,7 @@ function TuneLink({ level }: { level: IdeaLevel }) {
 export function CoachPage() {
   const { authedGet, authedSend, state, mode } = useAuth();
   const { t, language, category } = useT();
-  const { note, waiting, hidden, hide } = useCoachNote();
+  const { note, waiting, category: high, calm, leftMinor, hidden, hide } = useCoachNote();
   // On a device there is no account, only a made-up address nobody should see.
   const name =
     state.status === 'authenticated'
@@ -111,7 +113,10 @@ export function CoachPage() {
   }, [hash]);
 
   const ideas = load.status === 'ready' ? load.data.ideas : [];
-  const visible = ideas.filter((idea) => !dismissed.includes(idea.id));
+  // The category in the card on top is not repeated as an idea with other numbers.
+  const visible = ideas.filter(
+    (idea) => !dismissed.includes(idea.id) && idea.categoryId !== high?.category.categoryId,
+  );
   // The one worth most a month comes first; ideas that only inform come last, as sent.
   const best = visible.find((idea) => idea.monthlyImpactMinor > 0);
   const ordered = best ? [best, ...visible.filter((idea) => idea !== best)] : visible;
@@ -165,6 +170,10 @@ export function CoachPage() {
         </p>
       )}
 
+      {high && !hidden && (
+        <CoachCategoryCard high={high} leftMinor={leftMinor} goals={goals} onNotNow={hide} />
+      )}
+      {calm && !hidden && <CoachCalmCard calm={calm} onNotNow={hide} />}
       {note && !hidden && <CoachNoteCard note={note} name={name} onNotNow={hide} />}
       {waiting && <CoachWaitingCard waiting={waiting} />}
 

@@ -1,7 +1,9 @@
+import { byAttention } from '@pennypeak/finance-engine';
 import type {
   CategoryHistoryResponse,
   CategorySpendingResponse,
   MonthSpendingResponse,
+  WeeksToSortResponse,
 } from '@pennypeak/shared';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -9,7 +11,8 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AboveUsualCard } from '../home/AboveUsualCard';
 import { CategorySpendingPage } from './CategorySpendingPage';
-import { byAttention, weekShare } from './categoryState';
+import { weekShare } from './categoryState';
+import { SortSheet } from './SortSheet';
 import { FromBills, SpendingPage } from './SpendingPage';
 
 const auth = vi.hoisted(() => ({ authedGet: vi.fn(), authedSend: vi.fn(), mode: 'account' }));
@@ -30,6 +33,7 @@ const row = (
   state,
   limitMinor: null,
   limitState: null,
+  about: false,
   ...change,
 });
 const restaurants = row('Restaurants', 13_900, 10_300, 'above');
@@ -43,6 +47,7 @@ const view = (change: Partial<MonthSpendingResponse> = {}): MonthSpendingRespons
   billsMinor: 0,
   usualFrom: ['2026-12', '2026-11', '2026-10'],
   readyOn: null,
+  usualRestMinor: null,
   categories: [
     row('Groceries', 21_000, 21_500, 'usual'),
     restaurants,
@@ -77,6 +82,29 @@ const goal = {
 let month: MonthSpendingResponse;
 let history: CategoryHistoryResponse;
 let chartsFail: boolean;
+let toSort: WeeksToSortResponse;
+const week = (day: string, change: Partial<WeeksToSortResponse['weeks'][number]> = {}) => ({
+  fromDay: '2027-01-10',
+  day,
+  totalMinor: 2_480_000,
+  knownMinor: 0,
+  start: 'last' as const,
+  split: [
+    { categoryId: 'g', amountMinor: 1_100_000 },
+    { categoryId: 'r', amountMinor: 800_000 },
+  ],
+  ...change,
+});
+const sortable = (weeks: WeeksToSortResponse['weeks']): WeeksToSortResponse => ({
+  weeks,
+  common: ['g', 'r', 'f'],
+  categories: [
+    { id: 'g', name: 'Groceries', group: 'Food' },
+    { id: 'r', name: 'Restaurants', group: 'Food' },
+    { id: 'f', name: 'Fuel', group: 'Transport' },
+    { id: 'h', name: 'Hobby', group: 'Other' },
+  ],
+});
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -84,10 +112,12 @@ beforeEach(() => {
   month = view();
   history = page();
   chartsFail = false;
+  toSort = sortable([]);
   auth.authedSend.mockReset();
   auth.authedGet.mockImplementation(async (path: string) => {
     if (path.startsWith('/spending?')) return { ...month, month: path.slice(16, 23) };
     if (path.startsWith('/spending/')) return history;
+    if (path === '/weekly-check/sort') return toSort;
     if (path === '/goals') return { goals: [goal] };
     if (path.startsWith('/transactions'))
       return { month: '2027-01', totalMinor: 0, transactions: [] };
@@ -178,6 +208,13 @@ describe('Home: above your usual', () => {
 });
 
 describe('Spending', () => {
+  it('says "About" for an amount that comes from a sorted week', async () => {
+    month = view({ categories: [{ ...restaurants, about: true }] });
+    open('/spending');
+    const list = await screen.findByRole('list', { name: 'Categories' });
+    expect(plain(list)).toContain('RestaurantsAbout MKD 13,900');
+  });
+
   it('lists the categories, the one above its usual first', async () => {
     open('/spending');
     const list = await screen.findByRole('list', { name: 'Categories' });
@@ -194,11 +231,29 @@ describe('Spending', () => {
     );
   });
 
-  it('offers to sort when most is not sorted, and opens just those expenses', async () => {
+  it('sorts week by week when most is not sorted', async () => {
     month = view({ unsortedMinor: 3_000_000, unsortedCategoryId: 'u1', categories: [] });
+    toSort = sortable([week('2027-01-17'), week('2027-01-10', { totalMinor: 1_000_000 })]);
     open('/spending');
-    const link = await screen.findByRole('link', { name: 'Sort it' });
-    expect(link.getAttribute('href')).toBe('/spending?tab=expenses&category=u1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Sort it' }));
+    const sheet = await screen.findByRole('dialog', { name: /24,800 this week/ });
+    expect(plain(sheet)).toContain('Not sorted yetMKD 5,800');
+    auth.authedSend.mockResolvedValueOnce(sortable([week('2027-01-10')]));
+    await click('More for Restaurants');
+    expect(plain(sheet)).toContain('Not sorted yetMKD 4,800');
+    await click('Looks right');
+    expect(auth.authedSend).toHaveBeenCalledWith('PUT', '/weekly-check/sort', {
+      day: '2027-01-17',
+      split: [
+        { categoryId: 'g', amountMinor: 1_100_000 },
+        { categoryId: 'r', amountMinor: 900_000 },
+      ],
+    });
+    // The week before comes next; after the last one the sheet closes.
+    await screen.findByRole('dialog', { name: /to January 10|to Jan 10/ });
+    auth.authedSend.mockResolvedValueOnce(sortable([]));
+    await click('Looks right');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('goes back a month, and keeps the list when the charts fail', async () => {
@@ -208,6 +263,59 @@ describe('Spending', () => {
     await click('Previous month');
     expect(await screen.findByText('December 2026')).toBeTruthy();
     expect(screen.getByRole('list', { name: 'Categories' }).textContent).not.toContain('by now');
+  });
+});
+
+describe('Sorting a week', () => {
+  const show = (value: WeeksToSortResponse) => {
+    const onClose = vi.fn();
+    render(<SortSheet data={value} onClose={onClose} />);
+    return onClose;
+  };
+
+  it('asks for up to three the first time, and splits evenly to start', async () => {
+    show(sortable([week('2027-01-17', { start: 'first', split: [], knownMinor: 300_000 })]));
+    const first = plain(screen.getByRole('dialog'));
+    expect(first).toContain('MKD 24,800 of this week is not sorted yet');
+    expect(first).toContain('What you already added (MKD 3,000)');
+    await click('Next');
+    expect(screen.getByRole('alert').textContent).toMatch(/at least one/);
+    for (const name of ['Groceries', 'Restaurants']) await click(name);
+    await userEvent.selectOptions(screen.getByLabelText('Another category'), 'h');
+    await click('Fuel');
+    expect(screen.getByRole('button', { name: 'Fuel' }).getAttribute('aria-pressed')).toBe('false');
+    await click('Next');
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    expect(plain(screen.getByRole('dialog'))).toContain('Not sorted yetMKD 6,800');
+  });
+
+  it('takes a typed amount, never more than the week has', async () => {
+    show(sortable([week('2027-01-17')]));
+    const field = screen.getByLabelText('Amount for Groceries') as HTMLInputElement;
+    await userEvent.clear(field);
+    await userEvent.type(field, '99000');
+    await userEvent.tab();
+    expect(field.value).toBe('16,800');
+    expect(plain(screen.getByRole('dialog'))).toContain('Not sorted yetMKD 0');
+  });
+
+  it('saves nothing on "Not now", except as the answer to an empty question', async () => {
+    const closed = show(sortable([week('2027-01-17')]));
+    await click('Not now');
+    expect(closed).toHaveBeenCalled();
+    expect(auth.authedSend).not.toHaveBeenCalled();
+    cleanup();
+
+    auth.authedSend.mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce(sortable([]));
+    const again = show(sortable([week('2027-01-17', { start: 'ask' })]));
+    await click('Not now');
+    expect((await screen.findByRole('alert')).textContent).toContain('not saved');
+    await click('Not now');
+    expect(auth.authedSend).toHaveBeenLastCalledWith('PUT', '/weekly-check/sort', {
+      day: '2027-01-17',
+      split: [],
+    });
+    expect(again).toHaveBeenCalled();
   });
 });
 

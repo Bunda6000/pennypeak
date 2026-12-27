@@ -1,12 +1,16 @@
-import type {
-  CoachNoteEnvelope,
-  CoachNoteResponse,
-  SpendingKnownResponse,
-} from '@pennypeak/shared';
+import type { CoachNoteEnvelope } from '@pennypeak/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { useDataChanged } from '../../api/dataChanged';
 import { useAuth } from '../auth/AuthContext';
 import { hideNoteForToday, isNoteHidden, todayKey } from './noteStorage';
+
+const NOTHING: CoachNoteEnvelope = {
+  note: null,
+  waiting: null,
+  category: null,
+  calm: null,
+  leftMinor: null,
+};
 
 /**
  * Today's coach note. It is a nicety, so a failed load simply shows nothing, and "Not now" hides
@@ -14,8 +18,7 @@ import { hideNoteForToday, isNoteHidden, todayKey } from './noteStorage';
  */
 export function useCoachNote(enabled = true) {
   const { authedGet } = useAuth();
-  const [note, setNote] = useState<CoachNoteResponse | null>(null);
-  const [waiting, setWaiting] = useState<SpendingKnownResponse | null>(null);
+  const [today, setToday] = useState(NOTHING);
   const [version, setVersion] = useState(0);
   useDataChanged(useCallback(() => setVersion((n) => n + 1), []));
   const [hidden, setHidden] = useState(() => isNoteHidden());
@@ -24,16 +27,8 @@ export function useCoachNote(enabled = true) {
     if (!enabled) return;
     let active = true;
     authedGet<CoachNoteEnvelope>(`/coach/note?today=${todayKey()}`)
-      .then((response) => {
-        if (!active) return;
-        setNote(response.note);
-        setWaiting(response.waiting ?? null);
-      })
-      .catch(() => {
-        if (!active) return;
-        setNote(null);
-        setWaiting(null);
-      });
+      .then((response) => active && setToday({ ...NOTHING, ...response }))
+      .catch(() => active && setToday(NOTHING));
     return () => {
       active = false;
     };
@@ -44,5 +39,5 @@ export function useCoachNote(enabled = true) {
     setHidden(true);
   }, []);
 
-  return { note, waiting, hidden, hide };
+  return { ...today, hidden, hide };
 }

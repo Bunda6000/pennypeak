@@ -155,6 +155,6 @@ describe.skipIf(!process.env.DATABASE_URL)('spending by category', () => {
     expect(await notifier.send()).toMatchObject({ sent: 0 });
     await e2e.put(`/spending/${restaurants}/limit`, user, { limitMinor: 1_700_000 }).expect(200);
     await spend(user, restaurants, inMonth(0, 1), 2_000);
-    expect(await notifier.send()).toMatchObject({ sent: 1 });
+    expect(await notifier.send()).toMatchObject({ sent: 0 });
   });
 });

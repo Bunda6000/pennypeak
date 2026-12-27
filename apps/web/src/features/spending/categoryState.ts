@@ -2,20 +2,16 @@ import type { CategorySpendingResponse } from '@pennypeak/shared';
 import type { useT } from '../../i18n/translate';
 import { formatMoney } from '../../money';
 
-/** Worth a word: heading over its limit or, without one, above the usual. */
-export const isHigh = (c: CategorySpendingResponse): boolean =>
-  c.limitMinor === null ? c.state === 'above' : c.limitState !== 'within';
-
 const excess = (c: CategorySpendingResponse) => c.spentMinor - (c.usualByNowMinor ?? 0);
 
-/** What needs a look first, the biggest difference on top; the rest by amount. */
-export function byAttention(
-  categories: readonly CategorySpendingResponse[],
-): CategorySpendingResponse[] {
-  return [...categories].sort((a, b) => {
-    if (isHigh(a) !== isHigh(b)) return isHigh(a) ? -1 : 1;
-    return isHigh(a) ? excess(b) - excess(a) : b.spentMinor - a.spentMinor;
-  });
+/** Whole units: an average with cents only looks exact. */
+export const aboveUsual = (c: CategorySpendingResponse): number =>
+  Math.round(excess(c) / 100) * 100;
+
+/** The amount of a category; "About" when a part of it comes from a sorted week. */
+export function spentText(c: CategorySpendingResponse, t: ReturnType<typeof useT>['t']): string {
+  if (!c.about) return formatMoney(c.spentMinor);
+  return t('spend.about', { amount: formatMoney(Math.round(c.spentMinor / 100) * 100) });
 }
 
 /** One short line under a category; empty when there is nothing to compare with. */
@@ -32,7 +28,7 @@ export function stateText(
   }
   if (c.state === null) return '';
   if (c.state === 'usual') return t('spend.usual');
-  const amount = formatMoney(Math.round(Math.abs(excess(c)) / 100) * 100);
+  const amount = formatMoney(Math.abs(aboveUsual(c)));
   if (c.state === 'above') return t(running ? 'spend.more' : 'spend.moreMonth', { amount });
   return t(running ? 'spend.less' : 'spend.lessMonth', { amount });
 }

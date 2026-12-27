@@ -1,4 +1,8 @@
-import type { CategoryHistoryResponse, GoalResponse } from '@pennypeak/shared';
+import type {
+  CategoryHistoryResponse,
+  CategorySpendingResponse,
+  GoalResponse,
+} from '@pennypeak/shared';
 import { type FormEvent, useState } from 'react';
 import { TextField } from '../../components/TextField';
 import { formatDayMonth } from '../../format';
@@ -24,6 +28,37 @@ interface Props {
   goals: readonly GoalResponse[];
   /** Saves the limit; null takes it away. */
   onSave: (limitMinor: number | null) => Promise<void>;
+}
+
+/** What a suggested limit would keep, and what that does for a goal. */
+export function LimitSum({
+  category,
+  suggested,
+  month,
+  goals,
+}: {
+  category: CategorySpendingResponse;
+  suggested: number;
+  month: string;
+  goals: readonly GoalResponse[];
+}) {
+  const { t } = useT();
+  const kept = (category.usualMonthMinor ?? 0) - suggested;
+  const goal = kept > 0 ? cutEffect(kept, goals, month).goal : null;
+  const before = goal?.before ? monthsFrom(month, goal.before) : null;
+  const after = goal?.after ? monthsFrom(month, goal.after) : null;
+  const nextMonth = formatDayMonth(`${shiftMonth(month, 1)}-01`);
+  return (
+    <p className="mt-1 text-sm text-gray-600">
+      {category.spentMinor > suggested && `${t('spend.limitNext', { day: nextMonth })} `}
+      {t('spend.limitWhy', { month: formatMoney(kept), year: formatMoney(kept * 12) })}{' '}
+      {goal &&
+        before !== null &&
+        after !== null &&
+        after < before &&
+        t('spend.limitGoal', { goal: goal.name, after, before })}
+    </p>
+  );
 }
 
 /** Offers a limit with its sum, or shows how much of it is left. */
@@ -60,14 +95,9 @@ export function LimitBox({ data, goals, onSave }: Props) {
     setTyping(true);
   }
 
-  const kept = suggested !== null ? (category.usualMonthMinor ?? 0) - suggested : 0;
-  const goal = kept > 0 ? cutEffect(kept, goals, data.month).goal : null;
-  const before = goal?.before ? monthsFrom(data.month, goal.before) : null;
-  const after = goal?.after ? monthsFrom(data.month, goal.after) : null;
   const left = limit !== null ? limit - category.spentMinor : 0;
   const days = data.daysInMonth - data.day;
   const week = weekShare(left, days);
-  const nextMonth = formatDayMonth(`${shiftMonth(data.month, 1)}-01`);
 
   return (
     <section
@@ -105,15 +135,7 @@ export function LimitBox({ data, goals, onSave }: Props) {
               : t('spend.limitAny')}
           </h2>
           {suggested !== null && (
-            <p className="mt-1 text-sm text-gray-600">
-              {category.spentMinor > suggested && `${t('spend.limitNext', { day: nextMonth })} `}
-              {t('spend.limitWhy', { month: formatMoney(kept), year: formatMoney(kept * 12) })}{' '}
-              {goal &&
-                before !== null &&
-                after !== null &&
-                after < before &&
-                t('spend.limitGoal', { goal: goal.name, after, before })}
-            </p>
+            <LimitSum category={category} suggested={suggested} month={data.month} goals={goals} />
           )}
         </>
       )}

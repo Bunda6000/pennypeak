@@ -6,6 +6,7 @@ import {
   roundLimit,
   suggestLimit,
   usualMonths,
+  usualRest,
 } from './category-usual.js';
 
 const row = (categoryId: string, day: string, units: number, sheet = false): CategoryRow => ({
@@ -73,6 +74,14 @@ describe('categoryViews', () => {
     expect(state(13_900)).toBe('heading');
     expect(state(15_001)).toBe('over');
     expect(view([], { limits })).toMatchObject({ spentMinor: 0, limitState: 'within' });
+  });
+});
+
+describe('usualRest', () => {
+  it('is what the rest of the month usually costs', () => {
+    const rows = [...history('r', 10_300, 8_500), ...history('g', 20_000, 30_000)];
+    expect(usualRest(rows, '2027-01', 17, BASE)).toBe(3_850_000);
+    expect(usualRest(rows, '2027-01', 17, [])).toBeNull();
   });
 });
 

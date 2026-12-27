@@ -2,27 +2,35 @@ import {
   addDaysTo,
   type IncomeArrival,
   incomeArrivals,
+  KEPT_WEEKS,
   moneyOut,
   nextSunday,
+  suggestSplit,
   weeklyCheckDue,
 } from '@pennypeak/finance-engine';
-import { Inject, Injectable, Logger } from '@nestjs/common';
-import type {
-  SaveWeeklyCheckData,
-  SaveWeeklyCheckResponse,
-  WeeklyCheckResponse,
-  WeeklyResult,
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  ErrorCode,
+  type SaveWeeklyCheckData,
+  type SaveWeeklyCheckResponse,
+  type SortWeekData,
+  UNSORTED_CATEGORY,
+  type WeeklyCheckResponse,
+  type WeeklyResult,
+  type WeeksToSortResponse,
+  type WeekToSort,
 } from '@pennypeak/shared';
 import { DEFAULT_CATEGORY_GROUPS } from '../categories/categories.seed.js';
 import {
   CATEGORIES_REPOSITORY,
   type CategoriesRepository,
 } from '../categories/categories.repository.js';
+import { ApiException } from '../common/api.exception.js';
 import { Clock } from '../common/clock.js';
 import { deviceDay } from '../common/device-day.js';
 import { INCOME_REPOSITORY, type IncomeRepository } from '../income/income.repository.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { inPeriod, type Period, rebalanceWeeks } from './weekly-spending.js';
+import { inPeriod, keepSplit, type Period, rebalanceWeeks } from './weekly-spending.js';
 
 const dayOf = (date: Date) => date.toISOString().slice(0, 10);
 const toDate = (day: string) => new Date(`${day}T00:00:00.000Z`);
@@ -33,6 +41,11 @@ const total = (rows: readonly { amountMinor: number }[]) =>
 const SMALL_SHARE = 0.01;
 /** A salary this many days before its pay day can already be in the account. */
 const EARLY_DAYS = 7;
+/** How many weeks back "Sort it" goes; nobody remembers more. */
+const WEEKS_TO_SORT = 4;
+/** Offered before anything is known about the person, by their default names. */
+const COMMON = ['Groceries', 'Restaurants', 'Fuel', 'Clothing', 'Pharmacy'];
+const RECENT_DAYS = 90;
 
 @Injectable()
 export class WeeklyChecksService {
@@ -178,6 +191,166 @@ export class WeeklyChecksService {
       outMinor: explained ? moneyOut(week) : null,
     });
     return { status: 'saved', check: await this.status(userId, input.today) };
+  }
+
+  /** The weeks that are not sorted yet, each with a split to start from (ADR-076). */
+  async toSort(userId: string): Promise<WeeksToSortResponse> {
+    const checks = await this.prisma.weeklyCheck.findMany({
+      where: { userId, outMinor: { not: null } },
+      orderBy: { day: 'desc' },
+      take: WEEKS_TO_SORT,
+    });
+    const { categories, common } = await this.choices(userId);
+    const weeks: WeekToSort[] = [];
+    for (const check of checks) {
+      const { totalMinor, unsortedMinor } = await this.weekly(userId, check);
+      // Sorted before, and most of it has a category: done.
+      if (totalMinor <= 0 || (check.sortKept !== null && unsortedMinor * 2 <= totalMinor)) continue;
+      weeks.push({
+        fromDay: dayOf(check.fromDay!),
+        day: dayOf(check.day),
+        totalMinor,
+        knownMinor: await this.addedByHand(userId, check),
+        ...(await this.start(userId, check.day, totalMinor, categories)),
+      });
+    }
+    return { weeks, common, categories };
+  }
+
+  async sort(userId: string, input: SortWeekData): Promise<WeeksToSortResponse> {
+    const check = await this.prisma.weeklyCheck.findFirst({
+      where: { userId, day: toDate(input.day), outMinor: { not: null } },
+    });
+    if (!check) {
+      throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NotFound, 'Week not found.');
+    }
+    const { categories } = await this.choices(userId);
+    const { totalMinor } = await this.weekly(userId, check);
+    if (!input.split.every((part) => categories.some((c) => c.id === part.categoryId))) {
+      throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NotFound, 'Category not found.');
+    }
+    if (total(input.split) > totalMinor) {
+      throw new ApiException(
+        HttpStatus.CONFLICT,
+        ErrorCode.Conflict,
+        'That is more than was spent this week.',
+      );
+    }
+    const suggested = await this.start(userId, check.day, totalMinor, categories);
+    const amount = new Map(input.split.map((part) => [part.categoryId, part.amountMinor]));
+    const offered = suggested.split.filter((part) => part.amountMinor > 0);
+    const kept =
+      suggested.start === 'last' &&
+      offered.length === input.split.length &&
+      offered.every((part) => amount.get(part.categoryId) === part.amountMinor);
+    await this.prisma.$transaction(async (tx) => {
+      await keepSplit(tx, userId, check, input.split, kept);
+      await rebalanceWeeks(tx, userId);
+    });
+    return this.toSort(userId);
+  }
+
+  private async addedByHand(
+    userId: string,
+    check: { fromDay: Date | null; fromAt: Date | null; day: Date; takenAt: Date },
+  ): Promise<number> {
+    const rows = await this.prisma.transaction.findMany({
+      where: {
+        userId,
+        kind: { notIn: ['weekly', 'estimate'] },
+        bill: { is: null },
+        occurredOn: { gte: check.fromDay!, lte: check.day },
+      },
+      select: { amountMinor: true, occurredOn: true, createdAt: true },
+    });
+    const period: Period = {
+      fromDay: dayOf(check.fromDay!),
+      fromAt: check.fromAt!,
+      day: dayOf(check.day),
+      takenAt: check.takenAt,
+    };
+    return rows
+      .filter((row) => inPeriod(row, period))
+      .reduce((sum, row) => sum + Number(row.amountMinor), 0);
+  }
+
+  /** A week's own expenses: all of them, and the part without a category. */
+  private async weekly(userId: string, check: { fromDay: Date | null; day: Date }) {
+    const rows = await this.prisma.transaction.findMany({
+      where: { userId, kind: 'weekly', occurredOn: { gt: check.fromDay!, lte: check.day } },
+      select: { amountMinor: true, category: { select: { name: true } } },
+    });
+    const sum = (list: typeof rows) => list.reduce((all, row) => all + Number(row.amountMinor), 0);
+    return {
+      totalMinor: sum(rows),
+      unsortedMinor: sum(rows.filter((row) => row.category.name === UNSORTED_CATEGORY)),
+    };
+  }
+
+  /** The split a week starts from: like the last sorted one, unless that was only ever kept. */
+  private async start(
+    userId: string,
+    day: Date,
+    totalMinor: number,
+    categories: WeeksToSortResponse['categories'],
+  ): Promise<Pick<WeekToSort, 'start' | 'split'>> {
+    const sorted = await this.prisma.weeklyCheck.findMany({
+      where: { userId, sortKept: { not: null }, outMinor: { not: null }, day: { not: day } },
+      orderBy: { day: 'desc' },
+      take: KEPT_WEEKS,
+      include: { splits: { orderBy: { amountMinor: 'desc' } } },
+    });
+    const last =
+      sorted.find((check) => check.splits.length > 0) ??
+      (await this.prisma.weeklyCheck.findFirst({
+        where: { userId, outMinor: { not: null }, day: { not: day }, splits: { some: {} } },
+        orderBy: { day: 'desc' },
+        include: { splits: { orderBy: { amountMinor: 'desc' } } },
+      }));
+    if (!last) return { start: 'first', split: [] };
+    const parts = last.splits
+      .filter((part) => categories.some((c) => c.id === part.categoryId))
+      .map((part) => ({ categoryId: part.categoryId, amountMinor: Number(part.amountMinor) }));
+    if (sorted.length === KEPT_WEEKS && sorted.every((check) => check.sortKept)) {
+      return { start: 'ask', split: parts.map((part) => ({ ...part, amountMinor: 0 })) };
+    }
+    const { unsortedMinor } = await this.weekly(userId, last);
+    return {
+      start: 'last',
+      split: suggestSplit(parts, total(parts) + unsortedMinor, totalMinor),
+    };
+  }
+
+  private async choices(
+    userId: string,
+  ): Promise<Pick<WeeksToSortResponse, 'categories' | 'common'>> {
+    const since = new Date(this.clock.now().getTime() - RECENT_DAYS * 86_400_000);
+    const [all, obligations, used] = await Promise.all([
+      this.prisma.category.findMany({
+        where: { userId, archivedAt: null, name: { not: UNSORTED_CATEGORY } },
+        orderBy: [{ group: { sortOrder: 'asc' } }, { sortOrder: 'asc' }],
+        select: { id: true, name: true, group: { select: { name: true } } },
+      }),
+      this.prisma.obligation.findMany({ where: { userId }, select: { categoryId: true } }),
+      this.prisma.transaction.groupBy({
+        by: ['categoryId'],
+        where: { userId, occurredOn: { gte: since } },
+        _sum: { amountMinor: true },
+        orderBy: { _sum: { amountMinor: 'desc' } },
+      }),
+    ]);
+    const bills = new Set(obligations.map((o) => o.categoryId));
+    const categories = all
+      .filter((c) => !bills.has(c.id))
+      .map((c) => ({ id: c.id, name: c.name, group: c.group.name }));
+    const known = new Set(categories.map((c) => c.id));
+    const usual = COMMON.flatMap((name) => categories.find((c) => c.name === name)?.id ?? []);
+    return {
+      categories,
+      common: [
+        ...new Set([...used.map((u) => u.categoryId).filter((id) => known.has(id)), ...usual]),
+      ].slice(0, COMMON.length),
+    };
   }
 
   private early(arrivals: IncomeArrival[], excess: number): IncomeArrival | null {

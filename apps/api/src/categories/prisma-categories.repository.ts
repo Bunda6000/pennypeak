@@ -8,6 +8,7 @@ import type {
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { splitFromExpenses } from '../weekly-checks/weekly-spending.js';
 import {
   type CategoriesRepository,
   type CategoryRecord,
@@ -317,6 +318,12 @@ export class PrismaCategoriesRepository implements CategoriesRepository {
         where: { userId, categoryId: sourceId },
         data: { categoryId: targetId },
       });
+      // Weeks sorted into the old category follow their expenses (ADR-076).
+      const weeks = await tx.weeklyCheck.findMany({
+        where: { userId, splits: { some: { categoryId: sourceId } } },
+        select: { day: true },
+      });
+      for (const week of weeks) await splitFromExpenses(tx, userId, week.day);
       await tx.category.updateMany({
         where: { userId, id: sourceId, archivedAt: null },
         data: { archivedAt: at },

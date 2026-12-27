@@ -1,14 +1,18 @@
 import { Link } from 'react-router';
 import { useT } from '../../i18n/translate';
 import { formatMoney } from '../../money';
-import { stripWords } from '../coach/noteText';
+import { goalStrip, stripWords } from '../coach/noteText';
 import { useCoachNote } from '../coach/useCoachNote';
 
 /** One line under the Home hero: the coach's note for today, linking to the Coach page. Shows nothing without a note. */
 export function CoachNoteStrip({ enabled }: { enabled: boolean }) {
   const { t } = useT();
-  const { note, hidden } = useCoachNote(enabled);
-  if (!enabled || !note || hidden) return null;
+  const { note, calm, hidden } = useCoachNote(enabled);
+  // A category that is too high is already on Home, in "Above your usual".
+  const text = calm
+    ? goalStrip(calm.goal, t, formatMoney)
+    : note && stripWords(note, t, formatMoney);
+  if (!enabled || !text || hidden) return null;
   return (
     <Link
       to="/coach"
@@ -25,7 +29,7 @@ export function CoachNoteStrip({ enabled }: { enabled: boolean }) {
         <span className="block text-xs font-semibold uppercase tracking-wide text-gray-600">
           {t('coach.note.label')}
         </span>
-        <span className="text-gray-900">{stripWords(note, t, formatMoney)}</span>
+        <span className="text-gray-900">{text}</span>
       </span>
     </Link>
   );

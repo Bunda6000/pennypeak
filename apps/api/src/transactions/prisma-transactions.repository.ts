@@ -13,6 +13,7 @@ import {
   correctWeek,
   forgetWeek,
   rebalanceWeeks,
+  splitFromExpenses,
   unsortedCategory,
 } from '../weekly-checks/weekly-spending.js';
 import {
@@ -305,8 +306,23 @@ export class PrismaTransactionsRepository implements TransactionsRepository {
       const by = change.amountMinor - Number(before.amountMinor);
       await correctWeek(this.prisma, userId, before.occurredOn, by);
     }
+    if (weekly && (change.amountMinor !== undefined || change.categoryId !== undefined)) {
+      await splitFromExpenses(this.prisma, userId, before.occurredOn);
+    }
     await rebalanceWeeks(this.prisma, userId);
-    return this.find(userId, id);
+    const changed = await this.find(userId, id);
+    if (changed || !weekly) return changed;
+    // It joined the expense its new category already had for that week.
+    const joined = await this.prisma.transaction.findFirst({
+      where: {
+        userId,
+        kind: 'weekly',
+        categoryId: change.categoryId ?? before.categoryId,
+        occurredOn: before.occurredOn,
+      },
+      select,
+    });
+    return joined && toResponse(joined);
   }
 
   async delete(userId: string, id: string): Promise<boolean> {
@@ -314,7 +330,7 @@ export class PrismaTransactionsRepository implements TransactionsRepository {
       const row = await this.prisma.transaction.findFirst({ where: { id, userId } });
       if (!row) return false;
       await this.prisma.transaction.deleteMany({ where: { id, userId } });
-      if (row.kind === 'weekly') await forgetWeek(this.prisma, userId, row.occurredOn);
+      if (row.kind === 'weekly') await forgetWeek(this.prisma, userId, row);
       await rebalanceWeeks(this.prisma, userId);
       return true;
     } catch (error) {

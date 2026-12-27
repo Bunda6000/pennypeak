@@ -121,7 +121,8 @@ class Darko:
             [f'{c} = {c} - {days}' for c in ('day', 'from_day')]
             + [f"{c} = {c} - interval '{days} days'" for c in ('taken_at', 'from_at')]
         )
-        query = f"update weekly_checks set {moved} where user_id = (select id from users where email = '{EMAIL}')"
+        user = f"(select id from users where email = '{EMAIL}')"
+        query = f"update transactions set occurred_on = occurred_on - {days} where kind = 'weekly' and user_id = {user}; update weekly_checks set {moved} where user_id = (select id from users where email = '{EMAIL}')"
         psql = ['/usr/lib/postgresql/16/bin/psql', '-h', 'localhost', '-p', '5479', '-U', 'postgres']
         subprocess.run([*psql, '-d', 'darko', '-qc', query], check=True)
 

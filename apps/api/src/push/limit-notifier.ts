@@ -86,9 +86,13 @@ export class LimitNotifier {
     const warned = new Set(
       limits.filter((l) => l.warnedMonth === view.month).map((l) => l.categoryId),
     );
-    const due = view.categories.filter(
-      (c) => (c.limitState === 'heading' || c.limitState === 'over') && !warned.has(c.categoryId),
-    );
+    const due: typeof view.categories = [];
+    for (const c of view.categories) {
+      if (c.limitState !== 'heading' && c.limitState !== 'over') continue;
+      if (warned.has(c.categoryId)) continue;
+      // The coach may have named it before it had a limit.
+      if (!(await this.repository.wasNamed(userId, c.categoryId, view.month))) due.push(c);
+    }
     for (const category of due) {
       const left = category.limitMinor! - category.spentMinor;
       const days = Math.max(1, view.daysInMonth - view.day);
@@ -119,6 +123,7 @@ export class LimitNotifier {
         } else result.failed += 1;
       }
       if (arrived) {
+        await this.repository.setNamed(userId, category.categoryId, view.month);
         await this.prisma.categoryLimit.updateMany({
           where: { userId, categoryId: category.categoryId },
           data: { warnedMonth: view.month },

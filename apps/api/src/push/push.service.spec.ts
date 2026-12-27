@@ -72,7 +72,7 @@ describe('PushService', () => {
   beforeEach(() => {
     repo = new InMemoryPush();
     sender = new FakePushSender();
-    note = vi.fn(async () => ({ note: under }));
+    note = vi.fn(async () => ({ note: under, waiting: null, category: null, calm: null }));
     const users = {
       findById: async (id: string) => ({ id, baseCurrency: 'USD' }),
     } as unknown as UsersRepository;
@@ -125,6 +125,25 @@ describe('PushService', () => {
     expect(result).toEqual({ sent: 2, skipped: 0, removed: 0, failed: 0 });
     expect(sender.sent[0]!.message.body).toContain('closer');
     expect(sender.sent[1]!.message.body).toContain('avance de 5 mois');
+  });
+
+  it('names a category once a month, and leaves one with a limit to the limit warning', async () => {
+    const category = {
+      categoryId: 'c1',
+      categoryName: 'Restaurants',
+      spentMinor: 1_390_000,
+      usualByNowMinor: 1_030_000,
+      limitMinor: null as number | null,
+    };
+    note.mockResolvedValue({ note: null, calm: null, category: { category, month: '2026-12' } });
+    await service.subscribe('u1', sub('https://push.example/1', 'mk'));
+    await service.subscribe('u1', sub('https://push.example/2', 'en'));
+    expect(await service.sendDailyNotes()).toMatchObject({ sent: 2 });
+    expect(sender.sent[0]!.message.body).toMatch(/^Ресторани: .*3\.600.* повеќе/);
+    expect(await service.sendDailyNotes()).toMatchObject({ sent: 0, skipped: 1 });
+    repo.named.clear();
+    category.limitMinor = 1_500_000;
+    expect(await service.sendDailyNotes()).toMatchObject({ sent: 0, skipped: 1 });
   });
 
   it('writes each device its own day, once per day', async () => {

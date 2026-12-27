@@ -1,4 +1,4 @@
-import { MIN_COMPARE_DAY } from '@pennypeak/finance-engine';
+import { byAttention, isHigh, MIN_COMPARE_DAY } from '@pennypeak/finance-engine';
 import type { MonthSpendingResponse } from '@pennypeak/shared';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
@@ -7,7 +7,7 @@ import { formatDayMonth, localDay } from '../../format';
 import { useT } from '../../i18n/translate';
 import { formatMoney } from '../../money';
 import { useAuth } from '../auth/AuthContext';
-import { byAttention, isHigh, mostlyUnsorted, stateText } from '../spending/categoryState';
+import { mostlyUnsorted, spentText, stateText } from '../spending/categoryState';
 import { currentMonth } from '../spending/months';
 
 /** Categories named on Home; more would be a list to read. */
@@ -78,7 +78,7 @@ export function AboveUsualCard({ version }: { version: number }) {
               <Link to={`/spending/${c.categoryId}`} className="block py-2.5">
                 <span className="flex items-baseline justify-between gap-3 font-medium">
                   <span className="min-w-0 truncate">{label(c.categoryName)}</span>
-                  <span className="shrink-0">{formatMoney(c.spentMinor)}</span>
+                  <span className="shrink-0">{spentText(c, t)}</span>
                 </span>
                 {isHigh(c) && (
                   <span className="block text-sm font-medium text-amber-800">

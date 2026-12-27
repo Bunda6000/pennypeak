@@ -107,14 +107,19 @@ export function coachNote(input: NoteInput): CoachNote | null {
     projectedMinor,
     projectedLeftMinor,
     daysElapsed: dayOfMonth,
-    goal: status === 'under' ? goalLift(input, projectedLeftMinor) : null,
+    goal: status === 'under' ? goalLift(input.goals, projectedLeftMinor, month) : null,
   };
 }
 
-function goalLift(input: NoteInput, leftMinor: Money): NoteGoalLift | null {
+/** What an amount left over would do for the goal that matters most. */
+export function goalLift(
+  goals: readonly NoteGoal[],
+  leftMinor: Money,
+  month: string,
+): NoteGoalLift | null {
   const wholeUnits = Math.floor(leftMinor / 100) * 100;
   if (wholeUnits < 100) return null;
-  const goal = [...input.goals]
+  const goal = [...goals]
     .filter((g) => g.remainingMinor > 0)
     .sort((a, b) => a.priority - b.priority || a.name.localeCompare(b.name))[0];
   if (!goal) return null;
@@ -143,7 +148,7 @@ function goalLift(input: NoteInput, leftMinor: Money): NoteGoalLift | null {
     completionAfter:
       monthsAfterExact === null
         ? null
-        : shiftMonth(input.month, Math.max(0, Math.ceil(monthsAfterExact) - 1)),
+        : shiftMonth(month, Math.max(0, Math.ceil(monthsAfterExact) - 1)),
     monthsBefore: monthsBeforeExact === null ? null : oneDecimal(monthsBeforeExact),
     restMinor,
     monthsAfter: monthsAfterExact === null ? null : oneDecimal(monthsAfterExact),

@@ -2,6 +2,7 @@ import type {
   SaveWeeklyCheckResponse,
   TransactionResponse,
   WeeklyCheckResponse,
+  WeeksToSortResponse,
 } from '@pennypeak/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { E2eHarness, type E2eUser } from '../testing/e2e.js';
@@ -217,6 +218,148 @@ describe.skipIf(!process.env.DATABASE_URL)('weekly balance check', () => {
     expect(await weekly(user)).toEqual([]);
     const after = (await e2e.get('/weekly-check', user).expect(200)).body as WeeklyCheckResponse;
     expect(after.result!.spentMinor).toBeNull();
+  });
+
+  describe('sorting a week', () => {
+    const sort = (user: E2eUser, split: Record<string, number>, day = daysAgo(0)) =>
+      e2e.put('/weekly-check/sort', user, {
+        day,
+        split: Object.entries(split).map(([categoryId, amountMinor]) => ({
+          categoryId,
+          amountMinor,
+        })),
+      });
+    const toSort = async (user: E2eUser) =>
+      (await e2e.get('/weekly-check/sort', user).expect(200)).body as WeeksToSortResponse;
+    const byName = async (user: E2eUser) => {
+      const sums: Record<string, number> = {};
+      for (const row of await weekly(user)) {
+        sums[row.categoryName] = (sums[row.categoryName] ?? 0) + row.amountMinor;
+      }
+      return sums;
+    };
+    /** Moves every check one week back, so that the next one can be made today. */
+    const nextWeek = async (user: E2eUser) => {
+      const checks = await e2e.prisma.weeklyCheck.findMany({
+        where: { userId: user.id },
+        orderBy: { day: 'asc' },
+      });
+      const back = (date: Date) => new Date(date.getTime() - 7 * DAY);
+      for (const c of checks) {
+        await e2e.prisma.weeklyCheck.update({
+          where: { id: c.id },
+          data: {
+            day: back(c.day),
+            takenAt: back(c.takenAt),
+            fromDay: c.fromDay && back(c.fromDay),
+            fromAt: c.fromAt && back(c.fromAt),
+          },
+        });
+      }
+      const rows = await e2e.prisma.transaction.findMany({
+        where: { userId: user.id },
+        orderBy: { occurredOn: 'asc' },
+      });
+      for (const r of rows) {
+        await e2e.prisma.transaction.update({
+          where: { id: r.id },
+          data: { occurredOn: back(r.occurredOn) },
+        });
+      }
+    };
+
+    it('starts empty, and keeps what was said', async () => {
+      const user = await started(3_000_000);
+      await saved(user, { balanceMinor: 520_000 });
+      const first = await toSort(user);
+      expect(first.weeks).toMatchObject([{ totalMinor: 2_480_000, start: 'first', split: [] }]);
+      const [food, rest] = [await category(user, 'Groceries'), await category(user, 'Restaurants')];
+      expect(first.common).toEqual(expect.arrayContaining([food, rest]));
+      expect(first.categories.some((c) => c.name === 'Not sorted yet')).toBe(false);
+
+      await sort(user, { [food]: 2_000_000, [rest]: 1_000_000 }).expect(409);
+      const after = (await sort(user, { [food]: 1_400_000, [rest]: 1_000_000 }).expect(200))
+        .body as WeeksToSortResponse;
+      expect(after.weeks).toEqual([]);
+      expect(await byName(user)).toEqual({
+        Groceries: 1_400_000,
+        Restaurants: 1_000_000,
+        'Not sorted yet': 80_000,
+      });
+    });
+
+    it('lets a late receipt take its part out of its own category', async () => {
+      const user = await started(3_000_000);
+      await spend(user, 100_000);
+      await saved(user, { balanceMinor: 1_900_000 });
+      await sort(user, { [await category(user, 'Groceries')]: 900_000 }).expect(200);
+      const late = await spend(user, 300_000);
+      expect(await byName(user)).toEqual({ Groceries: 600_000, 'Not sorted yet': 100_000 });
+      await e2e
+        .delete(`/transactions/${late.id}`, user)
+        .expect((r) => expect(r.status).toBeLessThan(300));
+      expect(await byName(user)).toEqual({ Groceries: 900_000, 'Not sorted yet': 100_000 });
+    });
+
+    it('follows changes made by hand in the list', async () => {
+      const user = await started(3_000_000, 3);
+      await saved(user, { balanceMinor: 2_000_000 });
+      const [food, rest] = [await category(user, 'Groceries'), await category(user, 'Restaurants')];
+      await sort(user, { [food]: 600_000, [rest]: 300_000 }).expect(200);
+      const row = async (name: string) =>
+        (await weekly(user)).find((t) => t.categoryName === name)!;
+      const change = async (id: string, body: object) =>
+        e2e.patch(`/transactions/${id}`, user, body).expect(200);
+      await change((await row('Restaurants')).id, { categoryId: food });
+      expect((await byName(user)).Groceries).toBe(900_000);
+      const spent = async () =>
+        ((await e2e.get('/weekly-check', user).expect(200)).body as WeeklyCheckResponse).result!
+          .spentMinor;
+      expect(await spent()).toBe(1_000_000);
+      for (const t of (await weekly(user)).filter((t) => t.categoryName === 'Groceries')) {
+        await e2e
+          .delete(`/transactions/${t.id}`, user)
+          .expect((r) => expect(r.status).toBeLessThan(300));
+      }
+      // The money did leave the account.
+      expect(await byName(user)).toEqual({ 'Not sorted yet': 1_000_000 });
+    });
+
+    it('fills in the last split, and asks without amounts after four weeks kept', async () => {
+      const user = await started(20_000_000);
+      const food = await category(user, 'Groceries');
+      await saved(user, { balanceMinor: 18_000_000 });
+      await sort(user, { [food]: 1_000_000 }).expect(200);
+      for (let week = 1; week <= 4; week += 1) {
+        await nextWeek(user);
+        await saved(user, { balanceMinor: 18_000_000 - week * 2_000_000 });
+        const { weeks } = await toSort(user);
+        expect(weeks[0]).toMatchObject({
+          start: 'last',
+          split: [{ categoryId: food, amountMinor: 1_000_000 }],
+        });
+        await sort(user, { [food]: 1_000_000 }).expect(200);
+      }
+      await nextWeek(user);
+      await saved(user, { balanceMinor: 8_000_000 });
+      expect((await toSort(user)).weeks[0]).toMatchObject({
+        start: 'ask',
+        split: [{ categoryId: food, amountMinor: 0 }],
+      });
+      // "Not now" to that is an answer too: it is asked once.
+      await sort(user, {}).expect(200);
+      await nextWeek(user);
+      await saved(user, { balanceMinor: 6_000_000 });
+      expect((await toSort(user)).weeks[0]!.start).toBe('last');
+    });
+
+    it('keeps to the own weeks and categories', async () => {
+      const [mine, other] = [await started(3_000_000), await started(3_000_000)];
+      await saved(mine, { balanceMinor: 2_000_000 });
+      await sort(mine, { [await category(other, 'Groceries')]: 100 }).expect(404);
+      await sort(other, { [await category(other, 'Groceries')]: 100 }).expect(404);
+      await e2e.http().get('/api/v1/weekly-check/sort').expect(401);
+    });
   });
 
   it('never shows one person the check of another', async () => {

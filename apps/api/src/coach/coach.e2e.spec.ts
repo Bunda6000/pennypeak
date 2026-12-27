@@ -42,7 +42,50 @@ describe.skipIf(!process.env.DATABASE_URL)('coach', () => {
     it('has nothing to say without a plan for the month', async () => {
       const user = await e2e.newUser();
       const body = (await e2e.get('/coach/note', user).expect(200)).body as CoachNoteEnvelope;
-      expect(body).toEqual({ note: null, waiting: null });
+      expect(body).toMatchObject({ note: null, waiting: null, category: null, calm: null });
+    });
+
+    it('names the category that is too high, and moves on once its limit is passed', async () => {
+      const user = await e2e.newUser();
+      const { groups } = (await e2e.get('/categories', user).expect(200)).body as {
+        groups: { categories: { id: string; name: string }[] }[];
+      };
+      const id = (name: string) =>
+        groups.flatMap((g) => g.categories).find((c) => c.name === name)!.id;
+      const now = new Date();
+      const at = (back: number, day: number) =>
+        new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, day));
+      const spend = (name: string, back: number, day: number, units: number) => ({
+        userId: user.id,
+        categoryId: id(name),
+        kind: 'expense' as const,
+        amountMinor: units * 100,
+        occurredOn: at(back, day),
+      });
+      await e2e.prisma.transaction.createMany({
+        data: [
+          ...[1, 2, 3].flatMap((back) =>
+            [1, 6, 11, 16, 21, 26].flatMap((day) => [
+              spend('Groceries', back, day, 5_000),
+              spend('Restaurants', back, day, 2_000),
+            ]),
+          ),
+          spend('Groceries', 0, 1, 90_000),
+          spend('Restaurants', 0, 1, 30_000),
+        ],
+      });
+      const note = async () =>
+        (await e2e.get('/coach/note', user).expect(200)).body as CoachNoteEnvelope;
+      if (now.getUTCDate() < 5) return expect((await note()).category).toBeNull();
+      expect((await note()).category!.category.categoryName).toBe('Groceries');
+      await e2e
+        .put(`/spending/${id('Groceries')}/limit`, user, { limitMinor: 2_000_000 })
+        .expect(200);
+      expect((await note()).category!.category.categoryName).toBe('Restaurants');
+      await e2e
+        .put(`/spending/${id('Restaurants')}/limit`, user, { limitMinor: 1_000_000 })
+        .expect(200);
+      expect((await note()).category!.category.limitState).toBe('over');
     });
 
     it('accepts the device day, and ignores one that is wrong', async () => {

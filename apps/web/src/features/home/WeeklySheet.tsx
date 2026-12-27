@@ -3,16 +3,18 @@ import type {
   SaveWeeklyCheckResponse,
   WeeklyCheckResponse,
   WeeklyQuestion,
+  WeeksToSortResponse,
 } from '@pennypeak/shared';
 import { type FormEvent, type ReactNode, useId, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { announceDataChanged } from '../../api/dataChanged';
 import { errorText } from '../../api/errorMessage';
+import { BottomSheet } from '../../components/BottomSheet';
 import { formatDayMonth, localDay } from '../../format';
 import { useT } from '../../i18n/translate';
 import { formatMoney } from '../../money';
 import { useAuth } from '../auth/AuthContext';
 import { editableAmount, parseMinor } from '../spending/amount';
+import { SortSheet } from '../spending/SortSheet';
 
 type Answers = Pick<SaveWeeklyCheckData, 'reason' | 'salaryArrived' | 'goalsInAccount'>;
 
@@ -30,7 +32,7 @@ const quietButton = 'min-h-12 w-full text-sm font-medium text-gray-700';
 
 /** "How much is in your account now?", and at most one question when the answer does not fit. */
 export function WeeklySheet({ check, change = false, onClose, onSkip }: Props) {
-  const { authedSend } = useAuth();
+  const { authedGet, authedSend } = useAuth();
   const { t } = useT();
   const id = useId();
   const [balance, setBalance] = useState(
@@ -42,6 +44,7 @@ export function WeeklySheet({ check, change = false, onClose, onSkip }: Props) {
   const [answers, setAnswers] = useState<Answers>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sorting, setSorting] = useState<WeeksToSortResponse | null>(null);
 
   async function send(more: Answers = {}) {
     const balanceMinor = parseMinor(balance, true);
@@ -62,6 +65,17 @@ export function WeeklySheet({ check, change = false, onClose, onSkip }: Props) {
         setQuestion(answer.question);
         setBusy(false);
         return;
+      }
+      const { last, result } = answer.check;
+      if (last && result && result.unsortedMinor > 0) {
+        // Sorting is a favour: when it cannot be asked, the week is saved all the same.
+        const all = await authedGet<WeeksToSortResponse>('/weekly-check/sort').catch(() => null);
+        const weeks = all?.weeks.filter((week) => week.day === last.day) ?? [];
+        if (all && weeks.length > 0) {
+          setSorting({ ...all, weeks });
+          announceDataChanged();
+          return;
+        }
       }
       announceDataChanged();
       onClose();
@@ -207,35 +221,18 @@ export function WeeklySheet({ check, change = false, onClose, onSkip }: Props) {
     );
   }
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60"
-      onClick={(event) => event.target === event.currentTarget && !busy && onClose()}
+  if (sorting) return <SortSheet data={sorting} onClose={onClose} />;
+  return (
+    <BottomSheet
+      id={id}
+      title={title}
+      hint={hint}
+      problem={problem}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={submit}
     >
-      <form
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={`${id}-title`}
-        aria-describedby={`${id}-hint`}
-        noValidate
-        onSubmit={submit}
-        onKeyDown={(event) => event.key === 'Escape' && !busy && onClose()}
-        className="max-h-full w-full max-w-md overflow-auto rounded-t-3xl border-t border-gray-200 bg-white p-5 pb-[max(20px,env(safe-area-inset-bottom))] text-gray-900 shadow-2xl"
-      >
-        <h2 id={`${id}-title`} className="font-display text-lg font-semibold">
-          {title}
-        </h2>
-        <p id={`${id}-hint`} className="mt-1 text-sm text-gray-600">
-          {hint}
-        </p>
-        {body}
-        {problem && (
-          <p role="alert" className="mt-2 text-sm text-red-700">
-            {problem}
-          </p>
-        )}
-      </form>
-    </div>,
-    document.body,
+      {body}
+    </BottomSheet>
   );
 }
