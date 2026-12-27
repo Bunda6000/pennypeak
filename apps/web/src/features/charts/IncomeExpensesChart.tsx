@@ -43,11 +43,19 @@ export function IncomeExpensesChart({ months, month }: Props) {
       </svg>
       <p className="mt-1 flex gap-4 text-xs text-gray-600">
         <span>
-          <span aria-hidden="true" className="mr-1 inline-block h-2 w-2 bg-emerald-700" />
+          <span
+            aria-hidden="true"
+            className="mr-1 inline-block h-2 w-2"
+            style={{ background: 'var(--chart-income)' }}
+          />
           {t('ch.income')}
         </span>
         <span>
-          <span aria-hidden="true" className="mr-1 inline-block h-2 w-2 bg-amber-300" />
+          <span
+            aria-hidden="true"
+            className="mr-1 inline-block h-2 w-2"
+            style={{ background: 'var(--chart-spend)' }}
+          />
           {t('ch.expenses')}
         </span>
       </p>

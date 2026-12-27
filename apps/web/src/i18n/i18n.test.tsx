@@ -6,9 +6,10 @@ import { formatMoney } from '../money';
 import { formatMonth } from '../features/spending/months';
 import { LanguageSwitch } from './LanguageSwitch';
 import { getLanguage, LANGUAGE_KEY, resetLanguage, setLanguage } from './language';
-import { en, mk, mkCategoryNames } from './messages';
-import { de, deCategoryNames } from './messages.de';
-import { fr, frCategoryNames } from './messages.fr';
+import { deCategoryNames, frCategoryNames, mkCategoryNames } from '@pennypeak/shared';
+import { en, mk } from './messages';
+import { de } from './messages.de';
+import { fr } from './messages.fr';
 import { categoryLabel, translate } from './translate';
 
 beforeEach(() => {

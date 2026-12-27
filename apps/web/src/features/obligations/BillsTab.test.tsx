@@ -293,13 +293,15 @@ describe('BillsPage: showing', () => {
     expect(screen.getByText('Electricity')).toBeTruthy();
   });
 
-  it('has three tabs, opening on what to pay', async () => {
+  it('is a part of Spending, opening on what to pay', async () => {
     fakeApi([bill('b1', 'Electricity', 0)]);
     renderPage();
     await loaded();
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'Categories',
+      'Expenses',
+      'Bills',
       'To pay',
-      'Spent',
       'Recurring',
     ]);
     expect(tabButton(/^To pay/).getAttribute('aria-selected')).toBe('true');
@@ -313,8 +315,8 @@ describe('BillsPage: showing', () => {
     cleanup();
     fakeApi([]);
     renderPage('/bills?tab=expenses');
-    await screen.findByRole('tablist', { name: 'Bills' });
-    expect(tabButton(/^Spent/).getAttribute('aria-selected')).toBe('true');
+    await screen.findByRole('tablist', { name: 'Spending' });
+    expect(tabButton(/^Expenses/).getAttribute('aria-selected')).toBe('true');
   });
 
   it('a bill due yesterday is late, one due today is not', async () => {
@@ -387,8 +389,9 @@ describe('BillsPage: showing', () => {
     fakeApi([]);
     const router = renderPage('/');
     const user = userEvent.setup();
-    await user.click((await screen.findAllByRole('link', { name: 'Bills' }))[0]!);
-    await waitFor(() => expect(router.state.location.pathname).toBe('/bills'));
+    await user.click((await screen.findAllByRole('link', { name: 'Spending' }))[0]!);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/spending'));
+    await user.click(screen.getByRole('tab', { name: 'Bills' }));
     await loaded();
     await user.click(screen.getByRole('tab', { name: 'Recurring' }));
     await waitFor(() => expect(router.state.location.search).toBe('?tab=recurring'));

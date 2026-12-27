@@ -6,6 +6,7 @@ import { ErrorCode } from '@pennypeak/shared';
 import { type MailboxJobResult, MailboxService } from '../mailbox/mailbox.service.js';
 import { BillNotifier } from '../push/bill-notifier.js';
 import { type PushJobResult, PushService } from '../push/push.service.js';
+import { LimitNotifier } from '../push/limit-notifier.js';
 import { WeeklyNotifier } from '../push/weekly-notifier.js';
 import { type MonthlyJobResult, MonthlyJobService } from './monthly-job.service.js';
 
@@ -30,6 +31,7 @@ export class JobsController {
     private readonly push: PushService,
     private readonly notifier: BillNotifier,
     private readonly weekly: WeeklyNotifier,
+    private readonly limits: LimitNotifier,
     private readonly mailboxes: MailboxService,
   ) {}
 
@@ -41,17 +43,20 @@ export class JobsController {
     return this.monthly.run();
   }
 
-  /** The daily phone notifications: bills due soon, Sunday's balance question, and the coach's note. */
+  /** The daily phone notifications: bills due soon, Sunday's balance question, limits, and the coach's note. */
   @Get('coach-notes')
   async coachNotes(
     @Headers('authorization') authorization?: string,
-  ): Promise<PushJobResult & { reminders: PushJobResult; weekly: PushJobResult }> {
+  ): Promise<
+    PushJobResult & { reminders: PushJobResult; weekly: PushJobResult; limits: PushJobResult }
+  > {
     if (!isCronAuthorized(authorization, process.env.CRON_SECRET)) {
       throw new ApiException(HttpStatus.UNAUTHORIZED, ErrorCode.Unauthorized, 'Not authorized.');
     }
     const reminders = await this.notifier.sendReminders();
     const weekly = await this.weekly.send();
-    return { ...(await this.push.sendDailyNotes()), reminders, weekly };
+    const limits = await this.limits.send();
+    return { ...(await this.push.sendDailyNotes()), reminders, weekly, limits };
   }
 
   /** Reads new bill emails from every connected mailbox. */

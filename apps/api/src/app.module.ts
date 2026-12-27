@@ -24,6 +24,7 @@ import { BudgetImportModule } from './budget-import/budget-import.module.js';
 import { IdeaDismissalsModule } from './idea-dismissals/idea-dismissals.module.js';
 import { PushModule } from './push/push.module.js';
 import { JobsModule } from './jobs/jobs.module.js';
+import { CategorySpendingModule } from './category-spending/category-spending.module.js';
 import { WeeklyChecksModule } from './weekly-checks/weekly-checks.module.js';
 import { BalanceCheckInsModule } from './balance-check-ins/balance-check-ins.module.js';
 import { ObligationLedgerModule } from './obligation-ledger/obligation-ledger.module.js';
@@ -49,6 +50,7 @@ import { TransactionsModule } from './transactions/transactions.module.js';
     ObligationLedgerModule,
     BalanceCheckInsModule,
     WeeklyChecksModule,
+    CategorySpendingModule,
     JobsModule,
     ForecastModule,
     CoachModule,

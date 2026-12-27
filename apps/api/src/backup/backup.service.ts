@@ -34,6 +34,7 @@ export const BACKUP_TABLES = [
   'merchantRule',
   'coachSetting',
   'ideaExclusion',
+  'categoryLimit',
   'ideaDismissal',
 ] as const;
 
@@ -52,6 +53,7 @@ const REFERENCES: Partial<Record<(typeof BACKUP_TABLES)[number], Record<string, 
   goalContribution: { goalId: 'savingsGoal' },
   merchantRule: { categoryId: 'category' },
   ideaExclusion: { categoryId: 'category' },
+  categoryLimit: { categoryId: 'category' },
 };
 
 type Row = Record<string, unknown>;

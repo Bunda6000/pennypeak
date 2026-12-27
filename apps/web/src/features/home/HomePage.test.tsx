@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { routes } from '../../routes';
 import { session } from '../../testing/mock-api';
 import { AuthProvider } from '../auth/AuthContext';
-import { shiftMonth } from '../spending/months';
 
 interface Summary {
   month: string;
@@ -28,48 +27,18 @@ const summary = (month: string, income: number, expenses: number): Summary => ({
 const november = () => summary('2026-11', 130_000, 40_000);
 const october = () => summary('2026-10', 100_000, 50_000);
 
-// 61,500 denars is exactly 1,000.00 euros at the default rate, so the amounts below are easy to check.
-const breakdownFor = (month: string) => ({
-  month,
-  categories: [
-    {
-      categoryId: 'c1',
-      categoryName: 'Groceries',
-      groupId: 'g1',
-      groupName: 'Food',
-      amountMinor: month === '2026-11' ? 6_150_000 : 3_075_000,
-    },
-    {
-      categoryId: 'c2',
-      categoryName: 'Mortgage',
-      groupId: 'g2',
-      groupName: 'Banks',
-      amountMinor: 1_537_500,
-    },
-  ],
-  top: [
-    {
-      id: 't1',
-      kind: 'expense',
-      categoryId: 'c1',
-      categoryName: 'Groceries',
-      amountMinor: 3_075_000,
-      occurredOn: `${month}-02`,
-      note: 'Weekly shop',
-    },
-  ],
-});
-
-const historyFor = (month: string) => ({
-  months: Array.from({ length: 12 }, (_, i) => ({
-    month: shiftMonth(month, i - 11),
-    incomeMinor: 10_000_000,
-    expensesMinor: 6_000_000,
-    netMinor: 4_000_000,
-    cumulativeNetMinor: (i + 1) * 4_000_000,
-    savingsRate: 0.4,
-  })),
-});
+const categorySpending = {
+  month: '2026-11',
+  day: 8,
+  daysInMonth: 30,
+  everydayMinor: 0,
+  unsortedMinor: 0,
+  unsortedCategoryId: null,
+  billsMinor: 0,
+  usualFrom: [],
+  readyOn: null,
+  categories: [],
+};
 
 const bill = (
   id: string,
@@ -125,9 +94,6 @@ function fakeApi(months: Summary[] = [november(), october()], bills: BillRespons
   const leftCalls: string[] = [];
   const held = new Map<string, Promise<void>>();
   const failOnce = new Set<string>();
-  const insightCalls: string[] = [];
-  const heldInsights = new Map<string, Promise<void>>();
-  const failInsightsOnce = new Set<string>();
   let logoutCalls = 0;
 
   const reply = (status: number, body?: unknown) =>
@@ -143,22 +109,7 @@ function fakeApi(months: Summary[] = [november(), october()], bills: BillRespons
         logoutCalls += 1;
         return reply(204);
       }
-      const insight = /^\/insights\/(breakdown|history)\?month=(\d{4}-\d{2})$/.exec(path);
-      if (insight && method === 'GET') {
-        const [, kind, month] = insight as unknown as [string, 'breakdown' | 'history', string];
-        insightCalls.push(`${kind}:${month}`);
-        const gate = heldInsights.get(kind);
-        if (gate) {
-          heldInsights.delete(kind);
-          await gate;
-        }
-        if (failInsightsOnce.delete(kind)) {
-          return reply(500, {
-            error: { code: 'INTERNAL_ERROR', message: 'Something went wrong.' },
-          });
-        }
-        return reply(200, kind === 'breakdown' ? breakdownFor(month) : historyFor(month));
-      }
+      if (path === '/spending?month=2026-11&today=2026-11-08') return reply(200, categorySpending);
       const match = /^\/summary\?month=(\d{4}-\d{2})$/.exec(path);
       if (match && method === 'GET') {
         const month = match[1]!;
@@ -227,14 +178,6 @@ function fakeApi(months: Summary[] = [november(), october()], bills: BillRespons
     estimates,
     requested,
     leftCalls,
-    insightCalls,
-    failInsights: (kind: 'breakdown' | 'history') => failInsightsOnce.add(kind),
-    /** The next request for this kind of chart data waits until the returned function is called. */
-    holdInsights: (kind: 'breakdown' | 'history') => {
-      let release!: () => void;
-      heldInsights.set(kind, new Promise<void>((resolve) => (release = resolve)));
-      return release;
-    },
     logoutCalls: () => logoutCalls,
     payCalls,
     failPay: (id: string) => failPayOnce.add(id),
@@ -511,94 +454,6 @@ describe('when loading fails', () => {
   });
 });
 
-describe('the charts', () => {
-  const headings = ['Spending by group', 'Income vs expenses', 'Savings trend', 'Top 5 expenses'];
-  const chartsReady = () => screen.findByRole('heading', { name: 'Spending by group' });
-  const legend = () =>
-    within(screen.getByRole('heading', { name: 'Spending by group' }).parentElement!)
-      .getAllByRole('listitem')
-      .map((li) => li.textContent);
-
-  it('shows the four charts under the numbers, for the month shown', async () => {
-    const { api } = setup();
-    await chartsReady();
-    for (const name of headings) {
-      expect(screen.getByRole('heading', { name })).toBeTruthy();
-    }
-    expect(api.insightCalls.sort()).toEqual(['breakdown:2026-11', 'history:2026-11']);
-    expect(legend()).toEqual(['FoodMKD 61,50080%', 'BanksMKD 15,37520%']);
-    expect(screen.getByText(/Running total:/).textContent).toBe('Running total: MKD 480,000');
-    expect(screen.getByText('Weekly shop')).toBeTruthy();
-    const top = screen.getByRole('heading', { name: 'Top 5 expenses' }).parentElement!;
-    expect(within(top).getByRole('listitem').textContent).toBe(
-      '1Weekly shopGroceries · Nov 2MKD 30,750',
-    );
-  });
-
-  it('loads the charts of the month you go back to', async () => {
-    const { api, user } = setup();
-    await chartsReady();
-    await user.click(screen.getByRole('button', { name: 'Previous month' }));
-
-    await waitFor(() => expect(api.insightCalls).toContain('breakdown:2026-10'));
-    expect(api.insightCalls).toContain('history:2026-10');
-    await waitFor(() => expect(legend()).toEqual(['FoodMKD 30,75067%', 'BanksMKD 15,37533%']));
-    const top = screen.getByRole('heading', { name: 'Top 5 expenses' }).parentElement!;
-    expect(within(top).getByRole('listitem').textContent).toContain('Groceries · Oct 2');
-  });
-
-  it('fades the charts of the month you left while the next ones load', async () => {
-    const { api, user } = setup();
-    await chartsReady();
-    const release = api.holdInsights('history');
-    await user.click(screen.getByRole('button', { name: 'Previous month' }));
-    await screen.findByRole('heading', { name: 'October 2026' });
-    const charts = () =>
-      screen.getByRole('heading', { name: 'Spending by group' }).closest('.grid')!;
-    expect(charts().className).toContain('opacity-50');
-    release();
-    await waitFor(() => expect(charts().className).not.toContain('opacity-50'));
-  });
-
-  it('shows the numbers at once while the charts are still loading', async () => {
-    const api = fakeApi();
-    const release = api.holdInsights('history');
-    const router = createMemoryRouter(routes, { initialEntries: ['/'] });
-    render(
-      <AuthProvider>
-        <RouterProvider router={router} />
-      </AuthProvider>,
-    );
-    await ready();
-    expect(valueIn('Income')).toBe('MKD 130,000');
-    expect(screen.getByText('Loading charts…')).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Spending by group' })).toBeNull();
-    release();
-    await chartsReady();
-    expect(screen.queryByText('Loading charts…')).toBeNull();
-  });
-
-  it('keeps the numbers when the charts fail, and a retry brings the charts', async () => {
-    const api = fakeApi();
-    api.failInsights('breakdown');
-    const router = createMemoryRouter(routes, { initialEntries: ['/'] });
-    render(
-      <AuthProvider>
-        <RouterProvider router={router} />
-      </AuthProvider>,
-    );
-    const user = userEvent.setup();
-
-    expect((await screen.findByRole('alert')).textContent).toContain('Could not load the charts.');
-    expect(valueIn('Income')).toBe('MKD 130,000');
-    expect(screen.queryByRole('heading', { name: 'Spending by group' })).toBeNull();
-
-    await user.click(screen.getByRole('button', { name: 'Try charts again' }));
-    await chartsReady();
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
-});
-
 describe('the rest of the page', () => {
   it('greets you and links to the other screens', async () => {
     setup();
@@ -721,14 +576,6 @@ describe('needs attention', () => {
   });
 });
 
-describe('navigation', () => {
-  it('links to the budget grid', async () => {
-    setup();
-    await ready();
-    expect(screen.getByRole('link', { name: 'Budget' }).getAttribute('href')).toBe('/budget');
-  });
-});
-
 describe('what is left to spend', () => {
   it('shows the amount with the parts it is made of', async () => {
     setup();
@@ -777,45 +624,5 @@ describe('what is left to spend', () => {
     const before = asked();
     await user.click(await screen.findByRole('button', { name: 'Mark Water as paid' }));
     await waitFor(() => expect(asked()).toBeGreaterThan(before));
-  });
-});
-
-describe('the tabs under the numbers', () => {
-  const tab = (name: string) => screen.getByRole('tab', { name });
-  const panelOf = (name: string) =>
-    document.getElementById(tab(name).getAttribute('aria-controls')!)!;
-
-  it('offers Bills, Health and Trend, opening on Bills', async () => {
-    setup();
-    await ready();
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
-      'Bills',
-      'Health',
-      'Trend',
-    ]);
-    expect(tab('Bills').getAttribute('aria-selected')).toBe('true');
-    expect(tab('Health').getAttribute('aria-selected')).toBe('false');
-    expect(panelOf('Bills').dataset.active).toBe('true');
-    expect(panelOf('Health').dataset.active).toBe('false');
-  });
-
-  it('shows the chosen section on a phone and keeps the others for wider screens', async () => {
-    const { user } = setup(undefined, [bill('b1', 'Water', '2026-11-10')]);
-    await ready();
-    await user.click(tab('Health'));
-    expect(tab('Health').getAttribute('aria-selected')).toBe('true');
-    expect(panelOf('Health').className).not.toContain('hidden');
-    expect(panelOf('Bills').className).toContain('hidden md:block');
-    await user.click(tab('Trend'));
-    expect(panelOf('Trend').className).not.toContain('hidden');
-    expect(panelOf('Bills').className).toContain('hidden md:block');
-  });
-
-  it('keeps the four numbers above the tabs', async () => {
-    setup();
-    await ready();
-    const numbers = card('Income');
-    const tabs = screen.getByRole('tablist');
-    expect(numbers.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

@@ -1,14 +1,9 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
-import type {
-  CategoryTotalResponse,
-  HistoryMonthResponse,
-  TransactionResponse,
-} from '@pennypeak/shared';
+import type { CategoryTotalResponse, HistoryMonthResponse } from '@pennypeak/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CategoryDonut } from './CategoryDonut';
 import { IncomeExpensesChart } from './IncomeExpensesChart';
 import { SavingsTrend } from './SavingsTrend';
-import { TopExpenses } from './TopExpenses';
 
 afterEach(cleanup);
 
@@ -245,67 +240,5 @@ describe('SavingsTrend', () => {
       />,
     );
     expect(container.innerHTML).not.toMatch(/NaN|Infinity/);
-  });
-});
-
-const tx = (
-  id: string,
-  amountMinor: number,
-  over: Partial<TransactionResponse> = {},
-): TransactionResponse => ({
-  id,
-  kind: 'expense',
-  categoryId: 'c1',
-  categoryName: 'Groceries',
-  amountMinor: amountMinor * 100,
-  occurredOn: '2026-11-02',
-  note: null,
-  billId: null,
-  ...over,
-});
-
-describe('TopExpenses', () => {
-  it('lists the transactions in the order given, numbered, with category, day and amount', () => {
-    render(
-      <TopExpenses
-        month="2026-11"
-        transactions={[
-          tx('a', 9_000),
-          tx('b', 4_000, { categoryName: 'Doctor', occurredOn: '2026-11-15' }),
-        ]}
-      />,
-    );
-    const items = screen.getAllByRole('listitem').map((li) => li.textContent);
-    expect(items).toEqual(['1GroceriesNov 2MKD 9,000', '2DoctorNov 15MKD 4,000']);
-  });
-
-  it('shows the note as the title when there is one, with the category under it', () => {
-    render(
-      <TopExpenses
-        month="2026-11"
-        transactions={[tx('a', 9_000, { note: 'Weekly shop', categoryName: 'Groceries' })]}
-      />,
-    );
-    expect(screen.getByRole('listitem').textContent).toBe('1Weekly shopGroceries · Nov 2MKD 9,000');
-  });
-
-  it('marks a cash withdrawal', () => {
-    render(
-      <TopExpenses
-        month="2026-11"
-        transactions={[
-          tx('a', 20_000, { kind: 'cash_withdrawal', categoryName: 'Cash withdrawal' }),
-        ]}
-      />,
-    );
-    expect(screen.getByRole('listitem').textContent).toBe(
-      '1Cash withdrawalNov 2 · Cash withdrawalMKD 20,000',
-    );
-  });
-
-  it('says so when nothing was spent', () => {
-    render(<TopExpenses month="2026-11" transactions={[]} />);
-    expect(screen.getByText('No spending in November 2026.')).toBeTruthy();
-    expect(screen.queryByRole('list')).toBeNull();
   });
 });

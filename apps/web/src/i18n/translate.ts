@@ -1,17 +1,12 @@
+import { categoryName } from '@pennypeak/shared';
 import { useMemo } from 'react';
 import { getCurrency } from '../money';
 import { type Language, useLanguage } from './language';
-import { de, deCategoryNames } from './messages.de';
-import { fr, frCategoryNames } from './messages.fr';
-import { en, type MessageKey, mk, mkCategoryNames } from './messages';
+import { de } from './messages.de';
+import { fr } from './messages.fr';
+import { en, type MessageKey, mk } from './messages';
 
 const CATALOGS: Record<Language, Partial<Record<MessageKey, string>>> = { en, mk, de, fr };
-const CATEGORY_NAMES: Record<Language, Readonly<Record<string, string>>> = {
-  en: {},
-  mk: mkCategoryNames,
-  de: deCategoryNames,
-  fr: frCategoryNames,
-};
 
 export type Params = Record<string, string | number>;
 
@@ -29,7 +24,7 @@ export function translate(language: Language, key: MessageKey, params: Params = 
 
 /** A default category or group name in `language`; any other name is returned unchanged. */
 export function categoryLabel(language: Language, name: string): string {
-  return CATEGORY_NAMES[language][name] ?? name;
+  return categoryName(name, language);
 }
 
 /** Translation helpers for a component; it re-renders when the language changes. */

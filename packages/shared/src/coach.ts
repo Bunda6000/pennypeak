@@ -101,6 +101,8 @@ export const pushKindsSchema = z
     coachNotes: z.boolean(),
     /** Sunday's balance question. An app from before it leaves it out: then it stays as it is. */
     weekly: z.boolean().optional(),
+    /** A category is heading over its limit. */
+    limits: z.boolean().optional(),
   })
   .strict();
 export type PushKinds = z.output<typeof pushKindsSchema>;

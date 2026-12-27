@@ -10,6 +10,7 @@ import { useT } from '../../i18n/translate';
 import { formatMoney } from '../../money';
 import { useAuth } from '../auth/AuthContext';
 import { formatDayMonth, localDay } from '../../format';
+import { weekShare } from '../spending/categoryState';
 import { currentMonth, formatMonth, lastDayOfMonth } from '../spending/months';
 import { SpendingGuessButton } from './SpendingGuess';
 import { QUIET_DAYS } from './spendingKnown';
@@ -41,11 +42,7 @@ interface HomeHeroProps {
 export function perWeek(leftMinor: number, today: string): number | null {
   const last = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0));
   const days = last.getUTCDate() - Number(today.slice(8));
-  if (leftMinor <= 0 || days < 7) return null;
-  // Three figures are enough for an "about".
-  const exact = Math.floor((leftMinor / days) * 7);
-  const step = 10 ** Math.max(0, String(exact).length - 3);
-  return Math.floor(exact / step) * step;
+  return weekShare(leftMinor, days);
 }
 
 /**

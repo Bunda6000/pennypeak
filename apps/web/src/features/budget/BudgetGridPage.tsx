@@ -1,7 +1,7 @@
 import type { BudgetGridResponse } from '@pennypeak/shared';
 import { LoadErrorText } from '../../components/LoadErrorText';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
+import { PageHeader } from '../../components/PageHeader';
 import { getCurrency } from '../../money';
 import { useT } from '../../i18n/translate';
 import { useAuth } from '../auth/AuthContext';
@@ -38,15 +38,8 @@ export function BudgetGridPage() {
 
   return (
     <section className="mx-auto max-w-6xl p-4">
-      <header className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="font-display text-xl font-bold sm:text-2xl">{t('grid.title')}</h1>
-          <p className="mt-1 text-sm text-gray-600">{t('grid.intro')}</p>
-        </div>
-        <Link to="/" className="text-sm text-emerald-700 underline">
-          {t('grid.home')}
-        </Link>
-      </header>
+      <PageHeader backTo="/spending" backLabel={t('spend.back')} title={t('grid.title')} />
+      <p className="mt-1 text-sm text-gray-600">{t('grid.intro')}</p>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">

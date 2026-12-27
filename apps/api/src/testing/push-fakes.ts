@@ -8,7 +8,13 @@ export class InMemoryPush implements PushRepository {
 
   async kinds(userId: string): Promise<PushKinds> {
     return (
-      this.chosen.get(userId) ?? { newBills: true, dueSoon: true, coachNotes: true, weekly: true }
+      this.chosen.get(userId) ?? {
+        newBills: true,
+        dueSoon: true,
+        coachNotes: true,
+        weekly: true,
+        limits: true,
+      }
     );
   }
   async setKinds(userId: string, kinds: PushKinds): Promise<void> {

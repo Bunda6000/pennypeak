@@ -1,4 +1,3 @@
-import { dateFormat } from '../../i18n/dates';
 import {
   type BillResponse,
   type BillsInboxResponse,
@@ -11,9 +10,7 @@ import { ApiError } from '../../api/client';
 import { useDataChanged } from '../../api/dataChanged';
 import { lastAnswer } from '../../api/lastAnswer';
 import { LoadErrorText } from '../../components/LoadErrorText';
-import { Tabs } from '../../components/Tabs';
 import { localDay } from '../../format';
-import { localeOf } from '../../i18n/language';
 import type { MessageKey } from '../../i18n/messages';
 import { useT } from '../../i18n/translate';
 import { formatMoney } from '../../money';
@@ -21,7 +18,6 @@ import { useAuth } from '../auth/AuthContext';
 import { InboxBanner } from '../inbox/InboxBanner';
 import { ordinal } from '../income/incomeText';
 import { formatMonth, shiftMonth } from '../spending/months';
-import { TransactionsPage } from '../spending/TransactionsPage';
 import type { BillDetailsValues } from './BillDetailsForm';
 import type { PaymentValues } from './BillPayForm';
 import { BillsList } from './BillsList';
@@ -29,24 +25,12 @@ import { BulkPayBar } from './BulkPayBar';
 import { ObligationsPage } from './ObligationsPage';
 import { useInstantPay } from './useInstantPay';
 
-type Section = 'pay' | 'spent' | 'recurring';
+type Section = 'pay' | 'recurring';
 
 const TABS: readonly { id: Section; label: MessageKey }[] = [
   { id: 'pay', label: 'bills.metric.toPay' },
-  { id: 'spent', label: 'bills.tab.spent' },
   { id: 'recurring', label: 'bills.tab.recurring' },
 ];
-
-/** Addresses from before there were three tabs still open the right one. */
-const SECTION_OF: Record<string, Section> = {
-  pay: 'pay',
-  due: 'pay',
-  overdue: 'pay',
-  spent: 'spent',
-  paid: 'spent',
-  expenses: 'spent',
-  recurring: 'recurring',
-};
 
 /** Late bills shown before the rest fold into one line. */
 const LATE_SHOWN = 3;
@@ -81,62 +65,51 @@ function remembered(month: string, today: string): Load | null {
 const isMonth = (value: string | null): value is string =>
   value !== null && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
 
-/** Bills in three tabs: what to pay, what was spent (paid bills included), and what repeats. */
-export function BillsPage() {
+/** The bills part of Spending: what to pay, and what repeats. */
+export function BillsTab() {
   const { mode } = useAuth();
   const { t, language } = useT();
   const today = localDay();
   const [params, setParams] = useSearchParams();
-  const section = SECTION_OF[params.get('tab') ?? ''] ?? 'pay';
+  const section: Section = params.get('tab') === 'recurring' ? 'recurring' : 'pay';
   const asked = params.get('month');
   const month = isMonth(asked) ? asked : today.slice(0, 7);
-  const [came, setCame] = useState<'left' | 'right' | null>(null);
-  const order = (id: Section) => TABS.findIndex((tab) => tab.id === id);
 
   return (
-    <section className="mx-auto max-w-md p-4 md:max-w-3xl md:p-6 lg:max-w-4xl">
-      <h1 className="font-display text-xl font-bold sm:text-2xl">{t('bills.title')}</h1>
-      <p className="mt-1 text-sm text-gray-600">
-        {dateFormat(localeOf(language), {
-          month: 'long',
-          year: 'numeric',
-          timeZone: 'UTC',
-        }).format(new Date(`${today}T00:00:00Z`))}
-        {' · '}
-        {t('bills.todayIs', { day: ordinal(Number(today.slice(8)), language) })}
-      </p>
-
-      <Tabs
-        id="bills"
-        label={t('bills.title')}
-        tabs={TABS.map(({ id, label }) => ({ id, label: t(label) }))}
-        active={section}
-        onChange={(next) => {
-          if (next === section) return;
-          setCame(order(next) > order(section) ? 'right' : 'left');
-          setParams(next === 'pay' ? { tab: next, month } : { tab: next }, { replace: true });
-        }}
-      />
-
-      <div
-        key={section}
-        id="bills-panel"
-        role="tabpanel"
-        aria-labelledby={`bills-tab-${section}`}
-        className={came ? `pp-wipe-${came}` : ''}
-      >
+    <>
+      <div role="tablist" aria-label={t('bills.title')} className="mt-3 flex gap-2">
+        {TABS.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`bills-tab-${id}`}
+            aria-selected={section === id}
+            aria-controls="bills-panel"
+            onClick={() => setParams({ tab: id }, { replace: true })}
+            className="min-h-12 flex-1 rounded-full bg-gray-100 px-3 text-sm font-medium text-gray-700 aria-selected:bg-emerald-700 aria-selected:text-white"
+          >
+            {t(label)}
+          </button>
+        ))}
+      </div>
+      <div id="bills-panel" role="tabpanel" aria-labelledby={`bills-tab-${section}`}>
         {section === 'pay' && (
-          <ToPay
-            month={month}
-            today={today}
-            showInbox={mode !== 'device'}
-            onMonth={(next) => setParams({ tab: 'pay', month: next }, { replace: true })}
-          />
+          <>
+            <p className="mt-3 text-sm text-gray-600 first-letter:uppercase">
+              {t('bills.todayIs', { day: ordinal(Number(today.slice(8)), language) })}
+            </p>
+            <ToPay
+              month={month}
+              today={today}
+              showInbox={mode !== 'device'}
+              onMonth={(next) => setParams({ tab: 'pay', month: next }, { replace: true })}
+            />
+          </>
         )}
-        {section === 'spent' && <TransactionsPage embedded />}
         {section === 'recurring' && <ObligationsPage embedded />}
       </div>
-    </section>
+    </>
   );
 }
 

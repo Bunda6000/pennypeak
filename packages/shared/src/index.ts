@@ -32,3 +32,5 @@ export * from './country.js';
 export * from './written-day.js';
 export * from './bill-type.js';
 export * from './weekly-check.js';
+export * from './category-spending.js';
+export * from './category-names.js';

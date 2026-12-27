@@ -57,6 +57,7 @@ const KEYS: Record<string, (row: Row) => unknown[]> = {
   goalContribution: (row) => same(row, ['goalId', 'occurredOn', 'amountMinor', 'note']),
   merchantRule: (row) => same(row, ['key']),
   ideaExclusion: (row) => same(row, ['categoryId']),
+  categoryLimit: (row) => same(row, ['categoryId']),
   ideaDismissal: (row) => same(row, ['ideaId']),
 };
 

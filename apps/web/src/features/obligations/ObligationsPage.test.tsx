@@ -400,9 +400,9 @@ describe('ObligationsPage: showing', () => {
   it('is reachable from the home screen', async () => {
     fakeApi();
     const router = renderPage('/');
-    const link = (await screen.findAllByRole('link', { name: 'Bills' }))[0]!;
+    const link = (await screen.findAllByRole('link', { name: 'Spending' }))[0]!;
     await userEvent.setup().click(link);
-    await waitFor(() => expect(router.state.location.pathname).toBe('/bills'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/spending'));
   });
 });
 

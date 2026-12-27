@@ -22,7 +22,7 @@ interface NavItem {
 /** The main screens: two on each side of the add button in the phone's bottom bar. */
 const TABS: NavItem[] = [
   { to: '/', label: 'nav.home', icon: 'home', end: true },
-  { to: '/bills', label: 'nav.bills', icon: 'bills' },
+  { to: '/spending', label: 'nav.spending', icon: 'budget' },
   { to: '/goals', label: 'nav.goals', icon: 'goals' },
   { to: '/coach', label: 'nav.coach', icon: 'coach' },
 ];
@@ -30,7 +30,6 @@ const TABS: NavItem[] = [
 /** Less frequent screens: in the phone's menu, and grouped under "More" in the side menu. */
 const MORE: NavItem[] = [
   { to: '/income', label: 'nav.income', icon: 'income' },
-  { to: '/budget', label: 'nav.budget', icon: 'budget' },
   { to: '/categories', label: 'nav.categories', icon: 'categories' },
   { to: '/import', label: 'nav.import', icon: 'import' },
   { to: '/settings', label: 'nav.settings', icon: 'settings' },

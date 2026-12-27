@@ -30,14 +30,20 @@ function remembered(month: string, ids: readonly string[]): Load<MonthTransactio
   return data && { status: 'ready', data };
 }
 
-export function TransactionsPage({ embedded = false }: { embedded?: boolean } = {}) {
+interface TransactionsPageProps {
+  embedded?: boolean;
+  /** Opens with only this category. */
+  categoryId?: string;
+}
+
+export function TransactionsPage({ embedded = false, categoryId }: TransactionsPageProps = {}) {
   const { authedGet, authedSend } = useAuth();
   const { category: label, t } = useT();
   const thisMonth = currentMonth();
   const [month, setMonth] = useState(thisMonth);
-  const [categoryIds, setCategoryIds] = useState<string[]>([]);
+  const [categoryIds, setCategoryIds] = useState<string[]>(() => (categoryId ? [categoryId] : []));
   const [list, setList] = useState<Load<MonthTransactionsResponse>>(
-    () => remembered(thisMonth, []) ?? { status: 'loading' },
+    () => remembered(thisMonth, categoryIds) ?? { status: 'loading' },
   );
   const [categories, setCategories] = useState<Load<CategoriesResponse>>({ status: 'loading' });
   const [listAttempt, setListAttempt] = useState(0);

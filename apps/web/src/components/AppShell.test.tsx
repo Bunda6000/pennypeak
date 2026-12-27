@@ -51,11 +51,10 @@ describe('AppShell', () => {
         .map((link) => link.textContent),
     ).toEqual([
       'Home',
-      'Bills',
+      'Spending',
       'Goals',
       'Coach',
       'Income',
-      'Budget',
       'Categories',
       'Import',
       'Settings',
@@ -75,7 +74,7 @@ describe('AppShell', () => {
     renderShell();
     const bar = screen.getByRole('navigation', { name: 'Quick menu' });
     const links = within(bar).getAllByRole('link');
-    expect(links.map((link) => link.textContent)).toEqual(['Home', 'Bills', 'Goals', 'Coach']);
+    expect(links.map((link) => link.textContent)).toEqual(['Home', 'Spending', 'Goals', 'Coach']);
     expect(links.map((link) => link.style.gridColumn)).toEqual(['1', '2', '4', '5']);
     expect(screen.getByRole('button', { name: 'Add an expense or bill' })).toBeTruthy();
   });

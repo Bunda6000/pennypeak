@@ -14,6 +14,7 @@ import { useT } from '../../i18n/translate';
 import { ideaText } from './ideaText';
 import { useAuth } from '../auth/AuthContext';
 import { ForecastSection } from '../forecast/ForecastSection';
+import { HealthScoreCard } from '../home/HealthScoreCard';
 import { currentMonth } from '../spending/months';
 import { CoachNoteCard } from './CoachNoteCard';
 import { CoachWaitingCard } from './CoachWaitingCard';
@@ -202,6 +203,7 @@ export function CoachPage() {
         </>
       )}
 
+      <HealthScoreCard />
       <ForecastSection />
       <CoachQuestions ideas={ordered} goals={goals} />
       <p className="mt-6 text-xs text-gray-600">{t('coach.disclaimer')}</p>

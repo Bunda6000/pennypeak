@@ -68,13 +68,20 @@ export class PrismaPushRepository implements PushRepository {
   async kinds(userId: string): Promise<PushKinds> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { pushNewBills: true, pushDueSoon: true, pushCoachNotes: true, pushWeekly: true },
+      select: {
+        pushNewBills: true,
+        pushDueSoon: true,
+        pushCoachNotes: true,
+        pushWeekly: true,
+        pushLimits: true,
+      },
     });
     return {
       newBills: user?.pushNewBills ?? false,
       dueSoon: user?.pushDueSoon ?? false,
       coachNotes: user?.pushCoachNotes ?? false,
       weekly: user?.pushWeekly ?? false,
+      limits: user?.pushLimits ?? false,
     };
   }
 
@@ -86,6 +93,7 @@ export class PrismaPushRepository implements PushRepository {
         pushDueSoon: kinds.dueSoon,
         pushCoachNotes: kinds.coachNotes,
         ...(kinds.weekly === undefined ? {} : { pushWeekly: kinds.weekly }),
+        ...(kinds.limits === undefined ? {} : { pushLimits: kinds.limits }),
       },
     });
   }

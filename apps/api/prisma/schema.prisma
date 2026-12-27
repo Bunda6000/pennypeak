@@ -74,6 +74,8 @@ model User {
   /// Money put into goals stays in the main account; null until the person says.
   goalsInAccount      Boolean?             @map("goals_in_account")
   weeklyChecks        WeeklyCheck[]
+  pushLimits          Boolean              @default(true) @map("push_limits")
+  categoryLimits      CategoryLimit[]
   ideaDismissals      IdeaDismissal[]
   connectorGrants     ConnectorGrant[]
   connectorCodes      ConnectorCode[]
@@ -150,6 +152,7 @@ model Category {
   transactions   Transaction[]
   obligations    Obligation[]
   ideaExclusions IdeaExclusion[]
+  limits         CategoryLimit[]
 
   @@unique([groupId, name])
   /// Lets transactions reference (category, owner) together, so a transaction can never use another user's category.
@@ -634,6 +637,22 @@ model CoachSetting {
 
   @@id([userId])
   @@map("coach_settings")
+}
+
+/// The most the person wants to spend in an everyday category in a month (ADR-075).
+model CategoryLimit {
+  userId      String  @map("user_id") @db.Uuid
+  categoryId  String  @map("category_id") @db.Uuid
+  limitMinor  BigInt  @map("limit_minor")
+  /// The last month ("YYYY-MM") a warning was sent for.
+  warnedMonth String? @map("warned_month")
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Ties the category to the same owner.
+  category Category @relation(fields: [categoryId, userId], references: [id, userId], onDelete: Cascade)
+
+  @@id([userId, categoryId])
+  @@map("category_limits")
 }
 
 /// A category the person never wants a suggestion about (costs they cannot change).

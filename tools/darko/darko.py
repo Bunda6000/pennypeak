@@ -129,7 +129,7 @@ class Darko:
 if __name__ == '__main__':
     with Darko() as d:
         d.login()
-        for path in ['/', '/bills', '/inbox', '/goals', '/coach', '/income', '/settings']:
+        for path in ['/', '/spending', '/inbox', '/goals', '/coach', '/income', '/settings']:
             d.open(path)
             d.snap(path.strip('/') or 'home')
             print(f'--- {path}\n{d.read()[:600]}\n')

@@ -185,6 +185,14 @@ export function Notifications() {
               onChange={(weekly) => void choose({ weekly })}
             />
           )}
+          {kinds.limits !== undefined && (
+            <Switch
+              label={t('push.limits')}
+              hint={t('push.limitsHint')}
+              on={kinds.limits}
+              onChange={(limits) => void choose({ limits })}
+            />
+          )}
           <Switch
             label={t('push.coachNotes')}
             hint={t('push.coachNotesHint')}

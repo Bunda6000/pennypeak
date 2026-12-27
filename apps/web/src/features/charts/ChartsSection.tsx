@@ -6,7 +6,6 @@ import { useAuth } from '../auth/AuthContext';
 import { CategoryDonut } from './CategoryDonut';
 import { IncomeExpensesChart } from './IncomeExpensesChart';
 import { SavingsTrend } from './SavingsTrend';
-import { TopExpenses } from './TopExpenses';
 
 type Load =
   | { status: 'loading' }
@@ -89,9 +88,6 @@ export function ChartsSection({ month, version = 0 }: Props) {
       </Card>
       <Card title={t('ch.trend')}>
         <SavingsTrend months={load.history.months} month={load.month} />
-      </Card>
-      <Card title={t('ch.top')}>
-        <TopExpenses transactions={load.breakdown.top} month={load.month} />
       </Card>
     </div>
   );

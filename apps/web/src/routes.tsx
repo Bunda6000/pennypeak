@@ -11,7 +11,8 @@ import { CoachPage } from './features/coach/CoachPage';
 import { GoalsPage } from './features/goals/GoalsPage';
 import { HomePage } from './features/home/HomePage';
 import { IncomePage } from './features/income/IncomePage';
-import { BillsPage } from './features/obligations/BillsPage';
+import { CategorySpendingPage } from './features/spending/CategorySpendingPage';
+import { FromBills, SpendingPage } from './features/spending/SpendingPage';
 import { AddExpensePage } from './features/spending/AddExpensePage';
 import { StartPage } from './features/welcome/StartPage';
 import { WelcomePage } from './features/welcome/WelcomePage';
@@ -195,7 +196,23 @@ const appRoutes: RouteObject[] = [
     path: '/transactions',
     element: (
       <RequireAuth>
-        <Navigate to="/bills?tab=expenses" replace />
+        <Navigate to="/spending?tab=expenses" replace />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/spending',
+    element: (
+      <RequireAuth>
+        <SpendingPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/spending/:categoryId',
+    element: (
+      <RequireAuth>
+        <CategorySpendingPage />
       </RequireAuth>
     ),
   },
@@ -211,7 +228,7 @@ const appRoutes: RouteObject[] = [
     path: '/bills',
     element: (
       <RequireAuth>
-        <BillsPage />
+        <FromBills />
       </RequireAuth>
     ),
   },
@@ -219,7 +236,7 @@ const appRoutes: RouteObject[] = [
     path: '/obligations',
     element: (
       <RequireAuth>
-        <Navigate to="/bills?tab=recurring" replace />
+        <Navigate to="/spending?tab=recurring" replace />
       </RequireAuth>
     ),
   },

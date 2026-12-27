@@ -8,17 +8,14 @@ import { formatRate } from '../../format';
 import { useT } from '../../i18n/translate';
 import { getStorageMode } from '../../device/storageMode';
 import { useAuth } from '../auth/AuthContext';
-import { ChartsSection } from '../charts/ChartsSection';
 import { currentMonth, formatMonth, shiftMonth } from '../spending/months';
+import { AboveUsualCard } from './AboveUsualCard';
 import { AttentionPanel } from './AttentionPanel';
 import { BalanceCheckInPanel } from './BalanceCheckInPanel';
-import { HealthScoreCard } from './HealthScoreCard';
-import { type HomeTab, HomePanel, HomeTabBar } from './HomeTabs';
 import { amountChangeView, rateChangeView, type ChangeView } from './kpi';
 import { formatMoney } from '../../money';
 import { KpiCard } from './KpiCard';
 import { MonthCard } from './MonthCard';
-import { QuoteLine } from '../quotes/QuoteLine';
 import { CoachNoteStrip } from './CoachNoteStrip';
 import { HomeHero } from './HomeHero';
 import { CountryCard } from './CountryCard';
@@ -87,8 +84,6 @@ export function HomePage() {
   const [spending, setSpending] = useState<SpendingKnownResponse | null>(null);
   /** Which way the month last changed, so the numbers come in from that side. */
   const [came, setCame] = useState<'left' | 'right' | null>(null);
-  // Phones show one lower section at a time; bills are what needs doing, so they open first.
-  const [tab, setTab] = useState<HomeTab>('bills');
   // On phones only income and expenses show first; net and savings rate are one tap away.
   const [showAll, setShowAll] = useState(false);
 
@@ -177,42 +172,7 @@ export function HomePage() {
           )}
         </MonthCard>
 
-        {!fresh && load.status === 'ready' && (
-          <div
-            className={`grid grid-cols-2 gap-3 transition-opacity ${waiting ? 'opacity-50' : ''}`}
-          >
-            <KpiCard
-              label={t('home.income')}
-              value={formatMoney(load.current.income)}
-              change={vs(comparison && amountChangeView('income', comparison.income))}
-            />
-            <KpiCard
-              label={t('home.expenses')}
-              value={formatMoney(load.current.expenses)}
-              change={vs(comparison && amountChangeView('expenses', comparison.expenses))}
-            />
-            <div className={`contents ${showAll ? '' : 'max-lg:hidden'}`}>
-              <KpiCard
-                label={t('home.net')}
-                value={formatMoney(load.current.net)}
-                change={vs(comparison && amountChangeView('net', comparison.net))}
-              />
-              <KpiCard
-                label={t('home.savingsRate')}
-                value={formatRate(load.current.savingsRate)}
-                change={vs(comparison && rateChangeView(comparison.savingsRate))}
-              />
-            </div>
-            <button
-              type="button"
-              aria-expanded={showAll}
-              onClick={() => setShowAll((value) => !value)}
-              className="col-span-2 min-h-12 rounded-xl text-sm font-medium text-emerald-700 lg:hidden"
-            >
-              {t(showAll ? 'home.hideDetails' : 'home.showDetails')}
-            </button>
-          </div>
-        )}
+        {!fresh && month === thisMonth && <AboveUsualCard version={attempt} />}
       </div>
 
       {!fresh && month === thisMonth && weekly && (
@@ -226,8 +186,6 @@ export function HomePage() {
           }
         />
       )}
-
-      {!fresh && month === thisMonth && <CoachNoteStrip enabled />}
 
       {load.status === 'loading' && (
         <p className="mt-6 text-gray-600" role="status">
@@ -267,27 +225,46 @@ export function HomePage() {
 
       {!fresh && !weekly?.active && <BalanceCheckInPanel key={month} month={month} />}
 
-      {!fresh && <HomeTabBar active={tab} onChange={setTab} />}
+      <AttentionPanel onPaid={reload} />
 
-      <div className="lg:mt-4 lg:grid lg:grid-cols-2 lg:gap-4">
-        <HomePanel id="bills" active={tab}>
-          <AttentionPanel onPaid={reload} />
-        </HomePanel>
+      {!fresh && month === thisMonth && <CoachNoteStrip enabled />}
 
-        {!fresh && (
-          <HomePanel id="health" active={tab}>
-            <HealthScoreCard />
-          </HomePanel>
-        )}
-      </div>
-
-      {load.status === 'ready' && !fresh && (
-        <HomePanel id="trend" active={tab}>
-          <ChartsSection month={month} version={attempt} />
-        </HomePanel>
+      {!fresh && load.status === 'ready' && (
+        <div
+          className={`mt-4 grid grid-cols-2 gap-3 transition-opacity lg:grid-cols-4 ${waiting ? 'opacity-50' : ''}`}
+        >
+          <KpiCard
+            label={t('home.income')}
+            value={formatMoney(load.current.income)}
+            change={vs(comparison && amountChangeView('income', comparison.income))}
+          />
+          <KpiCard
+            label={t('home.expenses')}
+            value={formatMoney(load.current.expenses)}
+            change={vs(comparison && amountChangeView('expenses', comparison.expenses))}
+          />
+          <div className={`contents ${showAll ? '' : 'max-lg:hidden'}`}>
+            <KpiCard
+              label={t('home.net')}
+              value={formatMoney(load.current.net)}
+              change={vs(comparison && amountChangeView('net', comparison.net))}
+            />
+            <KpiCard
+              label={t('home.savingsRate')}
+              value={formatRate(load.current.savingsRate)}
+              change={vs(comparison && rateChangeView(comparison.savingsRate))}
+            />
+          </div>
+          <button
+            type="button"
+            aria-expanded={showAll}
+            onClick={() => setShowAll((value) => !value)}
+            className="col-span-2 min-h-12 rounded-xl text-sm font-medium text-emerald-700 lg:hidden"
+          >
+            {t(showAll ? 'home.hideDetails' : 'home.showDetails')}
+          </button>
+        </div>
       )}
-
-      <QuoteLine />
     </section>
   );
 }
