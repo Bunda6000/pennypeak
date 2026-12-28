@@ -9,11 +9,11 @@ export const POLICY = {
   /** Where the owner is based, e.g. "North Macedonia". */
   country: 'North Macedonia',
   /** The developer name exactly as it shows on the Google Play store listing. */
-  developerName: '[DEVELOPER NAME ON GOOGLE PLAY]',
+  developerName: 'MijakForge',
   /** Where people send privacy questions and deletion requests. */
   contactEmail: 'contact@mijakforge.com',
   /** The web address of the app. */
   appUrl: 'https://pennypeak.mijakforge.com',
   /** Shown at the top of the policy. Change it whenever the policy changes. */
-  lastUpdated: '26 December 2026',
+  lastUpdated: '28 December 2026',
 } as const;

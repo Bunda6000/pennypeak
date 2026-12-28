@@ -58,10 +58,11 @@ export function PrivacyPolicyPage() {
         <strong>The financial information you enter.</strong> Everything you add to PennyPeak so it
         can work for you: expenses and cash withdrawals (amount, date, category and an optional
         note), income, recurring bills and their payments, invoice references, loans (amount,
-        interest rate, payments), installment plans, the account balances you record in monthly
-        check-ins, savings goals and the money you put into them, and your categories. When you
-        import bank transactions or scan bills, PennyPeak also remembers which category you chose
-        for a shop, so it can suggest it next time.
+        interest rate, payments), installment plans, the account balances you record in monthly and
+        weekly check-ins, how you sort a week&rsquo;s spending, monthly limits for categories,
+        savings goals and the money you put into them, and your categories. When you import bank
+        transactions or scan bills, PennyPeak also remembers which category you chose for a shop, so
+        it can suggest it next time.
       </p>
       <p>
         <strong>Bill emails.</strong> If you forward bills to your personal PennyPeak address, paste
@@ -103,12 +104,13 @@ export function PrivacyPolicyPage() {
         show your own amounts.
       </p>
       <p>
-        <strong>Coach notifications.</strong> If you turn on notifications, we keep the address your
+        <strong>Notifications.</strong> If you turn on notifications, we keep the address your
         browser&rsquo;s push service gives this device, its encryption keys and the app language, so
-        we can send you at most one short note a day. You can turn them off in Settings, which
-        deletes them, and they are deleted with your account. The note is sent through your
-        browser&rsquo;s push service (for example Google&rsquo;s on Android), which sees that a
-        notification was sent and its size, and carries the text in encrypted form.
+        we can send you short notes about your spending, bills, limits and weekly check. You choose
+        which kinds you get. You can turn them off in Settings, which deletes them, and they are
+        deleted with your account. A note is sent through your browser&rsquo;s push service (for
+        example Google&rsquo;s on Android), which sees that a notification was sent and its size,
+        and carries the text in encrypted form.
       </p>
       <p>
         <strong>Connecting Claude or ChatGPT.</strong> If you choose to connect PennyPeak to Claude
